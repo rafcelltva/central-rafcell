@@ -5,13 +5,32 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
   const hero = home?.querySelector('.hero');
   if (!hero) return;
   try {
-    const response = await fetch(RAFCELL_REVIEWS_ENDPOINT);
+    const response = await fetch(RAFCELL_REVIEWS_ENDPOINT, {cache: 'no-store'});
     if (!response.ok) return;
     const data = await response.json();
     if (!data.ok || !Number.isFinite(data.rating) || !Number.isInteger(data.count) ||
         !Array.isArray(data.reviews)) return;
     const reviews = data.reviews.filter(r => r && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5);
     if (!reviews.length) return;
+    // Embaralha todas as avaliações a cada abertura.
+    const storageKey = 'rafcell-reviews-recentes-v1';
+    const reviewKey = r => String(r.author || '') + '|' + String(r.updated || '') + '|' + r.stars;
+    let recent = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      if (Array.isArray(saved)) recent = saved.filter(k => typeof k === 'string').slice(0, 3);
+    } catch (_) {}
+    for (let i = reviews.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [reviews[i], reviews[j]] = [reviews[j], reviews[i]];
+    }
+    const fresh = reviews.findIndex(r => !recent.includes(reviewKey(r)));
+    if (fresh > 0) [reviews[0], reviews[fresh]] = [reviews[fresh], reviews[0]];
+    else if (fresh < 0 && reviews.length > 1 && reviewKey(reviews[0]) === recent[0]) {
+      const other = reviews.findIndex(r => reviewKey(r) !== recent[0]);
+      if (other > 0) [reviews[0], reviews[other]] = [reviews[other], reviews[0]];
+    }
+
     const style = document.createElement('style');
     style.textContent = `
       #home .rafcell-review-ticker {
@@ -95,6 +114,10 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     let index = 0, paused = false, expanded = false;
     function render() {
       const r = reviews[index];
+      const key = reviewKey(r);
+      recent = [key, ...recent.filter(k => k !== key)].slice(0, 3);
+      try { localStorage.setItem(storageKey, JSON.stringify(recent)); } catch (_) {}
+
       author.textContent = String(r.author || 'Cliente Google');
       stars.textContent = '★'.repeat(r.stars) + '☆'.repeat(5-r.stars);
       stars.setAttribute('aria-label', r.stars + ' de 5 estrelas');
