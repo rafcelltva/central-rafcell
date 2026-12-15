@@ -23,9 +23,29 @@ function dataValida(data) {
   const limite = Utilities.formatDate(new Date(Date.now() + ANTECEDENCIA * 86400000), FUSO, 'yyyy-MM-dd');
   return Utilities.formatDate(d, FUSO, 'yyyy-MM-dd') === data && data >= hoje && data <= limite;
 }
+// Feriados nacionais, estaduais de SP e municipais de Taiúva.
+function feriadoRafcell_(data) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return '';
+  const y=Number(data.slice(0,4)), md=data.slice(5);
+  const fixos={'01-01':'Ano Novo','04-21':'Tiradentes','05-01':'Dia do Trabalho','06-13':'Santo Antônio','07-09':'Feriado estadual de SP','09-07':'Independência','10-12':'Nossa Senhora Aparecida','11-02':'Finados','11-15':'Proclamação da República','11-20':'Consciência Negra','12-25':'Natal'};
+  if (fixos[md]) return fixos[md];
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;
+  const sexta=new Date(Date.UTC(y,Math.floor(n/31)-1,n%31+1));
+  sexta.setUTCDate(sexta.getUTCDate()-2);
+  return data===sexta.toISOString().slice(0,10)?'Sexta-feira Santa':'';
+}
+function feriadosRafcell_(from,to) {
+  const result={};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)) return result;
+  const start=new Date(from+'T12:00:00Z'),end=new Date(to+'T12:00:00Z');
+  if (isNaN(start.getTime())||isNaN(end.getTime())||end<start||end-start>45*86400000) return result;
+  for(let t=start.getTime();t<=end.getTime();t+=86400000){const date=new Date(t).toISOString().slice(0,10),name=feriadoRafcell_(date);if(name)result[date]=name;}
+  return result;
+}
+
 function horariosDisponiveis(data) {
   const horarios = [];
-  if (!dataValida(data)) return horarios;
+  if (!dataValida(data) || feriadoRafcell_(data)) return horarios;
   const inicio = new Date(data + 'T08:00:00-03:00');
   const dia = Number(Utilities.formatDate(inicio, FUSO, 'u'));
   if (dia === 7) return horarios;
@@ -64,7 +84,7 @@ function adminEvents_(from, to) {
 }
 function adminHandleGet_(p) {
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
-  if (p.action === 'adminList') return {ok:true,eventos:adminEvents_(p.from,p.to)};
+  if (p.action === 'adminList') return {ok:true,eventos:adminEvents_(p.from,p.to),feriados:feriadosRafcell_(p.from,p.to)};
   return {ok:false,mensagem:'Ação administrativa inválida.'};
 }
 function adminHandlePost_(p) {
@@ -87,7 +107,7 @@ function adminHandlePost_(p) {
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
   if(p.action==='adminPushStatus')return {ok:true,push:pushHealthRafcell_()};
   const cal=CalendarApp.getCalendarById(AGENDA);
-  if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to)};
+  if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to),feriados:feriadosRafcell_(p.from,p.to)};
   if(p.action==='adminManual')return criarManual_(p,cal);
   if(p.action==='adminBlockDay')return bloquearDia_(p,cal);
   if(p.action==='adminReminderStatus')return {ok:true,active:PropertiesService.getScriptProperties().getProperty('RAFCELL_REMINDERS_ACTIVE')==='1'};
@@ -124,6 +144,7 @@ function adminHandlePost_(p) {
     const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
     if(!dataValida(date)||isNaN(start.getTime())||start<=new Date())throw new Error('Data ou horário inválido.');
     if (cal.getEvents(start,end).some(x=>x.getTag('rafcellCancelled')!=='1'&&x.getId()!==ev.getId()&&x.getStartTime()<end&&x.getEndTime()>start)) throw new Error('Esse horário já está ocupado.');
+    if(feriadoRafcell_(date))throw new Error('Feriado. A agenda está fechada nesta data.');
     const dia=Number(Utilities.formatDate(start,FUSO,'u')),h=Number(hour.split(':')[0]);
     if(dia===7||h<8||h>=(dia===6?16:18))throw new Error('Fora do expediente.');
     ev.setTime(start,end);ev.deleteTag('rafcellReminder');ev.deleteTag('rafcellMoveRequest');
