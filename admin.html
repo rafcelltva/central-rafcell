@@ -40,13 +40,22 @@ $('blockAllDay').onclick=()=>{$('dayBlockForm').reset();$('dayBlockMsg').textCon
 $('dayBlockForm').onsubmit=async e=>{e.preventDefault();if(!confirm('Bloquear o dia inteiro?'))return;const b=$('dayBlockSave');b.disabled=true;try{const j=await post({action:'adminBlockDay',token,date:$('dayBlockDate').value,reason:$('dayBlockReason').value});if(!j.ok)throw Error(j.mensagem);$('dayBlockDlg').close();await load();$('msg').textContent=j.mensagem;}catch(e){$('dayBlockMsg').textContent=e.message||'Erro ao bloquear.'}finally{b.disabled=false}};
 token=sessionStorage.getItem('rafcellAdminToken')||'';if(token){$('login').classList.add('hidden');$('app').classList.remove('hidden');load()}
 </script><script>
-(()=>{const panel=document.createElement('section');panel.className='panel';panel.innerHTML='<h3>Notificações no celular</h3><button id="pushEnable">Ativar notificações</button> <button id="pushTest">Testar</button> <button id="pushDisable">Desativar</button><p id="pushMsg" role="status"></p>';document.getElementById('app').prepend(panel);
+(()=>{const panel=document.createElement('section');panel.className='panel';panel.innerHTML='<h3>Notificações no celular</h3><button id="pushEnable">Ativar notificações</button> <button id="pushTest">Testar</button> <button id="pushDisable">Desativar</button> <button id="pushCheck">Verificar automático</button><p id="pushMsg" role="status"></p>';document.getElementById('app').prepend(panel);
 const msg=t=>document.getElementById('pushMsg').textContent=t;
 async function api(action,endpoint){const r=await fetch('/api/push/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,endpoint})});const j=await r.json();if(!j.ok)throw Error(j.error||'Operação não concluída');return j}
 async function reg(){if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('Abra o painel instalado na tela inicial do iPhone.');await navigator.serviceWorker.register('/sw.js');return navigator.serviceWorker.ready}
 function run(id,fn){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){msg(e.message)}}}
 run('pushEnable',async()=>{if(!('Notification'in window))throw Error('Abra o painel pela tela inicial.');if(await Notification.requestPermission()!=='granted')throw Error('Permissão não concedida.');const r=await reg(),j=await api('key'),s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(j.key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(j.key.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('subscribe',s.endpoint);msg('Dispositivo cadastrado. Faça um teste.')});
 run('pushTest',async()=>{const s=await (await reg()).pushManager.getSubscription();if(!s)throw Error('Ative primeiro.');await api('test',s.endpoint);msg('Teste aceito pelo serviço push; confira o aviso.')});
+run('pushCheck',async()=>{
+  msg('Verificando configuração…');
+  const j=await post({action:'adminPushStatus',token});
+  if(!j.ok)throw Error(j.mensagem||'Entre novamente no painel.');
+  const h=j.push||{};
+  if(h.ok){msg(h.hasSubscribers?'Configuração conectada e dispositivo cadastrado. O envio automático ainda precisa ser confirmado em um agendamento.':'Configuração conectada, sem dispositivo cadastrado. Ative as notificações.');return}
+  const reasons={missing_secret:'Segredo ausente no Apps Script.',unauthorized:'As credenciais do servidor não coincidem.',configuration:'Configuração do serviço push indisponível.',request_failed:'Não foi possível consultar o serviço push.'};
+  msg(reasons[h.reason]||'Não foi possível verificar. Confira a publicação do servidor.');
+});
 run('pushDisable',async()=>{const s=await (await reg()).pushManager.getSubscription();if(s){await api('unsubscribe',s.endpoint);await s.unsubscribe()}msg('Notificações desativadas neste dispositivo.')});
 })();
 </script></body></html>
