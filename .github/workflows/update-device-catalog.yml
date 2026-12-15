@@ -1,0 +1,35 @@
+name: Atualizar catálogo de aparelhos
+
+on:
+  schedule:
+    - cron: '15 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rafcell-device-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Consultar lista pública do Google Play
+        run: python3 scripts/update_device_catalog.py
+      - name: Publicar somente se houver alterações
+        run: |
+          git add device-catalog.json
+          if git diff --cached --quiet; then
+            echo "Catálogo sem alterações."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Atualiza catálogo de aparelhos Android"
+          git push origin HEAD:main
