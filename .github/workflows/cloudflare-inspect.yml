@@ -33,3 +33,5 @@ jobs:
           print("Bindings:", json.dumps([{"name": b.get("name"), "type": b.get("type")} for b in result.get("bindings", [])]))
           print("Compatibility date:", result.get("compatibility_date"))
           PY
+
+# Fresh run after repository secret was added.
