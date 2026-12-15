@@ -1,0 +1,2 @@
+self.addEventListener('push',e=>{e.waitUntil(self.registration.showNotification('Rafcell Celulares',{body:'Há uma atualização na agenda. Toque para consultar.',tag:'rafcell-agenda',data:{url:'/admin.html'}}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow('/admin.html'))});
