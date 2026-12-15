@@ -175,5 +175,146 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
     overflow-wrap: break-word;
   }
 }
-</style></body>
+</style><style id="raf-delivery-styles">
+#home .hero .raf-delivery-entry {
+  display:flex!important;align-items:center;gap:12px;width:100%!important;
+  margin:0!important;padding:12px 14px!important;min-height:64px;
+  border:1px solid #34759d;border-radius:14px;background:linear-gradient(110deg,#113450,#102538);
+  text-align:left;color:#f1f8ff;cursor:pointer;position:relative;z-index:2;
+}
+#home .raf-delivery-entry .rd-icon {display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;color:#78d6ff;background:#ffffff12;border-radius:9px}
+#home .raf-delivery-entry svg {width:23px;height:23px}
+#home .raf-delivery-entry strong {display:block;font-size:16px;line-height:1.25}
+#home .raf-delivery-entry small {display:block;margin:3px 0 0;color:#c2d8e8;font-size:12px;line-height:1.4}
+#home .raf-delivery-entry .rd-arrow {margin-left:auto;color:#93d9ff;font-size:22px}
+#raf-delivery-dialog {box-sizing:border-box;width:min(470px,calc(100% - 24px));max-height:90vh;max-height:90dvh;
+  padding:20px;border:1px solid #356180;border-radius:20px;background:#0c1b2a;color:#eff7ff;
+  box-shadow:0 16px 60px #0009;overflow:auto;overscroll-behavior:contain;font:16px/1.45 system-ui}
+#raf-delivery-dialog::backdrop {background:#020812b8;backdrop-filter:blur(3px)}
+#raf-delivery-dialog [hidden] {display:none!important}
+#raf-delivery-dialog .rd-top {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#raf-delivery-dialog h2 {font-size:23px;line-height:1.2;margin:0;color:#f5faff}
+#raf-delivery-dialog p {color:#c2d4e5;margin:10px 0;line-height:1.45}
+#raf-delivery-dialog button, #raf-delivery-dialog .rd-link {
+  box-sizing:border-box;min-height:44px;width:auto;margin:0;border:1px solid #365873;
+  border-radius:11px;padding:10px 13px;background:#142a3e;color:#eef7ff;font:inherit;cursor:pointer;
+}
+#raf-delivery-dialog .rd-close {width:44px;flex:0 0 44px;text-align:center;font-size:22px;padding:4px}
+#raf-delivery-dialog .rd-options {display:grid;gap:9px;margin:15px 0}
+#raf-delivery-dialog .rd-option {width:100%;text-align:left;padding:13px;min-height:58px}
+#raf-delivery-dialog .rd-option strong,#raf-delivery-dialog .rd-option small {display:block}
+#raf-delivery-dialog .rd-option small {color:#bdd1e2;margin-top:3px;font-size:13px}
+#raf-delivery-dialog .rd-note {padding:10px 12px;border:1px solid #34516a;border-radius:10px;background:#12283b;color:#c7dfef;font-size:13px}
+#raf-delivery-dialog label {display:block;margin:12px 0 0;color:#eaf4ff;font-size:14px;font-weight:600}
+#raf-delivery-dialog :is(input,select,textarea) {display:block;box-sizing:border-box;width:100%;min-height:46px;margin:5px 0 0;
+  padding:10px;border:1px solid #3b566e;border-radius:9px;background:#132538;color:#f3f8ff;font:16px/1.4 system-ui}
+#raf-delivery-dialog textarea {resize:vertical}
+#raf-delivery-dialog .rd-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#raf-delivery-dialog .rd-primary {background:#08754b;border-color:#43b784;font-weight:700;text-align:center;flex:1}
+#raf-delivery-dialog .rd-link {display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#raf-delivery-dialog .rd-summary {white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #34516a;border-radius:10px;background:#101f2e;font-size:14px}
+#raf-delivery-dialog :is(button,a,input,select,textarea):focus-visible,#home .raf-delivery-entry:focus-visible {outline:2px solid #79d5ff!important;outline-offset:3px}
+@media(max-width:400px) {#raf-delivery-dialog {padding:15px} #home .hero .raf-delivery-entry {padding:10px!important}}
+</style><dialog id="raf-delivery-dialog" aria-labelledby="rd-title">
+  <div class="rd-top"><h2 id="rd-title" tabindex="-1">Entrega e coleta</h2><button type="button" class="rd-close" aria-label="Fechar">×</button></div>
+  <div id="rd-choices">
+    <p>Escolha como podemos ajudar.</p>
+    <div class="rd-options">
+      <button type="button" class="rd-option" data-kind="reparo"><strong>Buscar aparelho para reparo</strong><small>Informe o aparelho e o problema.</small></button>
+      <button type="button" class="rd-option" data-kind="acessorio"><strong>Receber carregador ou cabo</strong><small>Escolha o acessório que precisa.</small></button>
+      <button type="button" class="rd-option" data-kind="outro"><strong>Consultar outra entrega</strong><small>Conte o que você procura.</small></button>
+    </div>
+    <p class="rd-note">Entrega e coleta sujeitas à disponibilidade. O frete será informado pelo WhatsApp antes de confirmar.</p>
+  </div>
+  <form id="rd-form" hidden>
+    <p id="rd-intro"></p>
+    <label>Seu nome *<input name="nome" autocomplete="name" maxlength="80" required></label>
+    <label>Bairro e cidade *<input name="bairro" autocomplete="address-level2" placeholder="Ex.: Centro, Taiúva" maxlength="100" required></label>
+    <div id="rd-repair" hidden>
+      <label>Marca e modelo do aparelho *<input name="modelo" placeholder="Ex.: Samsung A34" maxlength="90"></label>
+      <label>Qual é o problema? *<select name="problema"><option value="">Selecione</option><option>Tela quebrada ou sem imagem</option><option>Não carrega</option><option>Bateria</option><option>Não liga</option><option>Contato com líquido</option><option>Outro problema</option><option>Não sei identificar</option></select></label>
+    </div>
+    <div id="rd-accessory" hidden>
+      <label>Qual acessório? *<select name="acessorio"><option value="">Selecione</option><option>Carregador</option><option>Cabo USB</option><option>Carregador e cabo</option><option>Outro acessório</option></select></label>
+      <label>Modelo do celular ou tipo de entrada<input name="entrada" placeholder="Ex.: USB-C, Lightning ou não sei" maxlength="90"></label>
+      <label>Quantidade *<input name="quantidade" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
+    </div>
+    <div id="rd-other" hidden>
+      <label>O que deseja receber? *<input name="item" maxlength="120"></label>
+    </div>
+    <label>Observações<textarea name="obs" rows="3" maxlength="500" placeholder="Se quiser, conte mais detalhes."></textarea></label>
+    <p class="rd-note">O valor do frete e a disponibilidade serão confirmados pelo WhatsApp.</p>
+    <div class="rd-actions"><button type="button" class="rd-back">Voltar</button><button class="rd-primary" type="submit">Preparar pedido</button></div>
+  </form>
+  <div id="rd-confirm" hidden>
+    <p>Confira a mensagem antes de abrir o WhatsApp.</p>
+    <div class="rd-summary" id="rd-summary"></div>
+    <div class="rd-actions"><button type="button" class="rd-edit">Editar</button><a class="rd-link rd-primary" id="rd-whatsapp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a></div>
+  </div>
+</dialog><script id="raf-delivery-script">
+(() => {
+  const hero = document.querySelector('#home .hero');
+  const dialog = document.getElementById('raf-delivery-dialog');
+  if (!hero || !dialog || document.querySelector('.raf-delivery-entry')) return;
+  const entry = document.createElement('button');
+  entry.type = 'button'; entry.className = 'raf-delivery-entry';
+  entry.setAttribute('aria-haspopup','dialog');
+  entry.innerHTML = '<span class="rd-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12v12H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span><strong>Entrega e coleta Rafcell</strong><small>Buscar aparelho ou receber acessórios</small></span><span class="rd-arrow" aria-hidden="true">›</span>';
+  hero.append(entry);
+  const byId = id => document.getElementById(id);
+  const choices = byId('rd-choices'), form = byId('rd-form'), confirm = byId('rd-confirm');
+  const sections = {reparo:byId('rd-repair'),acessorio:byId('rd-accessory'),outro:byId('rd-other')};
+  const titles = {reparo:'Buscar aparelho para reparo',acessorio:'Receber carregador ou cabo',outro:'Consultar outra entrega'};
+  let kind = '';
+  function view(which) {
+    choices.hidden = which !== 'choices'; form.hidden = which !== 'form'; confirm.hidden = which !== 'confirm';
+    byId('rd-title').textContent = which === 'choices' ? 'Entrega e coleta' : which === 'confirm' ? 'Confira seu pedido' : titles[kind];
+    byId('rd-title').focus();
+  }
+  function setKind(value) {
+    kind = value;
+    Object.entries(sections).forEach(([key,section]) => {
+      const active = key === value; section.hidden = !active;
+      section.querySelectorAll('input,select,textarea').forEach(field => {field.disabled = !active;});
+    });
+    ['modelo','problema','acessorio','quantidade','item'].forEach(name => {
+      const field = form.elements.namedItem(name);
+      field.required = !field.disabled;
+    });
+    byId('rd-intro').textContent = 'Preencha os dados para solicitar atendimento.';
+    view('form');
+  }
+  entry.addEventListener('click', () => {form.reset();kind='';view('choices');dialog.showModal();byId('rd-title').focus();});
+  dialog.querySelector('.rd-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => entry.focus());
+  choices.querySelectorAll('[data-kind]').forEach(button => button.addEventListener('click', () => setKind(button.dataset.kind)));
+  dialog.querySelector('.rd-back').addEventListener('click', () => view('choices'));
+  dialog.querySelector('.rd-edit').addEventListener('click', () => view('form'));
+  form.addEventListener('input', event => {if (event.target.setCustomValidity) event.target.setCustomValidity('');});
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!kind || !form.reportValidity()) return;
+    const data = new FormData(form), val = name => String(data.get(name) || '').trim();
+    for (const name of ['nome','bairro', ...(kind === 'reparo' ? ['modelo'] : kind === 'outro' ? ['item'] : [])]) {
+      const field = form.elements.namedItem(name);
+      if (!val(name)) { field.setCustomValidity('Preencha este campo.'); field.reportValidity(); return; }
+    }
+    const requests = {reparo:'Gostaria de solicitar a coleta do meu aparelho para reparo.',acessorio:'Gostaria de solicitar a entrega de um carregador ou cabo.',outro:'Gostaria de consultar outra entrega.'};
+    const lines = ['Olá, Rafcell! ' + requests[kind], 'Nome: ' + val('nome'), 'Bairro e cidade: ' + val('bairro')];
+    if (kind === 'reparo') lines.push('Aparelho: ' + val('modelo'), 'Problema: ' + val('problema'));
+    if (kind === 'acessorio') {
+      lines.push('Acessório: ' + val('acessorio'), 'Quantidade: ' + val('quantidade'));
+      if (val('entrada')) lines.push('Modelo ou entrada: ' + val('entrada'));
+    }
+    if (kind === 'outro') lines.push('Produto ou entrega: ' + val('item'));
+    if (val('obs')) lines.push('Observações: ' + val('obs'));
+    lines.push('Pode informar a disponibilidade e o valor do frete?');
+    const message = lines.join(String.fromCharCode(10));
+    byId('rd-summary').textContent = message;
+    byId('rd-whatsapp').href = 'https://wa.me/5516993202332?text=' + encodeURIComponent(message);
+    view('confirm');
+  });
+})();
+</script>
+</body>
 </html>
