@@ -302,3 +302,9 @@ function pushRafcell_(){
   }));
   return result;
 }
+
+// Verificação de conexão sem enviar notificações.
+function verificarPushRafcell(){
+  const result=pushHealthRafcell_();
+  Logger.log(JSON.stringify({ok:result.ok,hasSubscribers:result.hasSubscribers===true,reason:result.reason||'',status:result.status||0}));
+}
