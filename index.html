@@ -90,7 +90,7 @@ function render(){
   let q=norm(input.value);
   if(brand.value==='Samsung')q=q.replace(/^(?:(?:samsung|galaxy))+/,'').replace(/^(sm[a-z0-9]+)ds$/, '$1');
   const all=rows();
-  let matches=all.filter(row=>!q||norm(row.label).includes(q)||row.codes.some(code=>norm(code).includes(q)));
+  let matches=all.filter(row=>!q||norm(row.label).includes(q)||((q.length>=5||q.startsWith('sm'))&&row.codes.some(code=>norm(code).includes(q))));
   if(picked&&input.value===picked)matches=[{label:picked,codes:[]}];
   status.textContent=matches.length?'Toque em um modelo para selecionar.':'Modelo fora da lista? Use “Não encontrei meu modelo / digitar manualmente” para continuar.';
   for(const row of matches.slice(0,100)){
