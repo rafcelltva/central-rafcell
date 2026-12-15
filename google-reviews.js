@@ -49,7 +49,7 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
       #home .rafcell-review-ticker .rr-controls { gap: 5px; margin-left: auto; }
       #home .rafcell-review-ticker button {
         display: inline-flex; align-items: center; justify-content: center;
-        width: auto !important; min-width: 30px !important; min-height: 30px !important;
+        width: auto !important; flex: 0 0 auto !important; min-width: 30px !important; min-height: 30px !important;
         margin: 0 !important; padding: 3px 7px !important; border: 1px solid #34546d !important;
         border-radius: 8px !important; background: #142b40 !important; color: #e5f4ff !important;
         font-size: 13px !important; line-height: 1.2 !important; cursor: pointer;
