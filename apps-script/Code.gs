@@ -44,7 +44,7 @@ function horariosDisponiveis(data) {
   return horarios;
 }
 function adminPinOk_(pin) {
-  const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN');
+  const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN') || (typeof ADMIN_PIN !== 'undefined' ? String(ADMIN_PIN) : '');
   return !!saved && saved.length >= 4 && String(pin || '') === saved;
 }
 function adminTokenOk_(token) {
@@ -85,6 +85,7 @@ function adminHandlePost_(p) {
     return {ok:true,token:token,expiresIn:ADMIN_SESSION_HOURS*3600};
   }
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
+  if(p.action==='adminPushStatus')return {ok:true,push:pushHealthRafcell_()};
   const cal=CalendarApp.getCalendarById(AGENDA);
   if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to)};
   if(p.action==='adminManual')return criarManual_(p,cal);
@@ -154,7 +155,7 @@ function doPost(e) {
     const raw=e.postData && e.postData.contents || '{}';
     const p=JSON.parse(raw);
     lock.waitLock(10000);
-    if (p.action && p.action.indexOf('admin')===0){try{return resposta(adminHandlePost_(p));}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
+    if (p.action && p.action.indexOf('admin')===0){try{const result=adminHandlePost_(p);if(result.ok&&['adminManual','adminCancel','adminMove'].includes(p.action)){lock.releaseLock();pushRafcell_();}return resposta(result);}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
     if(['customerStatus','customerCancel','customerMoveRequest'].includes(p.action))return resposta(customerManage_(p));
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
@@ -173,6 +174,7 @@ function doPost(e) {
     try{evento.addPopupReminder(30);}catch(err){Logger.log(err);}
     const manageUrl=customerLink_(evento);
     lock.releaseLock();
+    pushRafcell_();
     let emailEnviado=false;
     try{MailApp.sendEmail({to:EMAIL,subject:'🔔 RAFCELL - Novo agendamento: '+nome,name:'Central Rafcell',body:'NOVO AGENDAMENTO CONFIRMADO\n\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorario: '+hora+'\n\n'+descricao+'\n\nhttps://calendar.google.com/'});emailEnviado=true;}catch(err){Logger.log(err);}
     const emailClienteEnviado=sendCustomer_(customerEmail,'Agendamento confirmado','Olá, '+nome.replace(/[\r\n]/g,' ')+'!\n\nSeu atendimento na Rafcell foi confirmado.\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorário: '+hora+'\nAparelho: '+aparelho+'\nServiço: '+servico+'\nEndereço: Coronel Cabral, Centro – Taiúva/SP.\n\nAgradecemos sua preferência!\n\nConsulte ou cancele seu agendamento pelo link privado:\n'+manageUrl);
@@ -250,11 +252,36 @@ function customerManage_(p){
   ev.setTag('rafcellCancelOrigin','Cliente');ev.setTag('rafcellCancelReason','Solicitação do cliente');ev.setTag('rafcellCancelled','1');status='Cancelado';
   try{ev.removeAllReminders();ev.setColor(CalendarApp.EventColor.GRAY);}catch(e){Logger.log(e);}
   sendCustomer_(eventEmail_(ev),'Cancelamento confirmado','Seu agendamento de '+date+' às '+hour+' foi cancelado conforme solicitado.');
+  pushRafcell_();
   sendCustomer_(EMAIL,'Cancelamento pelo cliente',get('Cliente')+' cancelou o atendimento de '+date+' às '+hour+'. O horário está liberado.');
  }
  if(p.action==='customerMoveRequest'&&!cancelled&&!ev.getTag('rafcellMoveRequest')){
   ev.setTag('rafcellMoveRequest',new Date().toISOString());
+  pushRafcell_();
   sendCustomer_(EMAIL,'Solicitação de reagendamento',get('Cliente')+' solicitou alteração do atendimento de '+date+' às '+hour+'. Consulte o painel.');
  }
  return {ok:true,status,date,hour,service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest')};
+}
+
+function pushRequestRafcell_(action){
+  try{
+    const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');
+    if(!secret)return {ok:false,reason:'missing_secret'};
+    const r=UrlFetchApp.fetch('https://rafcell-push-teste.rafcelltva.workers.dev/api/push/'+action,{
+      method:'post',contentType:'application/json',payload:'{}',
+      headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true,followRedirects:false
+    });
+    const status=r.getResponseCode();
+    if(status<200||status>=300)return {ok:false,reason:status===403?'unauthorized':status===503?'configuration':'http_error',status:status};
+    const result=JSON.parse(r.getContentText());
+    return result&&typeof result.ok==='boolean'?result:{ok:false,reason:'invalid_response'};
+  }catch(e){return {ok:false,reason:'request_failed'};}
+}
+function pushHealthRafcell_(){return pushRequestRafcell_('health');}
+function pushRafcell_(){
+  const result=pushRequestRafcell_('notify');
+  if(!result.ok||!result.sent||result.failed)Logger.log('Push Rafcell: '+JSON.stringify({
+    reason:result.reason||'',status:result.status||0,sent:result.sent||0,failed:result.failed||0
+  }));
+  return result;
 }
