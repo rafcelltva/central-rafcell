@@ -9,3 +9,7 @@ run_worker_first = ["/api/push/*"]
 [[kv_namespaces]]
 binding = "PUSH_SUBS"
 id = "fba26c7bf167447790397cc0ad4b28e9"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
