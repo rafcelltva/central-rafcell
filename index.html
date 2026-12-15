@@ -215,6 +215,11 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 #raf-delivery-dialog .rd-summary {white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #34516a;border-radius:10px;background:#101f2e;font-size:14px}
 #raf-delivery-dialog :is(button,a,input,select,textarea):focus-visible,#home .raf-delivery-entry:focus-visible {outline:2px solid #79d5ff!important;outline-offset:3px}
 @media(max-width:400px) {#raf-delivery-dialog {padding:15px} #home .hero .raf-delivery-entry {padding:10px!important}}
+#raf-delivery-dialog .rd-location {margin:14px 0;padding:12px;border:1px solid #34516a;border-radius:12px;background:#12283b}
+#raf-delivery-dialog #rd-locate {width:100%;text-align:center;background:#164464;border-color:#4385ad;font-weight:700}
+#raf-delivery-dialog #rd-location-status {font-size:13px;margin:8px 0 0}
+#raf-delivery-dialog #rd-location-tools {margin-top:10px}
+#raf-delivery-dialog #rd-location-tools :is(button,a) {font-size:13px}
 </style><dialog id="raf-delivery-dialog" aria-labelledby="rd-title">
   <div class="rd-top"><h2 id="rd-title" tabindex="-1">Entrega e coleta</h2><button type="button" class="rd-close" aria-label="Fechar">×</button></div>
   <div id="rd-choices">
@@ -229,7 +234,18 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   <form id="rd-form" hidden>
     <p id="rd-intro"></p>
     <label>Seu nome *<input name="nome" autocomplete="name" maxlength="80" required></label>
+    <label>Rua ou avenida *<input name="rua" autocomplete="address-line1" placeholder="Ex.: Coronel Cabral" maxlength="120" required></label>
+    <label>Número *<input name="numero" placeholder="Ex.: 123 ou s/n" maxlength="20" required></label>
     <label>Bairro e cidade *<input name="bairro" autocomplete="address-level2" placeholder="Ex.: Centro, Taiúva" maxlength="100" required></label>
+    <label>Complemento ou referência<input name="complemento" autocomplete="address-line2" placeholder="Ex.: casa 2, perto da praça" maxlength="120"></label>
+    <div class="rd-location">
+      <button type="button" id="rd-locate">📍 Usar minha localização</button>
+      <p id="rd-location-status" role="status" aria-live="polite">Opcional. Ao tocar, permita o acesso à localização se o celular solicitar. O ponto será incluído somente se você enviar o pedido pelo WhatsApp. Confira se está no local da entrega ou coleta.</p>
+      <div class="rd-actions" id="rd-location-tools" hidden>
+        <a class="rd-link" id="rd-map" target="_blank" rel="noopener noreferrer">Conferir no Google Maps</a>
+        <button type="button" id="rd-remove-location">Remover ponto</button>
+      </div>
+    </div>
     <div id="rd-repair" hidden>
       <label>Marca e modelo do aparelho *<input name="modelo" placeholder="Ex.: Samsung A34" maxlength="90"></label>
       <label>Qual é o problema? *<select name="problema"><option value="">Selecione</option><option>Tela quebrada ou sem imagem</option><option>Não carrega</option><option>Bateria</option><option>Não liga</option><option>Contato com líquido</option><option>Outro problema</option><option>Não sei identificar</option></select></label>
@@ -266,7 +282,40 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   const sections = {reparo:byId('rd-repair'),acessorio:byId('rd-accessory'),outro:byId('rd-other')};
   const titles = {reparo:'Buscar aparelho para reparo',acessorio:'Receber carregador ou cabo',outro:'Consultar outra entrega'};
   let kind = '';
+  let locationPoint = null, locationRequest = 0;
+  const locate = byId('rd-locate'), locationStatus = byId('rd-location-status');
+  const locationTools = byId('rd-location-tools'), mapLink = byId('rd-map');
+  const locationHelp = 'Opcional. Ao tocar, o celular solicitará permissão. Confira se você está no local da entrega ou coleta.';
+  function clearLocation() {
+    locationRequest++; locationPoint = null; locate.disabled = false;
+    locate.textContent = '📍 Usar minha localização'; locationStatus.textContent = locationHelp;
+    locationTools.hidden = true; mapLink.removeAttribute('href');
+  }
+  locate.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      locationStatus.textContent = 'Este navegador não oferece localização. Preencha o endereço acima.'; return;
+    }
+    clearLocation();
+    const request = ++locationRequest;
+    locate.disabled = true; locationStatus.textContent = 'Obtendo sua localização…';
+    navigator.geolocation.getCurrentPosition(position => {
+      if (request !== locationRequest) return;
+      const {latitude,longitude,accuracy} = position.coords;
+      locationPoint = {latitude,longitude};
+      mapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latitude + ',' + longitude);
+      locationTools.hidden = false; locate.disabled = false; locate.textContent = 'Atualizar localização';
+      locationStatus.textContent = 'Ponto capturado com precisão aproximada de ' + Math.round(accuracy) + ' m. Confira o mapa e o endereço. O link será incluído no pedido pelo WhatsApp.';
+    }, error => {
+      if (request !== locationRequest) return;
+      locate.disabled = false;
+      locationStatus.textContent = error.code === 1
+        ? 'Permissão de localização negada. Você pode continuar preenchendo o endereço.'
+        : 'Não foi possível obter a localização. Tente novamente ou preencha o endereço.';
+    }, {enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  });
+  byId('rd-remove-location').addEventListener('click', clearLocation);
   function view(which) {
+    if (which === 'choices') clearLocation();
     choices.hidden = which !== 'choices'; form.hidden = which !== 'form'; confirm.hidden = which !== 'confirm';
     byId('rd-title').textContent = which === 'choices' ? 'Entrega e coleta' : which === 'confirm' ? 'Confira seu pedido' : titles[kind];
     byId('rd-title').focus();
@@ -286,7 +335,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   }
   entry.addEventListener('click', () => {form.reset();kind='';view('choices');dialog.showModal();byId('rd-title').focus();});
   dialog.querySelector('.rd-close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => entry.focus());
+  dialog.addEventListener('close', () => {clearLocation(); entry.focus();});
   choices.querySelectorAll('[data-kind]').forEach(button => button.addEventListener('click', () => setKind(button.dataset.kind)));
   dialog.querySelector('.rd-back').addEventListener('click', () => view('choices'));
   dialog.querySelector('.rd-edit').addEventListener('click', () => view('form'));
@@ -295,12 +344,14 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
     event.preventDefault();
     if (!kind || !form.reportValidity()) return;
     const data = new FormData(form), val = name => String(data.get(name) || '').trim();
-    for (const name of ['nome','bairro', ...(kind === 'reparo' ? ['modelo'] : kind === 'outro' ? ['item'] : [])]) {
+    for (const name of ['nome','rua','numero','bairro', ...(kind === 'reparo' ? ['modelo'] : kind === 'outro' ? ['item'] : [])]) {
       const field = form.elements.namedItem(name);
       if (!val(name)) { field.setCustomValidity('Preencha este campo.'); field.reportValidity(); return; }
     }
     const requests = {reparo:'Gostaria de solicitar a coleta do meu aparelho para reparo.',acessorio:'Gostaria de solicitar a entrega de um carregador ou cabo.',outro:'Gostaria de consultar outra entrega.'};
-    const lines = ['Olá, Rafcell! ' + requests[kind], 'Nome: ' + val('nome'), 'Bairro e cidade: ' + val('bairro')];
+    const lines = ['Olá, Rafcell! ' + requests[kind], 'Nome: ' + val('nome'), 'Endereço: ' + val('rua') + ', ' + val('numero'), 'Bairro e cidade: ' + val('bairro')];
+    if (val('complemento')) lines.push('Complemento ou referência: ' + val('complemento'));
+    if (locationPoint) lines.push('Localização informada: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(locationPoint.latitude + ',' + locationPoint.longitude));
     if (kind === 'reparo') lines.push('Aparelho: ' + val('modelo'), 'Problema: ' + val('problema'));
     if (kind === 'acessorio') {
       lines.push('Acessório: ' + val('acessorio'), 'Quantidade: ' + val('quantidade'));
