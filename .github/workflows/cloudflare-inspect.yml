@@ -9,6 +9,17 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - name: Check expected Cloudflare secret names without exposing values
+        env:
+          EXPECTED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          CF_API: ${{ secrets.CF_API_TOKEN != '' }}
+          CF_SHORT: ${{ secrets.CLOUDFLARE_TOKEN != '' }}
+          VAR_PRESENT: ${{ vars.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          echo "CLOUDFLARE_API_TOKEN secret present: $EXPECTED"
+          echo "CF_API_TOKEN secret present: $CF_API"
+          echo "CLOUDFLARE_TOKEN secret present: $CF_SHORT"
+          echo "CLOUDFLARE_API_TOKEN variable present: $VAR_PRESENT"
       - name: Read worker binding names only
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
