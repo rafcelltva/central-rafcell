@@ -99,6 +99,7 @@ function adminHandlePost_(p) {
     if(ev.getTitle().indexOf('Bloqueio Rafcell')===0){ev.deleteEvent();return {ok:true,mensagem:'Horário liberado.'};}
     ev.setTag('rafcellCancelReason',String(p.reason||'').slice(0,250));
     ev.setTag('rafcellCancelled','1');
+    try{ev.removeAllReminders();ev.setColor(CalendarApp.EventColor.GRAY);}catch(err){Logger.log(err);}
     const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(addr,'Agendamento cancelado','Seu atendimento na Rafcell de '+date+' foi cancelado. '+String(p.reason||'').slice(0,250)+'\nEntre em contato para combinar outro horário.');
     return {ok:true,mensagem:'Agendamento cancelado e horário liberado.',emailClienteEnviado};
   }
@@ -150,7 +151,7 @@ function doPost(e) {
     const raw=e.postData && e.postData.contents || '{}';
     const p=JSON.parse(raw);
     lock.waitLock(10000);
-    if (p.action && p.action.indexOf('admin')===0) return resposta(adminHandlePost_(p));
+    if (p.action && p.action.indexOf('admin')===0){try{return resposta(adminHandlePost_(p));}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
     if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|30)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
     if(!horariosDisponiveis(data).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
@@ -163,7 +164,7 @@ function doPost(e) {
     lock.releaseLock();
     let emailEnviado=false;
     try{MailApp.sendEmail({to:EMAIL,subject:'🔔 RAFCELL - Novo agendamento: '+nome,name:'Central Rafcell',body:'NOVO AGENDAMENTO CONFIRMADO\n\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorario: '+hora+'\n\n'+descricao+'\n\nhttps://calendar.google.com/'});emailEnviado=true;}catch(err){Logger.log(err);}
-    const emailClienteEnviado=sendCustomer_(customerEmail,'Agendamento confirmado','Seu atendimento na Rafcell foi reservado para '+data+' às '+hora+'.');
+    const emailClienteEnviado=sendCustomer_(customerEmail,'Agendamento confirmado','Olá, '+nome.replace(/[\r\n]/g,' ')+'!\n\nSeu atendimento na Rafcell foi confirmado.\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorário: '+hora+'\nAparelho: '+aparelho+'\nServiço: '+servico+'\nEndereço: Coronel Cabral, Centro – Taiúva/SP.\n\nAgradecemos sua preferência!');
     return resposta({ok:true,mensagem:'Agendamento registrado',data:data,hora:hora,emailEnviado:emailEnviado,emailClienteEnviado});
   }catch(erro){Logger.log(erro);return resposta({ok:false,mensagem:'Erro ao agendar. Consulte a Rafcell.'});}
   finally{if(lock.hasLock())lock.releaseLock();}
