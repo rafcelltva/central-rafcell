@@ -44,7 +44,7 @@ function horariosDisponiveis(data) {
   return horarios;
 }
 function adminPinOk_(pin) {
-  const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN');
+  const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN') || (typeof ADMIN_PIN !== 'undefined' ? String(ADMIN_PIN) : '');
   return !!saved && saved.length >= 4 && String(pin || '') === saved;
 }
 function adminTokenOk_(token) {
@@ -267,7 +267,7 @@ function pushRequestRafcell_(action){
   try{
     const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');
     if(!secret)return {ok:false,reason:'missing_secret'};
-    const r=UrlFetchApp.fetch('https://central-rafcell.rafcelltva.workers.dev/api/push/'+action,{
+    const r=UrlFetchApp.fetch('https://rafcell-push-teste.rafcelltva.workers.dev/api/push/'+action,{
       method:'post',contentType:'application/json',payload:'{}',
       headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true,followRedirects:false
     });
