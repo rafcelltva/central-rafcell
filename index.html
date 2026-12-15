@@ -285,7 +285,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   let locationPoint = null, locationRequest = 0;
   const locate = byId('rd-locate'), locationStatus = byId('rd-location-status');
   const locationTools = byId('rd-location-tools'), mapLink = byId('rd-map');
-  const locationHelp = 'Opcional. Ao tocar, o celular solicitará permissão. Confira se você está no local da entrega ou coleta.';
+  const locationHelp = 'Opcional. Ao tocar, permita o acesso à localização se o celular solicitar. O ponto será incluído somente se você enviar o pedido pelo WhatsApp. Confira se está no local da entrega ou coleta.';
   function clearLocation() {
     locationRequest++; locationPoint = null; locate.disabled = false;
     locate.textContent = '📍 Usar minha localização'; locationStatus.textContent = locationHelp;
