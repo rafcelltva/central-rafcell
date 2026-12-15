@@ -45,7 +45,7 @@ function horariosDisponiveis(data) {
 }
 function adminPinOk_(pin) {
   const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN');
-  return !!saved && String(pin || '') === saved;
+  return !!saved && saved.length >= 12 && String(pin || '') === saved;
 }
 function adminTokenOk_(token) {
   return !!token && CacheService.getScriptCache().get('rafcell_admin_' + token) === 'ok';
@@ -59,7 +59,7 @@ function adminEvents_(from, to) {
     const desc = ev.getDescription() || '';
     const get = label => { const m=desc.match(new RegExp('^'+label+':\\s*(.*)$','mi')); return m ? m[1].trim() : ''; };
     const status = get('RafcellStatus') || (ev.getTitle().indexOf('Bloqueio Rafcell')===0 ? 'Bloqueado' : 'Reservado');
-    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),status:status,description:desc};
+    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),email:get('Email'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),status:status,description:desc};
   }).filter(x => x.title.indexOf('Rafcell - ')===0 || x.title.indexOf('Bloqueio Rafcell')===0);
 }
 function adminHandleGet_(p) {
@@ -69,17 +69,33 @@ function adminHandleGet_(p) {
 }
 function adminHandlePost_(p) {
   if (p.action === 'adminLogin') {
-    if (!adminPinOk_(p.pin)) return {ok:false,mensagem:'Código administrativo incorreto.'};
+    const props=PropertiesService.getScriptProperties();
+    const now=Date.now(), until=Number(props.getProperty('ADMIN_LOCK_UNTIL')||0);
+    if(until>now)return {ok:false,mensagem:'Acesso temporariamente bloqueado. Tente novamente em 15 minutos.'};
+    if(until){props.deleteProperty('ADMIN_LOCK_UNTIL');props.deleteProperty('ADMIN_FAILS');}
+    if (!adminPinOk_(p.pin)) {
+      const fails=Number(props.getProperty('ADMIN_FAILS')||0)+1;
+      props.setProperty('ADMIN_FAILS',String(fails));
+      if(fails>=5)props.setProperty('ADMIN_LOCK_UNTIL',String(now+900000));
+      return {ok:false,mensagem:'Senha incorreta ou não configurada.'};
+    }
+    props.deleteProperty('ADMIN_FAILS');
     const token=Utilities.getUuid()+Utilities.getUuid();
     CacheService.getScriptCache().put('rafcell_admin_'+token,'ok',ADMIN_SESSION_HOURS*3600);
     return {ok:true,token:token,expiresIn:ADMIN_SESSION_HOURS*3600};
   }
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
   const cal=CalendarApp.getCalendarById(AGENDA);
-  const ev=cal.getEventById(String(p.id||''));
+  if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to)};
+  if(p.action==='adminLogout'){CacheService.getScriptCache().remove('rafcell_admin_'+p.token);return {ok:true};}
+  const ev=p.id?cal.getEventById(String(p.id)):null;
+  if(ev&&!/^(Rafcell - |Bloqueio Rafcell)/.test(ev.getTitle()))throw new Error('Evento não administrável.');
   if (p.action==='adminCancel') {
     if (!ev) throw new Error('Agendamento não encontrado.');
-    ev.deleteEvent(); return {ok:true,mensagem:'Agendamento cancelado e horário liberado.'};
+    const addr=eventEmail_(ev), date=Utilities.formatDate(ev.getStartTime(),FUSO,'dd/MM/yyyy HH:mm');
+    ev.deleteEvent();
+    const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(addr,'Agendamento cancelado','Seu atendimento na Rafcell de '+date+' foi cancelado. '+String(p.reason||'').slice(0,250)+'\nEntre em contato para combinar outro horário.');
+    return {ok:true,mensagem:'Agendamento cancelado e horário liberado.',emailClienteEnviado};
   }
   if (p.action==='adminStatus') {
     if (!ev) throw new Error('Agendamento não encontrado.');
@@ -93,15 +109,19 @@ function adminHandlePost_(p) {
   if (p.action==='adminMove') {
     if (!ev) throw new Error('Agendamento não encontrado.');
     const date=String(p.date||''),hour=String(p.hour||'');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:(00|30)$/.test(hour)) throw new Error('Data ou horário inválido.');
+    if (!dataValida(date)||!/^\d{2}:(00|30)$/.test(hour)) throw new Error('Data ou horário inválido.');
     const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
+    if(!dataValida(date)||isNaN(start.getTime())||start<=new Date())throw new Error('Data ou horário inválido.');
     if (cal.getEvents(start,end).some(x=>x.getId()!==ev.getId()&&x.getStartTime()<end&&x.getEndTime()>start)) throw new Error('Esse horário já está ocupado.');
-    ev.setTime(start,end);return {ok:true};
+    ev.setTime(start,end);
+    const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(eventEmail_(ev),'Agendamento remarcado','Seu atendimento na Rafcell foi remarcado para '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm')+'. Entre em contato para confirmar.');
+    return {ok:true,emailClienteEnviado};
   }
   if (p.action==='adminBlock') {
     const date=String(p.date||''),hour=String(p.hour||''),reason=String(p.reason||'Bloqueio administrativo').slice(0,150);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:(00|30)$/.test(hour)) throw new Error('Data ou horário inválido.');
     const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
+    if(!dataValida(date)||isNaN(start.getTime())||start<=new Date())throw new Error('Data ou horário inválido.');
     if (cal.getEvents(start,end).length) throw new Error('Esse horário já está ocupado.');
     cal.createEvent('Bloqueio Rafcell - '+reason,start,end,{description:'RafcellStatus: Bloqueado\nOrigem: Rafcell Admin'});
     return {ok:true};
@@ -111,7 +131,8 @@ function adminHandlePost_(p) {
 function doGet(e) {
   try {
     const p=e.parameter||{};
-    if (p.action && p.action.indexOf('admin')===0) return resposta(adminHandleGet_(p));
+    if(p.action==='capabilities')return resposta({ok:true,customerEmail:true});
+    if (p.action && p.action.indexOf('admin')===0) return resposta({ok:false,mensagem:'Atualize o painel administrativo.'});
     const data=String(p.data||'');
     return resposta({ok:true,horarios:horariosDisponiveis(data)});
   } catch(erro) { return resposta({ok:false,mensagem:erro.message||'Erro ao consultar agenda'}); }
@@ -121,19 +142,28 @@ function doPost(e) {
   try {
     const raw=e.postData && e.postData.contents || '{}';
     const p=JSON.parse(raw);
-    if (p.action && p.action.indexOf('admin')===0) return resposta(adminHandlePost_(p));
     lock.waitLock(10000);
+    if (p.action && p.action.indexOf('admin')===0) return resposta(adminHandlePost_(p));
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
     if(!nome||nome.length>100||telefone.replace(/\D/g,'').length<10||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|30)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
     if(!horariosDisponiveis(data).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
     const inicio=new Date(data+'T'+hora+':00-03:00'),fim=new Date(inicio.getTime()+DURACAO*60000),agenda=CalendarApp.getCalendarById(AGENDA);
-    const descricao='Cliente: '+nome+'\nTelefone: '+telefone+'\nAparelho: '+aparelho+'\nServico: '+servico+'\nDefeito: '+defeito+'\nOrigem: Central Rafcell\nRafcellStatus: Reservado';
+    const customerEmail=String(p.email||'').trim();
+    if(customerEmail&&!validEmail_(customerEmail))return resposta({ok:false,mensagem:'E-mail inválido.'});
+    const descricao='Cliente: '+nome.replace(/[\r\n]/g,' ')+'\nTelefone: '+telefone.replace(/[\r\n]/g,' ')+'\nEmail: '+customerEmail+'\nAparelho: '+aparelho.replace(/[\r\n]/g,' ')+'\nServico: '+servico.replace(/[\r\n]/g,' ')+'\nDefeito: '+defeito.replace(/[\r\n]/g,' ')+'\nOrigem: Central Rafcell\nRafcellStatus: Reservado';
     const evento=agenda.createEvent('Rafcell - '+nome,inicio,fim,{description:descricao,location:'Rafcell Celulares - Taiuva/SP'});
     try{evento.addPopupReminder(30);}catch(err){Logger.log(err);}
     lock.releaseLock();
     let emailEnviado=false;
     try{MailApp.sendEmail({to:EMAIL,subject:'🔔 RAFCELL - Novo agendamento: '+nome,name:'Central Rafcell',body:'NOVO AGENDAMENTO CONFIRMADO\n\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorario: '+hora+'\n\n'+descricao+'\n\nhttps://calendar.google.com/'});emailEnviado=true;}catch(err){Logger.log(err);}
-    return resposta({ok:true,mensagem:'Agendamento registrado',data:data,hora:hora,emailEnviado:emailEnviado});
+    const emailClienteEnviado=sendCustomer_(customerEmail,'Agendamento confirmado','Seu atendimento na Rafcell foi reservado para '+data+' às '+hora+'.');
+    return resposta({ok:true,mensagem:'Agendamento registrado',data:data,hora:hora,emailEnviado:emailEnviado,emailClienteEnviado});
   }catch(erro){Logger.log(erro);return resposta({ok:false,mensagem:'Erro ao agendar. Consulte a Rafcell.'});}
   finally{if(lock.hasLock())lock.releaseLock();}
+}
+function validEmail_(s){return typeof s==='string'&&s.length<=120&&/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(s);}
+function eventEmail_(ev){const m=(ev.getDescription()||'').match(/^Email:[ \t]*([^\r\n]*)/mi);return m?m[1].trim():'';}
+function sendCustomer_(address,subject,body){
+  if(!validEmail_(address))return false;
+  try{MailApp.sendEmail({to:address,subject:'Rafcell - '+subject,name:'Rafcell Celulares',body:body+'\n\nRafcell Celulares – Taiúva/SP'});return true;}catch(e){Logger.log(e);return false;}
 }
