@@ -85,6 +85,7 @@ function adminHandlePost_(p) {
     return {ok:true,token:token,expiresIn:ADMIN_SESSION_HOURS*3600};
   }
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
+  if(p.action==='adminPushStatus')return {ok:true,push:pushHealthRafcell_()};
   const cal=CalendarApp.getCalendarById(AGENDA);
   if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to)};
   if(p.action==='adminManual')return criarManual_(p,cal);
@@ -262,4 +263,25 @@ function customerManage_(p){
  return {ok:true,status,date,hour,service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest')};
 }
 
-function pushRafcell_(){try{const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');if(!secret)return;const r=UrlFetchApp.fetch('https://central-rafcell.rafcelltva.workers.dev/api/push/notify',{method:'post',contentType:'application/json',payload:'{}',headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true});if(r.getResponseCode()>=300)Logger.log('Push HTTP '+r.getResponseCode());}catch(e){Logger.log('Falha no push Rafcell');}}
+function pushRequestRafcell_(action){
+  try{
+    const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');
+    if(!secret)return {ok:false,reason:'missing_secret'};
+    const r=UrlFetchApp.fetch('https://central-rafcell.rafcelltva.workers.dev/api/push/'+action,{
+      method:'post',contentType:'application/json',payload:'{}',
+      headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true,followRedirects:false
+    });
+    const status=r.getResponseCode();
+    if(status<200||status>=300)return {ok:false,reason:status===403?'unauthorized':status===503?'configuration':'http_error',status:status};
+    const result=JSON.parse(r.getContentText());
+    return result&&typeof result.ok==='boolean'?result:{ok:false,reason:'invalid_response'};
+  }catch(e){return {ok:false,reason:'request_failed'};}
+}
+function pushHealthRafcell_(){return pushRequestRafcell_('health');}
+function pushRafcell_(){
+  const result=pushRequestRafcell_('notify');
+  if(!result.ok||!result.sent||result.failed)Logger.log('Push Rafcell: '+JSON.stringify({
+    reason:result.reason||'',status:result.status||0,sent:result.sent||0,failed:result.failed||0
+  }));
+  return result;
+}
