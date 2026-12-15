@@ -154,7 +154,7 @@ function doPost(e) {
     const raw=e.postData && e.postData.contents || '{}';
     const p=JSON.parse(raw);
     lock.waitLock(10000);
-    if (p.action && p.action.indexOf('admin')===0){try{return resposta(adminHandlePost_(p));}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
+    if (p.action && p.action.indexOf('admin')===0){try{const result=adminHandlePost_(p);if(result.ok&&['adminManual','adminCancel','adminMove'].includes(p.action)){lock.releaseLock();pushRafcell_();}return resposta(result);}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
     if(['customerStatus','customerCancel','customerMoveRequest'].includes(p.action))return resposta(customerManage_(p));
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
