@@ -524,5 +524,16 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 <script id="rafcell-service-entry">
 (()=>{const slug=new URLSearchParams(location.search).get('agendar');const choices={"troca-de-tela":"Troca de tela","troca-de-bateria":"Troca de bateria","conector-de-carga":"Troca de conector","reparo-de-placa":"Reparo de placa","celular-molhado":"Recuperação de oxidados","celular-que-nao-liga":"Diagnóstico técnico","reparo-de-software":"Reparo de software"};if(!slug||!Object.prototype.hasOwnProperty.call(choices,slug))return;startMode('book');service=choices[slug];refreshService();show(4);})();
 </script>
+<style id="raf-waze-style">
+.raf-waze-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin:8px 4px;padding:10px 14px;border:1px solid #3187b6;border-radius:12px;background:#102b40;color:#a5e1ff;text-decoration:none;font-weight:700;font-size:14px}
+.raf-waze-link:hover{background:#17425b}.raf-waze-link:focus-visible{outline:2px solid #65caff;outline-offset:3px}
+.raf-waze-link svg{width:19px;height:19px;flex:none}
+</style>
+<script id="raf-waze-route">
+(()=>{const url='https://waze.com/ul?ll=-20.931835%2C-48.494243&navigate=yes&utm_source=rafcell';
+for(const host of [document.querySelector('footer'),document.getElementById('bookingRoute')]){
+if(!host)continue;const a=document.createElement('a');a.className='raf-waze-link';a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg><span>Traçar rota no Waze</span>';host.append(a);
+}})();
+</script>
 </body>
 </html>
