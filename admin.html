@@ -2,7 +2,7 @@
 const API="https://script.google.com/macros/s/AKfycbyXF09KAhOTTQviw8ZQa8lgKazKLGY7m3Y-xq2or2lrB3ZAQFhpM4PvHYd7PeZvRS4a/exec",$=id=>document.getElementById(id);let token='',events=[],moveId='',cancelEvent=null,moveEvent=null,upcoming=true,view='agenda',monthEvents=[],monthKey='',loadSeq=0,features={};const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());$('day').value=today;monthKey=today.slice(0,7);
 async function post(data){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data)});return r.json()}
 async function get(params){const u=new URL(API);Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u);return r.json()}
-$('enter').onclick=async()=>{ $('loginMsg').textContent='Verificando…';try{const j=await post({action:'adminLogin',pin:$('pin').value});if(!j.ok)throw Error(j.mensagem||'Acesso negado');token=j.token;sessionStorage.setItem('rafcellAdminToken',token);$('login').classList.add('hidden');$('app').classList.remove('hidden');await load()}catch(e){$('loginMsg').textContent=e.message||'Falha de conexão.'}};
+$('enter').onclick=async()=>{ $('loginMsg').textContent='Verificando…';try{const j=await post({action:'adminLogin',pin:$('pin').value});if(!j.ok)throw Error(j.mensagem||'Acesso negado');token=j.token;sessionStorage.setItem('rafcellAdminToken',token);window.dispatchEvent(new Event('rafcell-admin-ready'));$('login').classList.add('hidden');$('app').classList.remove('hidden');await load()}catch(e){$('loginMsg').textContent=e.message||'Falha de conexão.'}};
 $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('enter').click()});
 $('logout').onclick=()=>{if(token)post({action:'adminLogout',token}).catch(()=>{});$('notice').replaceChildren();$('notice').classList.add('hidden');events=[];monthEvents=[];loadSeq++;token='';sessionStorage.removeItem('rafcellAdminToken');$('app').classList.add('hidden');$('login').classList.remove('hidden');$('pin').value=''};
 $('refresh').onclick=load;$('day').onchange=()=>{monthKey=$('day').value.slice(0,7);upcoming=false;$('upcoming').textContent='Próximos agendamentos';load()};$('upcoming').onclick=()=>{upcoming=!upcoming;if(upcoming){$('day').value=today;monthKey=today.slice(0,7);}$('upcoming').textContent=upcoming?'Ver dia selecionado':'Próximos agendamentos';load()};$('search').oninput=render;
@@ -42,11 +42,11 @@ token=sessionStorage.getItem('rafcellAdminToken')||'';if(token){$('login').class
 </script><script>
 (()=>{const panel=document.createElement('section');panel.className='panel';panel.innerHTML='<h3>Notificações no celular</h3><button id="pushEnable">Ativar notificações</button> <button id="pushTest">Testar</button> <button id="pushDisable">Desativar</button> <button id="pushCheck">Verificar automático</button><p id="pushMsg" role="status"></p>';document.getElementById('app').prepend(panel);
 const msg=t=>document.getElementById('pushMsg').textContent=t;
-async function api(action,endpoint){const r=await fetch('https://rafcell-push-teste.rafcelltva.workers.dev/api/push/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,endpoint})});const j=await r.json();if(!j.ok)throw Error(j.error||'Operação não concluída');return j}
+async function api(action,endpoint,subscription){const r=await fetch('https://rafcell-push-teste.rafcelltva.workers.dev/api/push/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,endpoint,subscription})});const j=await r.json();if(!j.ok)throw Error(j.error||'Operação não concluída');return j}
 async function reg(){if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('Abra o painel instalado na tela inicial do iPhone.');await navigator.serviceWorker.register('/sw.js');return navigator.serviceWorker.ready}
 function run(id,fn){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){msg(e.message)}}}
-run('pushEnable',async()=>{if(!('Notification'in window))throw Error('Abra o painel pela tela inicial.');if(await Notification.requestPermission()!=='granted')throw Error('Permissão não concedida.');const r=await reg(),j=await api('key'),s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(j.key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(j.key.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('subscribe',s.endpoint);msg('Dispositivo cadastrado. Faça um teste.')});
-run('pushTest',async()=>{const s=await (await reg()).pushManager.getSubscription();if(!s)throw Error('Ative primeiro.');await api('test',s.endpoint);msg('Teste aceito pelo serviço push; confira o aviso.')});
+run('pushEnable',async()=>{if(!('Notification'in window))throw Error('Abra o painel pela tela inicial.');if(await Notification.requestPermission()!=='granted')throw Error('Permissão não concedida.');const r=await reg(),j=await api('key'),s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(j.key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(j.key.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('subscribe',s.endpoint,s.toJSON());msg('Dispositivo cadastrado. Faça um teste.')});
+run('pushTest',async()=>{const s=await (await reg()).pushManager.getSubscription();if(!s)throw Error('Ative primeiro.');await api('subscribe',s.endpoint,s.toJSON());await api('test',s.endpoint);msg('Teste aceito pelo serviço push; confira o aviso.')});
 run('pushCheck',async()=>{
   msg('Verificando configuração…');
   const j=await post({action:'adminPushStatus',token});
@@ -57,5 +57,11 @@ run('pushCheck',async()=>{
   msg(reasons[h.reason]||'Não foi possível verificar. Confira a publicação do servidor.');
 });
 run('pushDisable',async()=>{const s=await (await reg()).pushManager.getSubscription();if(s){await api('unsubscribe',s.endpoint);await s.unsubscribe()}msg('Notificações desativadas neste dispositivo.')});
+async function syncSubscription(){
+ if(!token||!('serviceWorker'in navigator)||!('PushManager'in window))return;
+ try{const s=await (await reg()).pushManager.getSubscription();if(s)await api('subscribe',s.endpoint,s.toJSON());}catch{}
+}
+window.addEventListener('rafcell-admin-ready',syncSubscription);
+syncSubscription();
 })();
 </script></body></html>
