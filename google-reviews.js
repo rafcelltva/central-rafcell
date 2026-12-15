@@ -1,10 +1,9 @@
-// Avaliações públicas da Rafcell exibidas junto ao cabeçalho.
+// Avaliações públicas da Rafcell, exibidas abaixo dos botões principais.
 const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeKG1fgckj4Mlg_bfk7xj4NKleACqqUnSZG0lOYyZFzeF4JLXf36Uf8VPnhl8iHr9w/exec';
 (async () => {
   const home = document.getElementById('home');
-  const hero = home?.querySelector('.hero');
-  const intro = hero?.querySelector(':scope > p');
-  if (!hero || !intro) return;
+  const actions = home?.querySelector('.rafcell-actions');
+  if (!actions) return;
   try {
     const response = await fetch(RAFCELL_REVIEWS_ENDPOINT);
     if (!response.ok) return;
@@ -13,84 +12,122 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
         !Array.isArray(data.reviews)) return;
     const reviews = data.reviews.filter(r => r && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5);
     if (!reviews.length) return;
+
     const style = document.createElement('style');
-    style.textContent = "\n#home .hero .rafcell-review-ticker{position:absolute!important;top:12px;right:12px;z-index:5;box-sizing:border-box;width:205px;max-width:42%;padding:7px 9px;border:1px solid #386785;border-radius:11px;background:rgba(8,24,39,.94);color:#eaf5ff;box-shadow:0 3px 12px #0005;min-width:0}\n#home .hero .rafcell-review-ticker.rr-expanded{width:280px;max-width:calc(100% - 24px);max-height:65vh;overflow:auto;z-index:10}\n.rafcell-review-ticker .rr-head,.rafcell-review-ticker .rr-bottom,.rafcell-review-ticker .rr-controls{display:flex;align-items:center;justify-content:space-between;gap:4px}\n.rafcell-review-ticker .rr-head a{font-size:11px;font-weight:700;color:#8cd4ff;text-decoration:underline}\n.rafcell-review-ticker .rr-summary{font-size:10px;color:#e5f0fc;white-space:nowrap}\n.rafcell-review-ticker .rr-author{font-size:12px;font-weight:700;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.rafcell-review-ticker .rr-stars{color:#ffcf58;font-size:11px;line-height:1.2;letter-spacing:1px}\n#home .hero .rafcell-review-ticker .rr-comment{font-size:11px!important;line-height:1.3!important;color:#e1edfa;margin:3px 0!important;overflow-wrap:anywhere;white-space:normal}\n.rafcell-review-ticker .rr-clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}\n.rafcell-review-ticker .rr-bottom{justify-content:flex-end;margin-top:3px}\n.rafcell-review-ticker button{width:auto!important;min-width:0!important;min-height:23px!important;margin:0!important;padding:1px 5px!important;border:1px solid #3d637f!important;border-radius:6px!important;background:#152e44!important;color:#e5f4ff!important;font-size:11px!important;line-height:1.3!important;cursor:pointer}\n.rafcell-review-ticker .rr-position{font-size:10px;color:#b6cce0}\n.rafcell-review-ticker button:focus-visible,.rafcell-review-ticker a:focus-visible{outline:2px solid #7bd9ff;outline-offset:2px}\n@media(max-width:600px){\n #home .hero .rafcell-review-ticker{width:158px;max-width:44%;top:10px;right:10px;padding:6px 7px}\n #home .hero .rafcell-heading-row{width:calc(100% - min(46%, 168px))!important;min-height:100px!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:3px!important}\n #home .hero .rafcell-heading-row .rafcell-brand-slot{flex:0 0 auto!important;width:90px!important;max-width:100%!important}\n #home .hero .rafcell-heading-row .eyebrow{font-size:9px!important;line-height:1.25!important;letter-spacing:.7px!important;overflow-wrap:anywhere}\n}\n@media(max-width:350px){.rafcell-review-ticker .rr-position{display:none}}\n\n.rafcell-review-top-row{display:contents}\n@media(max-width:600px){\n #home .hero .rafcell-review-top-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,44%);gap:8px;align-items:start}\n #home .hero .rafcell-review-top-row .rafcell-heading-row{width:auto!important;min-height:0!important;align-self:center!important}\n #home .hero .rafcell-review-top-row .rafcell-review-ticker{position:relative!important;top:auto;right:auto;width:100%;max-width:100%}\n #home .hero .rafcell-review-top-row .rafcell-review-ticker.rr-expanded{grid-column:1/-1;width:100%;max-width:100%;max-height:45vh}\n}\n";
+    style.textContent = `
+      #home .rafcell-actions .rafcell-review-ticker {
+        grid-column: 1 / -1; position: relative; box-sizing: border-box;
+        width: 100%; min-width: 0; margin: 0; padding: 12px 14px;
+        border: 1px solid #34546d; border-radius: 14px;
+        background: #0b1b2a; color: #edf5ff; box-shadow: 0 3px 12px #0003;
+      }
+      #home .rafcell-review-ticker .rr-head,
+      #home .rafcell-review-ticker .rr-bottom,
+      #home .rafcell-review-ticker .rr-controls {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      }
+      #home .rafcell-review-ticker .rr-head a {
+        color: #9cd9ff; font-size: 13px; font-weight: 700; text-decoration: none;
+      }
+      #home .rafcell-review-ticker .rr-summary {
+        color: #c2d4e5; font-size: 12px; white-space: nowrap;
+      }
+      #home .rafcell-review-ticker .rr-author {
+        margin-top: 7px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere;
+      }
+      #home .rafcell-review-ticker .rr-stars {
+        color: #ffcf58; font-size: 14px; line-height: 1.3; letter-spacing: 2px;
+      }
+      #home .rafcell-review-ticker .rr-comment {
+        font-size: 13px !important; line-height: 1.4 !important; color: #d4e2f1;
+        margin: 3px 0 5px !important; overflow-wrap: anywhere; white-space: normal;
+      }
+      #home .rafcell-review-ticker .rr-clamped {
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      }
+      #home .rafcell-review-ticker .rr-bottom { justify-content: space-between; }
+      #home .rafcell-review-ticker .rr-controls { gap: 5px; margin-left: auto; }
+      #home .rafcell-review-ticker button {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: auto !important; min-width: 30px !important; min-height: 30px !important;
+        margin: 0 !important; padding: 3px 7px !important; border: 1px solid #34546d !important;
+        border-radius: 8px !important; background: #142b40 !important; color: #e5f4ff !important;
+        font-size: 13px !important; line-height: 1.2 !important; cursor: pointer;
+      }
+      #home .rafcell-review-ticker .rr-position { color: #b6cce0; font-size: 11px; }
+      #home .rafcell-review-ticker button:focus-visible,
+      #home .rafcell-review-ticker a:focus-visible { outline: 2px solid #7bd9ff; outline-offset: 2px; }
+      @media(max-width: 600px) {
+        #home .rafcell-actions .rafcell-review-ticker { padding: 10px 11px; border-radius: 12px; }
+      }
+    `;
     document.head.append(style);
     const card = document.createElement('aside');
     card.className = 'rafcell-review-ticker';
-    card.setAttribute('aria-label','Avaliações dos clientes no Google');
+    card.setAttribute('aria-label', 'Avaliações dos clientes no Google');
     const head = document.createElement('div'); head.className = 'rr-head';
-    const label = document.createElement('span'); label.className = 'rr-label'; label.textContent = 'Google';
+    const link = document.createElement('a');
+    link.href = 'https://g.page/r/CV9pli8vr9bFEBM/review';
+    link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Avaliações no Google';
     const summary = document.createElement('span'); summary.className = 'rr-summary';
-    summary.textContent = '★ ' + data.rating.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
-    summary.title = data.count.toLocaleString('pt-BR') + ' avaliações no Google';
-    head.append(label,summary);
-    const body = document.createElement('div');
+    summary.textContent = '★ ' + data.rating.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}) +
+      ' · ' + data.count.toLocaleString('pt-BR') + ' avaliações';
+    head.append(link, summary);
     const author = document.createElement('div'); author.className = 'rr-author';
     const stars = document.createElement('div'); stars.className = 'rr-stars';
-    const comment = document.createElement('div'); comment.className = 'rr-comment';
+    const comment = document.createElement('p'); comment.className = 'rr-comment rr-clamped';
     const makeButton = (text, label) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
-      b.setAttribute('aria-label',label); return b;
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = text;
+      button.setAttribute('aria-label', label); return button;
     };
-    const more = makeButton('Ler','Ler comentário completo');
-    body.append(author,stars,comment,more);
+    const more = makeButton('Ler mais','Ler comentário completo');
     const bottom = document.createElement('div'); bottom.className = 'rr-bottom';
-    const link = document.createElement('a'); link.href = 'https://g.page/r/CV9pli8vr9bFEBM/review';
-    link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Google';
     const controls = document.createElement('div'); controls.className = 'rr-controls';
     const prev = makeButton('‹','Avaliação anterior');
     const next = makeButton('›','Próxima avaliação');
     const pause = makeButton('Ⅱ','Pausar rotação das avaliações');
     const position = document.createElement('span'); position.className = 'rr-position';
-    head.replaceChildren(link,summary); controls.append(prev,position,next,pause); bottom.append(controls);
-    card.append(head,body,bottom);
+    controls.append(prev, position, next, pause);
+    bottom.append(more, controls);
+    card.append(head, author, stars, comment, bottom);
     let index = 0, paused = false, expanded = false;
     function render() {
       const r = reviews[index];
       author.textContent = String(r.author || 'Cliente Google');
       stars.textContent = '★'.repeat(r.stars) + '☆'.repeat(5-r.stars);
-      stars.setAttribute('aria-label',r.stars + ' de 5 estrelas');
+      stars.setAttribute('aria-label', r.stars + ' de 5 estrelas');
       const raw = String(r.comment || '').split(/\n\s*\(Translated by Google\)/)[0].trim();
       comment.textContent = raw || 'Avaliação sem comentário.';
-      expanded = false;
-      card.classList.remove('rr-expanded');
-      comment.classList.add('rr-clamped');
-      more.hidden = raw.length <= 55;
+      expanded = false; comment.classList.add('rr-clamped');
+      more.hidden = raw.length <= 85;
       more.style.display = more.hidden ? 'none' : '';
-      more.textContent = 'Ler'; more.setAttribute('aria-label','Ler comentário completo');
+      more.textContent = 'Ler mais'; more.setAttribute('aria-label','Ler comentário completo');
       position.textContent = (index+1) + '/' + reviews.length;
     }
     function move(step) { index = (index + step + reviews.length) % reviews.length; render(); }
-    prev.addEventListener('click',() => move(-1));
-    next.addEventListener('click',() => move(1));
-    more.addEventListener('click',() => {
-      expanded = !expanded; card.classList.toggle('rr-expanded',expanded); comment.classList.toggle('rr-clamped',!expanded);
-      more.textContent = expanded ? 'Fechar' : 'Ler';
-      more.setAttribute('aria-label',expanded ? 'Recolher comentário' : 'Ler comentário completo');
+    prev.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    more.addEventListener('click', () => {
+      expanded = !expanded; comment.classList.toggle('rr-clamped', !expanded);
+      more.textContent = expanded ? 'Fechar' : 'Ler mais';
+      more.setAttribute('aria-label', expanded ? 'Recolher comentário' : 'Ler comentário completo');
     });
-    pause.addEventListener('click',() => {
+    pause.addEventListener('click', () => {
       paused = !paused; pause.textContent = paused ? '▶' : 'Ⅱ';
-      pause.setAttribute('aria-label',paused ? 'Retomar rotação das avaliações' : 'Pausar rotação das avaliações');
+      pause.setAttribute('aria-label', paused ? 'Retomar rotação das avaliações' : 'Pausar rotação das avaliações');
     });
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (reduced.matches) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       paused = true; pause.textContent = '▶'; pause.setAttribute('aria-label','Retomar rotação das avaliações');
     }
     if (reviews.length < 2) controls.style.display = 'none';
     render();
-    const headingRow = hero.querySelector('.rafcell-heading-row');
-    if (headingRow) {
-      const topRow = document.createElement('div');
-      topRow.className = 'rafcell-review-top-row';
-      headingRow.replaceWith(topRow);
-      topRow.append(headingRow,card);
-    } else intro.before(card);
+    // Os dois primeiros botões ocupam a primeira linha da grade.
+    actions.insertBefore(card, actions.children[2] || null);
     window.setInterval(() => {
       if (!paused && !expanded && !document.hidden && !home.classList.contains('hidden') &&
           !card.contains(document.activeElement) && !card.matches(':hover')) move(1);
-    },9000);
+    }, 8000);
   } catch (_) {
-    // O link original para o Google permanece disponível se a consulta falhar.
+    // O link de avaliação no rodapé permanece disponível se a consulta falhar.
   }
 })();
