@@ -1,0 +1,35 @@
+name: Inspect Rafcell push worker
+on:
+  push:
+    branches: [push-worker-repair]
+    paths: [.github/workflows/cloudflare-inspect.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read worker binding names only
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, sys
+          token = os.environ.get("CF_TOKEN", "")
+          if not token:
+              sys.exit("CLOUDFLARE_API_TOKEN is missing")
+          account = "4c423f05afcb233c97dbce4e1262e54d"
+          url = f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/rafcell-push-teste/settings"
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as res:
+                  data = json.load(res)
+          except urllib.error.HTTPError as e:
+              sys.exit(f"Cloudflare settings HTTP {e.code}")
+          if not data.get("success"):
+              sys.exit("Cloudflare settings request failed")
+          result = data.get("result", {})
+          print("Worker: rafcell-push-teste")
+          print("Bindings:", json.dumps([{"name": b.get("name"), "type": b.get("type")} for b in result.get("bindings", [])]))
+          print("Compatibility date:", result.get("compatibility_date"))
+          PY
