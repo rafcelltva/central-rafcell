@@ -5,4 +5,8 @@
   <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/troca-de-bateria/</loc></url>
   <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/conector-de-carga/</loc></url>
   <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/reparo-de-placa/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/celular-molhado/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/celular-que-nao-liga/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/reparo-de-software/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/coleta-e-entrega/</loc></url>
 </urlset>
