@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://central-rafcell.rafcelltva.workers.dev/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/troca-de-tela/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/troca-de-bateria/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/conector-de-carga/</loc></url>
+  <url><loc>https://central-rafcell.rafcelltva.workers.dev/servicos/reparo-de-placa/</loc></url>
 </urlset>
