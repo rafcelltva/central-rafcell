@@ -154,6 +154,7 @@ function doPost(e) {
   try {
     const raw=e.postData && e.postData.contents || '{}';
     const p=JSON.parse(raw);
+    if(p.action==='pushAuthorize')return resposta({ok:consumePushToken_(p.token,p.purpose)});
     lock.waitLock(10000);
     if (p.action && p.action.indexOf('admin')===0){try{const result=adminHandlePost_(p);if(result.ok&&['adminManual','adminCancel','adminMove'].includes(p.action)){lock.releaseLock();pushRafcell_();}return resposta(result);}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
     if(['customerStatus','customerCancel','customerMoveRequest'].includes(p.action))return resposta(customerManage_(p));
@@ -263,19 +264,35 @@ function customerManage_(p){
  return {ok:true,status,date,hour,service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest')};
 }
 
-function pushRequestRafcell_(action){
+function consumePushToken_(token,purpose){
+  if(typeof token!=='string'||!/^[0-9a-f-]{72}$/i.test(token)||!['health','notify'].includes(purpose))return false;
+  const lock=LockService.getUserLock();
+  if(!lock.tryLock(3000))return false;
   try{
-    const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');
-    if(!secret)return {ok:false,reason:'missing_secret'};
+    const cache=CacheService.getScriptCache(),key='rafcell_push_'+token;
+    if(cache.get(key)!==purpose)return false;
+    cache.remove(key);
+    return true;
+  }finally{lock.releaseLock();}
+}
+function pushRequestRafcell_(action){
+  if(!['health','notify'].includes(action))return {ok:false,reason:'invalid_request'};
+  const cache=CacheService.getScriptCache();
+  let key='';
+  try{
+    const token=Utilities.getUuid()+Utilities.getUuid();
+    key='rafcell_push_'+token;
+    cache.put(key,action,120);
     const r=UrlFetchApp.fetch('https://rafcell-push-teste.rafcelltva.workers.dev/api/push/'+action,{
       method:'post',contentType:'application/json',payload:'{}',
-      headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true,followRedirects:false
+      headers:{Authorization:'Bearer '+token},muteHttpExceptions:true,followRedirects:false
     });
     const status=r.getResponseCode();
     if(status<200||status>=300)return {ok:false,reason:status===403?'unauthorized':status===503?'configuration':'http_error',status:status};
     const result=JSON.parse(r.getContentText());
     return result&&typeof result.ok==='boolean'?result:{ok:false,reason:'invalid_response'};
   }catch(e){return {ok:false,reason:'request_failed'};}
+  finally{if(key)try{cache.remove(key);}catch(e){}}
 }
 function pushHealthRafcell_(){return pushRequestRafcell_('health');}
 function pushRafcell_(){
