@@ -173,6 +173,7 @@ function doPost(e) {
     try{evento.addPopupReminder(30);}catch(err){Logger.log(err);}
     const manageUrl=customerLink_(evento);
     lock.releaseLock();
+    pushRafcell_();
     let emailEnviado=false;
     try{MailApp.sendEmail({to:EMAIL,subject:'🔔 RAFCELL - Novo agendamento: '+nome,name:'Central Rafcell',body:'NOVO AGENDAMENTO CONFIRMADO\n\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorario: '+hora+'\n\n'+descricao+'\n\nhttps://calendar.google.com/'});emailEnviado=true;}catch(err){Logger.log(err);}
     const emailClienteEnviado=sendCustomer_(customerEmail,'Agendamento confirmado','Olá, '+nome.replace(/[\r\n]/g,' ')+'!\n\nSeu atendimento na Rafcell foi confirmado.\nData: '+Utilities.formatDate(inicio,FUSO,'dd/MM/yyyy')+'\nHorário: '+hora+'\nAparelho: '+aparelho+'\nServiço: '+servico+'\nEndereço: Coronel Cabral, Centro – Taiúva/SP.\n\nAgradecemos sua preferência!\n\nConsulte ou cancele seu agendamento pelo link privado:\n'+manageUrl);
@@ -250,11 +251,15 @@ function customerManage_(p){
   ev.setTag('rafcellCancelOrigin','Cliente');ev.setTag('rafcellCancelReason','Solicitação do cliente');ev.setTag('rafcellCancelled','1');status='Cancelado';
   try{ev.removeAllReminders();ev.setColor(CalendarApp.EventColor.GRAY);}catch(e){Logger.log(e);}
   sendCustomer_(eventEmail_(ev),'Cancelamento confirmado','Seu agendamento de '+date+' às '+hour+' foi cancelado conforme solicitado.');
+  pushRafcell_();
   sendCustomer_(EMAIL,'Cancelamento pelo cliente',get('Cliente')+' cancelou o atendimento de '+date+' às '+hour+'. O horário está liberado.');
  }
  if(p.action==='customerMoveRequest'&&!cancelled&&!ev.getTag('rafcellMoveRequest')){
   ev.setTag('rafcellMoveRequest',new Date().toISOString());
+  pushRafcell_();
   sendCustomer_(EMAIL,'Solicitação de reagendamento',get('Cliente')+' solicitou alteração do atendimento de '+date+' às '+hour+'. Consulte o painel.');
  }
  return {ok:true,status,date,hour,service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest')};
 }
+
+function pushRafcell_(){try{const secret=PropertiesService.getScriptProperties().getProperty('RAFCELL_PUSH_SECRET');if(!secret)return;const r=UrlFetchApp.fetch('https://central-rafcell.rafcelltva.workers.dev/api/push/notify',{method:'post',contentType:'application/json',payload:'{}',headers:{Authorization:'Bearer '+secret},muteHttpExceptions:true});if(r.getResponseCode()>=300)Logger.log('Push HTTP '+r.getResponseCode());}catch(e){Logger.log('Falha no push Rafcell');}}
