@@ -21,7 +21,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--blue);outline-offset:3px
 .top a{color:#b5e3ff;text-decoration:none;font-weight:750}
 .top .brand-name{color:#edf7ff;font-weight:800}
 .hero{position:relative;isolation:isolate;overflow:hidden;margin:0 0 30px;min-height:490px;padding:28px clamp(20px,5vw,48px) 30px;border:1px solid #2476a0;border-radius:22px;background:#071321;box-shadow:0 0 24px #058be324,inset 0 0 24px #008bd31a}
-.hero:before{content:"";position:absolute;inset:0;z-index:-3;background:url("/snapdragon.png") 70% 50%/cover no-repeat;opacity:.94;filter:brightness(.67) saturate(1.15);animation:chipZoom 12s ease-in-out infinite alternate}
+.hero:before{content:"";position:absolute;inset:0;z-index:-3;background:url("/snapdragon.png") 70% 50%/cover no-repeat;opacity:1;filter:brightness(.86) saturate(1.2);animation:chipZoom 12s ease-in-out infinite alternate}
 .hero:after{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,#050a13f2 0%,#050a13c7 48%,#050a1350 100%),linear-gradient(0deg,#050a13dc,transparent 72%)}
 .hero .neon-edge{position:absolute;inset:0;z-index:1;border:2px solid #19aaff;border-radius:inherit;pointer-events:none;animation:edgePulse 2.8s ease-in-out infinite}
 .hero .chip-glow{position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 72% 58%,#ff160d48,transparent 42%);mix-blend-mode:screen;animation:chipPulse 2.8s ease-in-out infinite}
@@ -33,7 +33,7 @@ a{color:inherit}a:focus-visible{outline:3px solid var(--blue);outline-offset:3px
 @keyframes chipZoom{from{transform:scale(1)}to{transform:scale(1.08)}}
 @keyframes circuitFlow{to{stroke-dashoffset:-464}}
 .brand{position:relative;z-index:2;display:flex;align-items:center;gap:20px;min-height:124px;margin:0 0 18px}
-.brand img{display:block;width:clamp(150px,22vw,220px);height:auto;max-height:130px;object-fit:contain;filter:drop-shadow(0 2px 8px #000)}
+.brand img{display:block;width:clamp(150px,22vw,220px);height:auto;max-height:130px;object-fit:contain;filter:drop-shadow(0 2px 8px #000);mix-blend-mode:screen}
 .brand span{display:block;max-width:270px;color:#d8edfa;font-size:clamp(15px,2vw,20px);font-weight:850;letter-spacing:2px;line-height:1.35}
 .brand span b{display:block;color:#76d9ff}
 .eyebrow,.hero h1,.lead,.actions,.note{position:relative;z-index:2}
