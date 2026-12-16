@@ -536,5 +536,6 @@ for(const host of [document.querySelector('footer'),document.getElementById('boo
 if(!host)continue;const a=document.createElement('a');a.className='raf-waze-link';a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg><span>Traçar rota no Waze</span>';host.append(a);
 }})();
 </script>
+<script id="rafcell-booking-deep-link">(()=>{if(new URLSearchParams(location.search).get('acao')==='agendar')startMode('book')})();</script>
 </body>
 </html>
