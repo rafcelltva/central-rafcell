@@ -17,7 +17,7 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     const reviewKey = r => String(r.author || '') + '|' + String(r.updated || '') + '|' + r.stars;
     let recent = [];
     try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
       if (Array.isArray(saved)) recent = saved.filter(k => typeof k === 'string').slice(0, 3);
     } catch (_) {}
     for (let i = reviews.length - 1; i > 0; i--) {
@@ -34,8 +34,10 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     const style = document.createElement('style');
     style.textContent = `
       #home .rafcell-review-ticker {
-        position: relative; display: block; margin: 12px 0 0; padding: 11px 14px;
-        background: linear-gradient(120deg,#102538,#0b1927);
+        position: absolute; top: 14px; right: 14px; z-index: 5;
+        display: block; width: min(270px, 28%); margin: 0; padding: 9px 11px;
+        box-sizing: border-box;
+        background: linear-gradient(120deg,rgba(16,37,56,.97),rgba(11,25,39,.97));
         border: 1px solid #2e4a60; border-radius: 14px; color: #edf5ff;
         box-shadow: 0 3px 10px #0002;
       }
@@ -47,6 +49,7 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
       }
       #home .rafcell-review-ticker .rr-head,
       #home .rafcell-review-ticker .rr-bottom { justify-content: space-between; }
+      #home .rafcell-review-ticker .rr-head { flex-wrap: wrap; gap: 3px 6px; }
       #home .rafcell-review-ticker .rr-head a {
         color: #a1dbff; font-size: 13px; font-weight: 700; text-decoration: none;
       }
@@ -77,8 +80,17 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
       #home .rafcell-review-ticker .rr-position { color: #b6cce0; font-size: 11px; }
       #home .rafcell-review-ticker button:focus-visible,
       #home .rafcell-review-ticker a:focus-visible { outline: 2px solid #7bd9ff; outline-offset: 2px; }
-      @media(max-width: 600px) {
-        #home .rafcell-review-ticker { padding: 9px 11px; margin-top: 9px; border-radius: 12px; }
+      #home .hero .rafcell-review-ticker .rr-comment {
+        max-width: 100% !important;
+      }
+      #home .hero .rafcell-review-ticker .rr-comment:not(.rr-clamped) {
+        max-height: min(180px, 35vh); overflow: auto;
+      }
+      @media(max-width: 800px) {
+        #home .hero .rafcell-review-ticker {
+          position: relative; top: auto; right: auto; align-self: flex-end;
+          width: min(100%, 240px); padding: 9px 11px; border-radius: 12px;
+        }
       }
     `;
     document.head.append(style);
@@ -112,11 +124,17 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     controls.append(prev, position, next, pause); bottom.append(more, controls);
     card.append(head, person, comment, bottom);
     let index = 0, paused = false, expanded = false;
+    function checkOverflow() {
+      if (expanded) return;
+      const clipped = comment.scrollHeight > comment.clientHeight + 1;
+      more.style.display = clipped ? 'inline-flex' : 'none';
+      bottom.style.display = clipped || reviews.length > 1 ? '' : 'none';
+    }
     function render() {
       const r = reviews[index];
       const key = reviewKey(r);
       recent = [key, ...recent.filter(k => k !== key)].slice(0, 3);
-      try { localStorage.setItem(storageKey, JSON.stringify(recent)); } catch (_) {}
+      try { sessionStorage.setItem(storageKey, JSON.stringify(recent)); } catch (_) {}
 
       author.textContent = String(r.author || 'Cliente Google');
       stars.textContent = '★'.repeat(r.stars) + '☆'.repeat(5-r.stars);
@@ -124,10 +142,9 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
       const raw = String(r.comment || '').split(/\n\s*\(Translated by Google\)/)[0].trim();
       comment.textContent = raw || 'Avaliação sem comentário.';
       expanded = false; comment.classList.add('rr-clamped');
-      more.style.display = raw.length > 85 ? 'inline-flex' : 'none';
       more.textContent = 'Ler mais'; more.setAttribute('aria-label','Ler comentário completo');
       position.textContent = (index+1) + '/' + reviews.length;
-      bottom.style.display = raw.length <= 85 && reviews.length < 2 ? 'none' : '';
+      window.requestAnimationFrame(checkOverflow);
     }
     function move(step) { index = (index + step + reviews.length) % reviews.length; render(); }
     prev.addEventListener('click', () => move(-1));
@@ -136,6 +153,7 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
       expanded = !expanded; comment.classList.toggle('rr-clamped', !expanded);
       more.textContent = expanded ? 'Fechar' : 'Ler mais';
       more.setAttribute('aria-label', expanded ? 'Recolher comentário' : 'Ler comentário completo');
+      if (!expanded) window.requestAnimationFrame(checkOverflow);
     });
     pause.addEventListener('click', () => {
       paused = !paused; pause.textContent = paused ? '▶' : 'Ⅱ';
@@ -146,7 +164,10 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     }
     if (reviews.length < 2) controls.style.display = 'none';
     render();
-    hero.after(card);
+    const heading = hero.querySelector('.rafcell-heading-row');
+    if (heading) heading.after(card);
+    else hero.prepend(card);
+    window.addEventListener('resize', () => window.requestAnimationFrame(checkOverflow));
     window.setInterval(() => {
       if (!paused && !expanded && !document.hidden && !home.classList.contains('hidden') &&
           !card.contains(document.activeElement) && !card.matches(':hover')) move(1);
