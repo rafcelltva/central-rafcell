@@ -58,7 +58,21 @@ h2{margin:0 0 8px;color:#afe2ff;font-size:clamp(24px,3.2vw,32px);line-height:1.2
 .service-link span{margin-left:5px}
 .delivery{display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:18px;padding:24px;border:1px solid #2885ac;border-radius:18px;background:linear-gradient(120deg,#102b40,#0b1724)}
 .delivery p,.visit p{margin:6px 0;color:var(--muted)}
-.visit{display:grid;grid-template-columns:1.2fr .8fr;align-items:center;gap:16px;padding:22px;border:1px solid #2c6281;border-radius:17px;background:linear-gradient(120deg,#10263a,#0b1724)}
+.visit{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:20px;padding:22px;border:1px solid #2c6281;border-radius:17px;background:linear-gradient(120deg,#10263a,#0b1724)}
+.visit-head{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.visit-pin{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border:1px solid #28799b;border-radius:15px;background:#0e3148;color:#61d3ff}
+.visit-pin svg{width:25px;height:25px}
+.visit-kicker{margin:0 0 3px;color:#74d5ff;font-size:11px;font-weight:900;letter-spacing:.14em}
+.visit h2{margin:0;font-size:clamp(22px,2.8vw,29px)}
+.visit-address{color:#f0f6fc!important;font-size:18px;font-weight:750}
+.visit-actions{display:grid;grid-template-columns:1fr;gap:11px;margin:0}
+.route-button{justify-content:flex-start;gap:12px;min-height:62px;padding:12px 15px;border-color:#3c7292!important;border-radius:14px!important;background:#102b40!important;font-weight:800}
+.route-button:hover{border-color:#68d6ff!important;background:#143851!important}
+.route-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:#fff}
+.route-icon svg{width:24px;height:24px}
+.route-icon.waze{background:#08a9dc}
+.route-button small{display:block;margin-top:2px;color:#b8cad8;font-size:12px;font-weight:500}
+
 footer{padding:18px 0 28px;border-top:1px solid #21394e;color:#b6c8d9;font-size:14px}
 footer a{color:#94d8ff;text-decoration:none}
 @media(max-width:700px){.wrap{width:min(100% - 24px,540px)}.hero{min-height:0;padding:19px 17px 24px}.hero:before{background-size:auto 100%;background-position:68% 50%}.hero:after{background:linear-gradient(90deg,#06111df4 0%,#06111ddc 58%,#06111d84 100%),linear-gradient(0deg,#06111df5 0%,#06111dc9 55%,transparent 100%)}.brand{min-height:82px;gap:12px;margin-bottom:21px}.brand img{width:clamp(125px,36vw,165px);max-height:90px}.brand span{font-size:12px;letter-spacing:1.35px}.service-grid{grid-template-columns:1fr}.service-card{min-height:0;padding:18px}.delivery,.visit{grid-template-columns:1fr}.button{flex:1 1 190px}}
@@ -98,8 +112,24 @@ footer a{color:#94d8ff;text-decoration:none}
 <div class="service-actions" id="service-actions" hidden aria-live="polite"><p id="service-choice-note">Selecione um serviço para ver as opções de atendimento.</p><a class="button" id="book-service" href="/">Agendar esse serviço</a><a class="button green" id="contact-service" href="#" target="_blank" rel="noopener noreferrer">Solicitar coleta pelo WhatsApp</a></div>
 </section>
 <section class="content visit" id="endereco" aria-labelledby="address-title">
-<div><h2 id="address-title">Endereço da loja Rafcell</h2><p>Rua Coronel Cabral, 409, Centro, Taiúva/SP.</p><p>Segunda a sábado, das 8h às 18h30. Não fechamos para almoço. Em feriados, confirme o funcionamento antes de sair.</p></div>
-<div class="actions"><a class="button secondary" href="https://www.google.com/maps/dir/?api=1&amp;origin=Taquaral%2C%20SP&amp;destination=Rua+Coronel+Cabral%2C+409%2C+Centro%2C+Tai%C3%BAva%2C+SP" target="_blank" rel="noopener noreferrer">Rota no Google Maps</a><a class="button secondary" href="https://waze.com/ul?ll=-20.931835%2C-48.494243&amp;navigate=yes&amp;utm_source=rafcell" target="_blank" rel="noopener noreferrer">Abrir no Waze</a></div>
+<div>
+  <div class="visit-head">
+    <span class="visit-pin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M20 10.1c0 5.1-8 11.2-8 11.2S4 15.2 4 10.1a8 8 0 1 1 16 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg></span>
+    <div><p class="visit-kicker">ATENDIMENTO PRESENCIAL</p><h2 id="address-title">Visite a Rafcell em Taiúva</h2></div>
+  </div>
+  <p class="visit-address">Rua Coronel Cabral, 409, Centro, Taiúva/SP</p>
+  <p>Segunda a sábado, das 8h às 18h30. Não fechamos para almoço. Em feriados, confirme o funcionamento antes de sair.</p>
+</div>
+<div class="actions visit-actions">
+  <a class="button secondary route-button" href="https://www.google.com/maps/dir/?api=1&amp;origin=Taquaral%2C%20SP&amp;destination=Rua+Coronel+Cabral%2C+409%2C+Centro%2C+Tai%C3%BAva%2C+SP" target="_blank" rel="noopener noreferrer">
+    <span class="route-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M19.527 4.799c1.212 2.608.937 5.678-.405 8.173-1.101 2.047-2.744 3.74-4.098 5.614-.619.858-1.244 1.75-1.669 2.727-.141.325-.263.658-.383.992-.121.333-.224.673-.34 1.008-.109.314-.236.684-.627.687h-.007c-.466-.001-.579-.53-.695-.887-.284-.874-.581-1.713-1.019-2.525-.51-.944-1.145-1.817-1.79-2.671zM8.545 7.705l-3.959 4.707c.724 1.54 1.821 2.863 2.871 4.18l.737.936 4.984-5.925-.029.01c-1.741.601-3.691-.291-4.392-1.987a3.4 3.4 0 0 1-.209-.716c-.063-.437-.077-.761-.004-1.198zM5.492 3.149l-.003.004c-1.947 2.466-2.281 5.88-1.117 8.77l4.785-5.689-.058-.05zM14.661.436l-3.838 4.563.027-.01c1.6-.551 3.403.15 4.22 1.626.176.319.323.683.377 1.045.068.446.085.773.012 1.22l-.003.016 3.836-4.561A8.38 8.38 0 0 0 14.67.439zM9.466 5.868 14.162.285l-.047-.012A8.3 8.3 0 0 0 11.986 0a8.44 8.44 0 0 0-6.169 2.766l-.016.018z"/></svg></span>
+    <span>Rota no Google Maps<small>Abrir trajeto até a loja</small></span>
+  </a>
+  <a class="button secondary route-button" href="https://waze.com/ul?ll=-20.931835%2C-48.494243&amp;navigate=yes&amp;utm_source=rafcell" target="_blank" rel="noopener noreferrer">
+    <span class="route-icon waze" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#fff" d="M13.218 0C9.915 0 6.835 1.49 4.723 4.148c-1.515 1.913-2.31 4.272-2.31 6.706v1.739c0 .894-.62 1.738-1.862 1.813-.298.025-.547.224-.547.522-.05.82.82 2.31 2.012 3.502.82.844 1.788 1.515 2.832 2.036a3 3 0 0 0 2.955 3.528 2.966 2.966 0 0 0 2.931-2.385h2.509c.323 1.689 2.086 2.856 3.974 2.21 1.64-.546 2.36-2.409 1.763-3.924a13 13 0 0 0 1.838-1.465 10.73 10.73 0 0 0 3.18-7.65c0-2.882-1.118-5.589-3.155-7.625A10.9 10.9 0 0 0 13.218 0m0 1.217c2.558 0 4.967.994 6.78 2.807a9.53 9.53 0 0 1 2.807 6.78A9.53 9.53 0 0 1 20 17.585a9.65 9.65 0 0 1-6.78 2.807h-2.46a3.01 3.01 0 0 0-2.93-2.41a3.03 3.03 0 0 0-2.534 1.367v.024a9 9 0 0 1-2.41-1.788c-.844-.844-1.316-1.614-1.515-2.11a2.86 2.86 0 0 0 1.441-.846 2.96 2.96 0 0 0 .795-2.036v-1.789c0-2.11.696-4.197 2.012-5.861 1.863-2.385 4.62-3.726 7.6-3.726zm-2.41 5.986a1.19 1.19 0 0 0-1.191 1.192 1.19 1.19 0 0 0 1.192 1.193A1.19 1.19 0 0 0 12 8.395a1.19 1.19 0 0 0-1.192-1.192m7.204 0a1.19 1.19 0 0 0-1.192 1.192 1.19 1.19 0 0 0 1.192 1.193A1.19 1.19 0 0 0 19.204 8.395a1.19 1.19 0 0 0-1.192-1.192m-7.377 4.769a.596.596 0 0 0-.546.845 4.81 4.81 0 0 0 4.346 2.757 4.77 4.77 0 0 0 4.347-2.757.596.596 0 0 0-.547-.845h-.025a.56.56 0 0 0-.521.348 3.59 3.59 0 0 1-3.254 2.061 3.59 3.59 0 0 1-3.254-2.061.64.64 0 0 0-.546-.348z"/></svg></span>
+    <span>Abrir rota no Waze<small>Navegar até a Rafcell</small></span>
+  </a>
+</div>
 </section>
 </main>
 <footer>Rafcell Celulares · Atendimento para moradores de Taquaral · <a href="/assistencia-celular-taiacu/">Ver atendimento em outra cidade</a></footer>
