@@ -63,6 +63,13 @@ footer{padding:18px 0 28px;border-top:1px solid #21394e;color:#b6c8d9;font-size:
 footer a{color:#94d8ff;text-decoration:none}
 @media(max-width:700px){.wrap{width:min(100% - 24px,540px)}.hero{min-height:0;padding:19px 17px 24px}.hero:before{background-size:auto 100%;background-position:68% 50%}.hero:after{background:linear-gradient(90deg,#06111df4 0%,#06111ddc 58%,#06111d84 100%),linear-gradient(0deg,#06111df5 0%,#06111dc9 55%,transparent 100%)}.brand{min-height:82px;gap:12px;margin-bottom:21px}.brand img{width:clamp(125px,36vw,165px);max-height:90px}.brand span{font-size:12px;letter-spacing:1.35px}.service-grid{grid-template-columns:1fr}.service-card{min-height:0;padding:18px}.delivery,.visit{grid-template-columns:1fr}.button{flex:1 1 190px}}
 @media(prefers-reduced-motion:reduce){.hero:before,.hero .chip-glow,.hero .circuit-light path,.hero .neon-edge{animation:none}}
+
+/* Serviços em cartões compactos, com leitura fácil no celular. */
+.service-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.service-card{min-height:0;padding:0}
+.service-card-body{min-height:154px;padding:16px}
+.service-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.35}
+@media(max-width:700px){.service-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.service-card-body{min-height:136px;padding:13px 12px}.service-icon{width:32px;height:32px;margin-bottom:8px;font-size:17px}.service-card strong{font-size:16px;line-height:1.2}.service-description{font-size:12px;line-height:1.3;-webkit-line-clamp:2}.select-hint{font-size:12px}.service-actions{padding:12px;gap:8px}}
 </style>
 </head>
 <body><div class="wrap">
@@ -76,8 +83,8 @@ footer a{color:#94d8ff;text-decoration:none}
 <p class="note">A loja fica na Rua Coronel Cabral, 409, Centro, Taiúva/SP. Atendimento em Taiaçu mediante agendamento.</p>
 </section>
 <section class="content" id="servicos" aria-labelledby="services-title">
-<h2 id="services-title">Qual problema seu celular está apresentando?</h2>
-<p class="intro">Selecione o serviço e, abaixo, escolha agendar na loja ou combinar a coleta pelo WhatsApp. Para carregadores, cabos e outros acessórios, selecione entrega de acessório. Se não souber identificar o defeito, selecione diagnóstico técnico.</p>
+<h2 id="services-title">Veja nossos serviços</h2>
+<p class="intro">Escolha um serviço e depois selecione agendar na loja ou combinar a coleta pelo WhatsApp. Para cabos e carregadores, escolha entrega de acessório. Se não souber identificar o defeito, escolha diagnóstico técnico.</p>
 <div class="service-grid"><label class="service-card"><input class="service-choice" type="radio" name="service" value="Troca de tela e display" data-slug="troca-de-tela" data-kind="repair"><span class="service-card-body"><span class="service-icon" aria-hidden="true">✦</span><strong>Troca de tela e display</strong><span class="service-description">Tela trincada, quebrada, sem imagem ou com o toque falhando.</span><span class="select-hint">Selecionar serviço</span></span></label>
 <label class="service-card"><input class="service-choice" type="radio" name="service" value="Troca de bateria" data-slug="troca-de-bateria" data-kind="repair"><span class="service-card-body"><span class="service-icon" aria-hidden="true">✦</span><strong>Troca de bateria</strong><span class="service-description">Descarrega rápido, não segura carga ou o aparelho desliga sozinho.</span><span class="select-hint">Selecionar serviço</span></span></label>
 <label class="service-card"><input class="service-choice" type="radio" name="service" value="Conector de carga" data-slug="conector-de-carga" data-kind="repair"><span class="service-card-body"><span class="service-icon" aria-hidden="true">✦</span><strong>Conector de carga</strong><span class="service-description">Não carrega, carrega só em certa posição ou apresenta mau contato.</span><span class="select-hint">Selecionar serviço</span></span></label>
