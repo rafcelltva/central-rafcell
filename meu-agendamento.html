@@ -6,13 +6,13 @@
 *{box-sizing:border-box}body{background:#081522;color:#edf6ff;font:16px system-ui;margin:0}main{max-width:480px;margin:auto;padding:24px}
 section{background:#13273b;border:1px solid #35536e;border-radius:16px;padding:20px}button,a{display:block;box-sizing:border-box;width:100%;padding:14px;margin:12px 0;border-radius:10px;text-align:center;font:inherit;color:white;background:#16476b;border:1px solid #4382ad;text-decoration:none;cursor:pointer}
 button:disabled{opacity:.5}#cancel{background:#49242d;border-color:#a75a65}small{color:#b8cde0}#status{font-weight:bold;color:#93e4b9}.hidden,[hidden]{display:none!important}
-label{display:grid;gap:5px;margin:12px 0}input{font:inherit;color:white;background:#0d1d2e;border:1px solid #45627c;border-radius:8px;padding:10px;width:100%}
+label{display:grid;gap:5px;margin:12px 0}input,select{font:inherit;color:white;background:#0d1d2e;border:1px solid #45627c;border-radius:8px;padding:10px;width:100%}
 .check{display:flex;align-items:flex-start;gap:8px}.check input{width:auto;margin-top:4px}#msg{white-space:pre-wrap}
 </style></head>
 <body><main><small>RAFCELL CELULARES • CENTRAL DE ATENDIMENTO</small><h1>Meu agendamento</h1>
 <section><p id="msg" role="status">Consultando agendamento…</p>
 <div id="details" class="hidden"><h2 id="status"></h2><p id="service"></p><p id="date"></p><p id="request"></p>
-<div id="pickupSection" hidden><h3>Retirada do aparelho</h3><p>Confira a data e o horário previstos e informe o endereço onde a Rafcell deve buscar o aparelho.</p>
+<div id="pickupSection" hidden><h3>Solicitação de retirada do aparelho</h3><p>A Rafcell recebeu seu pedido de retirada. Confira a data e o horário previstos e informe o endereço onde devemos buscar o aparelho.</p>
 <p id="pickupState" role="status"></p>
 <form id="pickupForm">
 <label>Rua ou avenida<input id="rua" maxlength="100" autocomplete="address-line1" required></label>
@@ -25,41 +25,80 @@ label{display:grid;gap:5px;margin:12px 0}input{font:inherit;color:white;backgrou
 <label class="check"><input id="confirmData" type="checkbox" required>Confirmo os dados, o endereço e o horário previsto para retirada.</label>
 <button id="confirmPickup" type="submit">Confirmar retirada e salvar endereço</button>
 </form></div>
-<button id="move" type="button">Solicitar reagendamento</button><button id="cancel" type="button">Cancelar agendamento</button>
+<button id="move" type="button">Escolher outra data ou horário</button>
+<form id="moveForm" hidden>
+<h3>Solicitar alteração</h3>
+<p>Escolha um horário disponível. Seu atendimento atual permanece reservado até a Rafcell confirmar a mudança.</p>
+<label>Nova data<input id="newDate" type="date" required></label>
+<label>Novo horário<select id="newHour" required disabled><option value="">Escolha uma data</option></select></label>
+<p id="slotMsg" role="status"></p>
+<button id="sendMove" type="submit" disabled>Enviar solicitação de alteração</button>
+<button id="closeMove" type="button">Voltar</button>
+</form>
+<button id="cancel" type="button">Cancelar agendamento</button>
 </div></section>
 <a href="https://wa.me/5516993202332" rel="noreferrer">Falar com a Rafcell</a><a href="/">Voltar à página inicial</a>
 <small>Este link é individual. Não compartilhe com terceiros.</small></main>
 <script>
 const API='https://script.google.com/macros/s/AKfycbyXF09KAhOTTQviw8ZQa8lgKazKLGY7m3Y-xq2or2lrB3ZAQFhpM4PvHYd7PeZvRS4a/exec',$=id=>document.getElementById(id);
-let id='',key='',busy=false;
+let id='',key='',busy=false,slotSeq=0,info=null;
 const fields=['rua','numero','bairro','cidade','uf','complemento','referencia'];
 try{const h=location.hash.slice(1),i=h.lastIndexOf('.');if(i>0){id=decodeURIComponent(h.slice(0,i));key=h.slice(i+1);}}catch(e){}
-async function act(action,address){
- if(busy)return;busy=true;$('move').disabled=$('cancel').disabled=$('confirmPickup').disabled=true;
- $('msg').textContent='Consultando…';
- try{
-  if(!id||!/^[a-f0-9]{64}$/i.test(key))throw Error('Link inválido. Consulte a confirmação enviada pela Rafcell.');
-  const body={action,id,key};if(action==='customerPickupConfirm'){body.address=address;body.confirmed=true;}
-  const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body),cache:'no-store'}),j=await r.json();
-  if(!j.ok)throw Error(j.mensagem||'Não foi possível consultar.');
-  $('details').classList.remove('hidden');
-  $('status').textContent=j.status==='Reservado'?'Agendamento confirmado':j.status==='Cancelado'?'Agendamento cancelado':j.status;
-  $('service').textContent=[j.name,j.device,j.service].filter(Boolean).join(' • ');
-  $('date').textContent=(j.pickup?'Retirada prevista em ':'Data ')+j.date+' às '+j.hour;
-  $('request').textContent=j.moveRequested&&j.canChange?'Solicitação de reagendamento registrada. Aguarde contato da Rafcell.':'';
-  $('move').hidden=!j.canChange||j.moveRequested;$('cancel').hidden=!j.canChange;
-  $('pickupSection').hidden=!j.pickup||!j.canChange;
-  if(j.pickup){
-   $('pickupState').textContent=j.pickupConfirmed?'Retirada confirmada. Você pode corrigir o endereço se precisar.':'Aguardando sua confirmação.';
-   for(const k of fields)$(k).value=j.pickupAddress?.[k]||'';
-   $('confirmData').checked=false;
-  }
-  $('msg').textContent=action==='customerPickupConfirm'?'Retirada confirmada e endereço salvo.':action==='customerCancel'?'Cancelamento confirmado.':action==='customerMoveRequest'?'Solicitação recebida.':'';
- }catch(e){$('msg').textContent=e.message||'Falha de conexão.';}
- finally{busy=false;$('move').disabled=$('cancel').disabled=$('confirmPickup').disabled=false;}
+async function call(action,data={}){
+ if(!id||!/^[a-f0-9]{64}$/i.test(key))throw Error('Link inválido. Consulte a confirmação enviada pela Rafcell.');
+ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action,id,key,...data}),cache:'no-store'}),j=await r.json();
+ if(!j.ok)throw Error(j.mensagem||'Não foi possível consultar.');return j;
 }
-$('pickupForm').onsubmit=e=>{e.preventDefault();if(!$('pickupForm').reportValidity()||!$('confirmData').checked)return;const address=Object.fromEntries(fields.map(k=>[k,$(k).value.trim()]));address.uf=address.uf.toUpperCase();act('customerPickupConfirm',address);};
+function display(j){
+ info=j;$('details').classList.remove('hidden');
+ $('status').textContent=j.status==='Reservado'?(j.pickup?(j.pickupConfirmed?'Retirada confirmada':'Solicitação de retirada'):'Agendamento confirmado'):j.status==='Cancelado'?'Agendamento cancelado':j.status;
+ $('service').textContent=[j.name,j.device,j.service].filter(Boolean).join(' • ');
+ $('date').textContent=(j.pickup?'Retirada prevista em ':'Data ')+j.date+' às '+j.hour;
+ const proposed=j.moveDate?j.moveDate.split('-').reverse().join('/')+' às '+j.moveHour:'';
+ $('request').textContent=j.moveRequested&&j.canChange?'Solicitação de alteração registrada'+(proposed?' para '+proposed:'')+'. Aguarde a confirmação da Rafcell.':'';
+ $('move').hidden=!j.canChange;$('cancel').hidden=!j.canChange;$('pickupSection').hidden=!j.pickup||!j.canChange;
+ if(j.pickup){
+  $('pickupState').textContent=j.pickupConfirmed?'Retirada confirmada. Você pode corrigir o endereço se precisar.':'Aguardando sua confirmação de retirada e endereço.';
+  for(const k of fields)$(k).value=j.pickupAddress?.[k]||'';
+  $('confirmData').checked=false;
+ }
+}
+async function act(action,data={}){
+ if(busy)return;busy=true;$('msg').textContent='Consultando…';
+ $('move').disabled=$('cancel').disabled=$('confirmPickup').disabled=$('sendMove').disabled=true;
+ try{
+  const j=await call(action,data);display(j);
+  if(action==='customerMoveRequest'){$('moveForm').hidden=true;$('move').hidden=false;}
+  $('msg').textContent=action==='customerPickupConfirm'?'Retirada confirmada e endereço salvo.':action==='customerCancel'?'Cancelamento confirmado.':action==='customerMoveRequest'?'Solicitação enviada. Aguarde a confirmação da Rafcell.':'';
+ }catch(e){$('msg').textContent=e.message||'Falha de conexão.';}
+ finally{busy=false;$('move').disabled=$('cancel').disabled=$('confirmPickup').disabled=false;$('sendMove').disabled=!$('newHour').value;}
+}
+function localToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());}
+function plusDays(day,n){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+async function slots(){
+ const seq=++slotSeq,date=$('newDate').value;const sel=$('newHour');
+ sel.replaceChildren(new Option('Carregando horários…',''));sel.disabled=true;$('sendMove').disabled=true;$('slotMsg').textContent='';
+ if(!date)return;
+ try{
+  const j=await call('customerMoveSlots',{date});if(seq!==slotSeq)return;
+  const original=info?.date?.split('/').reverse().join('-');
+  const times=j.horarios.filter(t=>date!==original||t!==info.hour);
+  sel.replaceChildren(new Option(times.length?'Selecione um horário':'Sem horários disponíveis',''));
+  for(const t of times)sel.add(new Option(t,t));
+  sel.disabled=!times.length;$('slotMsg').textContent=times.length?'':'Escolha outra data.';
+ }catch(e){if(seq!==slotSeq)return;sel.replaceChildren(new Option('Indisponível',''));$('slotMsg').textContent=e.message||'Falha de conexão.';}
+}
+$('move').onclick=()=>{
+ const today=localToday();$('newDate').min=today;$('newDate').max=plusDays(today,30);
+ const suggested=info?.moveDate||info?.date?.split('/').reverse().join('-')||today;
+ $('newDate').value=suggested>=today&&suggested<=$('newDate').max?suggested:today;
+ $('moveForm').hidden=false;$('move').hidden=true;slots();
+};
+$('newDate').onchange=slots;
+$('newHour').onchange=()=>{$('sendMove').disabled=!$('newHour').value||busy;};
+$('closeMove').onclick=()=>{++slotSeq;$('moveForm').hidden=true;$('move').hidden=!info?.canChange;};
+$('moveForm').onsubmit=e=>{e.preventDefault();if(!$('moveForm').reportValidity()||!$('newHour').value)return;act('customerMoveRequest',{date:$('newDate').value,hour:$('newHour').value});};
+$('pickupForm').onsubmit=e=>{e.preventDefault();if(!$('pickupForm').reportValidity()||!$('confirmData').checked)return;const address=Object.fromEntries(fields.map(k=>[k,$(k).value.trim()]));address.uf=address.uf.toUpperCase();act('customerPickupConfirm',{address,confirmed:true});};
 $('cancel').onclick=()=>{if(confirm('Tem certeza de que deseja cancelar seu atendimento? O horário será liberado.'))act('customerCancel');};
-$('move').onclick=()=>{if(confirm('Solicitar uma nova data? Seu horário atual permanece reservado até a Rafcell confirmar a alteração.'))act('customerMoveRequest');};
 act('customerStatus');
 </script></body></html>
