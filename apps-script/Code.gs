@@ -79,7 +79,7 @@ function adminEvents_(from, to) {
     const desc = ev.getDescription() || '';
     const get = label => { const m=desc.match(new RegExp('^'+label+':[ \\t]*([^\\r\\n]*)','mi')); return m ? m[1].trim() : ''; };
     const status = ev.getTag('rafcellCancelled')==='1' ? 'Cancelado' : get('RafcellStatus') || (ev.getTitle().indexOf('Bloqueio Rafcell')===0 ? 'Bloqueado' : 'Reservado');
-    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),email:get('Email'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),status:status,description:desc,cancelReason:ev.getTag('rafcellCancelReason')||'',cancelOrigin:ev.getTag('rafcellCancelOrigin')||'',moveRequest:ev.getTag('rafcellMoveRequest')||''};
+    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),email:get('Email'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),status:status,description:desc,cancelReason:ev.getTag('rafcellCancelReason')||'',cancelOrigin:ev.getTag('rafcellCancelOrigin')||'',moveRequest:ev.getTag('rafcellMoveRequest')||'',pickup:ev.getTag('rafcellPickup')==='1',pickupConfirmed:ev.getTag('rafcellPickupConfirmed')||'',pickupAddress:pickupAddressFromEvent_(ev)};
   }).filter(x => x.title.indexOf('Rafcell - ')===0 || x.title.indexOf('Bloqueio Rafcell')===0);
 }
 function adminHandleGet_(p) {
@@ -109,6 +109,11 @@ function adminHandlePost_(p) {
   const cal=CalendarApp.getCalendarById(AGENDA);
   if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to),feriados:feriadosRafcell_(p.from,p.to)};
   if(p.action==='adminManual')return criarManual_(p,cal);
+  if(p.action==='adminCustomerLink'){
+    const ev=cal.getEventById(String(p.id||''));
+    if(!ev||!ev.getTitle().startsWith('Rafcell - ')||ev.getTag('rafcellCancelled')==='1')throw new Error('Agendamento indisponível.');
+    return {ok:true,manageUrl:adminCustomerLink_(ev)};
+  }
   if(p.action==='adminBlockDay')return bloquearDia_(p,cal);
   if(p.action==='adminReminderStatus')return {ok:true,active:PropertiesService.getScriptProperties().getProperty('RAFCELL_REMINDERS_ACTIVE')==='1'};
   if(p.action==='adminLogout'){CacheService.getScriptCache().remove('rafcell_admin_'+p.token);return {ok:true};}
@@ -127,6 +132,15 @@ function adminHandlePost_(p) {
     pushRafcell_('cancel',ev);
     const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(addr,'Agendamento cancelado','RAFCELL CELULARES\n\nAGENDAMENTO CANCELADO\n\nData e horário: '+date+'\nMotivo: '+String(p.reason||'').slice(0,250)+'\n\nPedimos desculpas pelo transtorno. Entre em contato para combinar outro horário.\n\nAgradecemos sua compreensão.');
     return {ok:true,mensagem:'Agendamento cancelado e horário liberado.',emailClienteEnviado};
+  }
+  if(p.action==='adminSetPickup'){
+    if(!ev||!ev.getTitle().startsWith('Rafcell - ')||ev.getStartTime()<=new Date()||/^RafcellStatus: (?!Reservado\s*$)/mi.test(ev.getDescription()||''))throw new Error('Agendamento indisponível.');
+    const pickup=p.pickup===true,address=pickupAddress_(p.address,false);
+    ev.setDescription(pickupDescription_(ev.getDescription(),pickup?address:pickupAddress_({},false)));
+    if(pickup)ev.setTag('rafcellPickup','1');else ev.deleteTag('rafcellPickup');
+    ev.deleteTag('rafcellPickupConfirmed');
+    ev.setLocation(pickup?'Retirada a confirmar com cliente':'Rafcell Celulares - Taiuva/SP');
+    return {ok:true,mensagem:pickup?'Retirada configurada. Aguarde a confirmação do cliente.':'Atendimento na loja configurado.'};
   }
   if (p.action==='adminStatus') {
     if (!ev) throw new Error('Agendamento não encontrado.');
@@ -147,7 +161,7 @@ function adminHandlePost_(p) {
     if(feriadoRafcell_(date))throw new Error('Feriado. A agenda está fechada nesta data.');
     const dia=Number(Utilities.formatDate(start,FUSO,'u')),h=Number(hour.split(':')[0]);
     if(dia===7||h<8||h>=(dia===6?16:18))throw new Error('Fora do expediente.');
-    ev.setTime(start,end);ev.deleteTag('rafcellReminder');ev.deleteTag('rafcellMoveRequest');
+    ev.setTime(start,end);ev.deleteTag('rafcellReminder');ev.deleteTag('rafcellMoveRequest');if(ev.getTag('rafcellPickup')==='1')ev.deleteTag('rafcellPickupConfirmed');
     pushRafcell_('move',ev);
     const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(eventEmail_(ev),'Agendamento remarcado','Seu atendimento na Rafcell foi remarcado para '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm')+'. Entre em contato para confirmar.');
     return {ok:true,emailClienteEnviado};
@@ -166,7 +180,7 @@ function adminHandlePost_(p) {
 function doGet(e) {
   try {
     const p=e.parameter||{};
-    if(p.action==='capabilities')return resposta({ok:true,customerEmail:true,history:true,reminders:true,manualBooking:true,blockDay:true,customerManage:true});
+    if(p.action==='capabilities')return resposta({ok:true,customerEmail:true,history:true,reminders:true,manualBooking:true,blockDay:true,customerManage:true,customerPickup:true,adminCustomerLink:true});
     if (p.action && p.action.indexOf('admin')===0) return resposta({ok:false,mensagem:'Atualize o painel administrativo.'});
     const data=String(p.data||'');
     return resposta({ok:true,horarios:horariosDisponiveis(data)});
@@ -180,7 +194,7 @@ function doPost(e) {
     if(p.action==='pushAuthorize')return resposta({ok:consumePushToken_(p.token,p.purpose,p.digest)});
     lock.waitLock(10000);
     if (p.action && p.action.indexOf('admin')===0){try{const result=adminHandlePost_(p);return resposta(result);}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
-    if(['customerStatus','customerCancel','customerMoveRequest'].includes(p.action))return resposta(customerManage_(p));
+    if(['customerStatus','customerCancel','customerMoveRequest','customerPickupConfirm'].includes(p.action))return resposta(customerManage_(p));
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
     if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|30)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
@@ -239,8 +253,11 @@ function criarManual_(p,cal){
  if(!name||!device||!service||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(phone.replace(/\D/g,''))||(email&&!validEmail_(email)))throw new Error('Confira nome, WhatsApp, aparelho, serviço e e-mail.');
  if(!horariosDisponiveis(date).includes(hour))throw new Error('Horário indisponível.');
  const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
- const desc='Cliente: '+name+'\nTelefone: '+phone+'\nEmail: '+email+'\nAparelho: '+device+'\nServico: '+service+'\nDefeito: '+issue+'\nOrigem: Rafcell Admin\nRafcellStatus: Reservado';
- const ev=cal.createEvent('Rafcell - '+name,start,end,{description:desc,location:'Rafcell Celulares - Taiuva/SP'});
+ let desc='Cliente: '+name+'\nTelefone: '+phone+'\nEmail: '+email+'\nAparelho: '+device+'\nServico: '+service+'\nDefeito: '+issue+'\nOrigem: Rafcell Admin\nRafcellStatus: Reservado';
+ const pickup=p.pickup===true,address=pickupAddress_(p.pickupAddress,false);
+ if(pickup)desc=pickupDescription_(desc,address);
+ const ev=cal.createEvent('Rafcell - '+name,start,end,{description:desc,location:pickup?'Retirada a confirmar com cliente':'Rafcell Celulares - Taiuva/SP'});
+ if(pickup)ev.setTag('rafcellPickup','1');
  try{ev.addPopupReminder(30);}catch(e){Logger.log(e);}
  const manageUrl=customerLink_(ev);
  pushRafcell_('new',ev);
@@ -262,17 +279,68 @@ function customerLink_(ev){
  ev.setTag('rafcellCustomerHash',hash);
  return 'https://central-rafcell.rafcelltva.workers.dev/meu-agendamento.html#'+encodeURIComponent(ev.getId())+'.'+key;
 }
+// Endereço informado para retirada, mantido no evento da agenda.
+const PICKUP_FIELDS_={rua:'Rua',numero:'Numero',bairro:'Bairro',cidade:'Cidade',uf:'UF',complemento:'Complemento',referencia:'Referencia'};
+function pickupAddress_(value,required){
+ const source=value&&typeof value==='object'?value:{},out={};
+ const limits={rua:100,numero:20,bairro:80,cidade:80,uf:2,complemento:100,referencia:120};
+ Object.keys(PICKUP_FIELDS_).forEach(k=>{out[k]=String(source[k]||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,limits[k]);});
+ out.uf=out.uf.toUpperCase();
+ if(required&&(!out.rua||!out.numero||!out.bairro||!out.cidade||!/^([A-Z]{2})$/.test(out.uf)))throw new Error('Informe rua, número, bairro, cidade e UF.');
+ return out;
+}
+function pickupAddressFromEvent_(ev){
+ const desc=ev.getDescription()||'',out={};
+ Object.keys(PICKUP_FIELDS_).forEach(k=>{const label='Retirada'+PICKUP_FIELDS_[k],line=desc.split(/\r?\n/).find(x=>x.startsWith(label+':'));out[k]=line?line.slice(label.length+1).trim():'';});
+ return pickupAddress_(out,false);
+}
+function pickupDescription_(desc,address){
+ const labels=Object.values(PICKUP_FIELDS_).map(x=>'Retirada'+x);
+ const lines=String(desc||'').split(/\r?\n/).filter(line=>!labels.some(label=>line.startsWith(label+':')));
+ Object.keys(PICKUP_FIELDS_).forEach(k=>{if(address[k])lines.push('Retirada'+PICKUP_FIELDS_[k]+': '+address[k]);});
+ return lines.join('\n');
+}
+function pickupLocation_(a){
+ return [a.rua,a.numero,a.complemento,a.bairro,a.cidade,a.uf].filter(Boolean).join(', ');
+}
+// O link administrativo preserva os links individuais enviados anteriormente.
+function adminCustomerKey_(ev,create){
+ const props=PropertiesService.getScriptProperties();
+ let secret=props.getProperty('RAFCELL_CUSTOMER_LINK_SECRET');
+ if(!secret&&create){secret=Utilities.getUuid()+Utilities.getUuid();props.setProperty('RAFCELL_CUSTOMER_LINK_SECRET',secret);}
+ if(!secret)return '';
+ return Utilities.computeHmacSha256Signature('rafcell-customer:'+ev.getId(),secret,Utilities.Charset.UTF_8)
+   .map(b=>(b&255).toString(16).padStart(2,'0')).join('');
+}
+function adminCustomerLink_(ev){
+ const key=adminCustomerKey_(ev,true);
+ return 'https://central-rafcell.rafcelltva.workers.dev/meu-agendamento.html#'+encodeURIComponent(ev.getId())+'.'+key;
+}
+function secureEqual_(a,b){
+ if(!a||!b||a.length!==b.length)return false;
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+ return diff===0;
+}
 function customerManage_(p){
  const id=String(p.id||''),key=String(p.key||'');
  if(id.length>300||!/^[a-f0-9]{64}$/i.test(key))return {ok:false,mensagem:'Link inválido.'};
  const ev=CalendarApp.getCalendarById(AGENDA).getEventById(id);
  const hash=Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,key));
- if(!ev||!ev.getTitle().startsWith('Rafcell - ')||ev.getTag('rafcellCustomerHash')!==hash)return {ok:false,mensagem:'Agendamento não encontrado ou link inválido.'};
+ if(!ev||!ev.getTitle().startsWith('Rafcell - ')||(!secureEqual_(ev.getTag('rafcellCustomerHash'),hash)&&!secureEqual_(adminCustomerKey_(ev,false),key)))return {ok:false,mensagem:'Agendamento não encontrado ou link inválido.'};
  const get=label=>{const m=(ev.getDescription()||'').match(new RegExp('^'+label+':[ \\t]*([^\\r\\n]*)','mi'));return m?m[1].trim():''};
  const cancelled=ev.getTag('rafcellCancelled')==='1';
  let status=cancelled?'Cancelado':get('RafcellStatus')||'Reservado';
  const future=ev.getStartTime()>new Date(),date=Utilities.formatDate(ev.getStartTime(),FUSO,'dd/MM/yyyy'),hour=Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm');
  if(p.action!=='customerStatus'&&!cancelled&&(status!=='Reservado'||!future))return {ok:false,mensagem:'Este atendimento não pode mais ser alterado online. Fale com a Rafcell.'};
+ if(p.action==='customerPickupConfirm'){
+  if(!future||cancelled||status!=='Reservado'||ev.getTag('rafcellPickup')!=='1')return {ok:false,mensagem:'Retirada indisponível para alteração online.'};
+  if(p.confirmed!==true)return {ok:false,mensagem:'Confirme os dados da retirada.'};
+  const address=pickupAddress_(p.address,true);
+  ev.setDescription(pickupDescription_(ev.getDescription(),address));
+  ev.setLocation(pickupLocation_(address));
+  ev.setTag('rafcellPickupConfirmed',new Date().toISOString());
+  pushRafcell_('pickup',ev);
+ }
  if(p.action==='customerCancel'&&!cancelled){
   ev.setTag('rafcellCancelOrigin','Cliente');ev.setTag('rafcellCancelReason','Solicitação do cliente');ev.setTag('rafcellCancelled','1');status='Cancelado';
   try{ev.removeAllReminders();ev.setColor(CalendarApp.EventColor.GRAY);}catch(e){Logger.log(e);}
@@ -285,7 +353,7 @@ function customerManage_(p){
   pushRafcell_('request',ev);
   sendCustomer_(EMAIL,'Solicitação de reagendamento',get('Cliente')+' solicitou alteração do atendimento de '+date+' às '+hour+'. Consulte o painel.');
  }
- return {ok:true,status,date,hour,service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest')};
+ return {ok:true,status,date,hour,name:get('Cliente'),service:get('Servico'),device:get('Aparelho'),canChange:status==='Reservado'&&future,moveRequested:!!ev.getTag('rafcellMoveRequest'),pickup:ev.getTag('rafcellPickup')==='1',pickupConfirmed:!!ev.getTag('rafcellPickupConfirmed'),pickupAddress:pickupAddressFromEvent_(ev)};
 }
 
 function digestRafcell_(raw){
@@ -314,7 +382,7 @@ function pushMessageRafcell_(kind,ev){
   const name=clean(field('Cliente')||ev.getTitle().replace(/^Rafcell - /,'')).slice(0,90);
   const service=clean(field('Servico')||field('Aparelho')).slice(0,90);
   const date=Utilities.formatDate(ev.getStartTime(),FUSO,'dd/MM HH:mm');
-  const titles={new:'Novo agendamento',cancel:'Agendamento cancelado',move:'Agendamento remarcado',request:'Pedido de reagendamento'};
+  const titles={new:'Novo agendamento',cancel:'Agendamento cancelado',move:'Agendamento remarcado',request:'Pedido de reagendamento',pickup:'Retirada confirmada pelo cliente'};
   const extra=kind==='cancel'?clean(ev.getTag('rafcellCancelReason')):clean(field('Defeito'));
   const body=[name,service,date].filter(Boolean).join(' • ')+(extra?'\n'+(kind==='cancel'?'Motivo: ':'Obs.: ')+extra:'');
   return {title:titles[kind]||'Atualização da agenda',body:body.slice(0,500)};
