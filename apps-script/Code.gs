@@ -43,23 +43,29 @@ function feriadosRafcell_(from,to) {
   return result;
 }
 
-function horariosDisponiveis(data) {
-  const horarios = [];
-  if (!dataValida(data) || feriadoRafcell_(data)) return horarios;
-  const inicio = new Date(data + 'T08:00:00-03:00');
-  const dia = Number(Utilities.formatDate(inicio, FUSO, 'u'));
-  if (dia === 7) return horarios;
-  const fechamento = dia === 6 ? 16 : 18;
-  const finalDia = new Date(data + 'T' + fechamento + ':00:00-03:00');
-  const agenda = CalendarApp.getCalendarById(AGENDA);
-  const eventos = agenda.getEvents(inicio, finalDia).filter(e=>e.getTag('rafcellCancelled')!=='1');
-  const agora = new Date();
-  for (let h = 8; h < fechamento; h++) for (let m of [0, 30]) {
-    const hora = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-    const a = new Date(data + 'T' + hora + ':00-03:00');
-    const b = new Date(a.getTime() + DURACAO * 60000);
-    const ocupado = eventos.some(evento => evento.getStartTime() < b && evento.getEndTime() > a);
-    if (a > agora && !ocupado) horarios.push(hora);
+function duracaoServicoRafcell_(servico) {
+  const key=String(servico||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const base={'troca de tela':60,'troca de bateria':45,'troca de conector':60,'reparo de placa':30,'microsoldagem':30,'reparo de software':60,'recuperacao de oxidados':30,'diagnostico tecnico':30};
+  if(!key) return DURACAO;
+  let custom={};
+  try { custom=JSON.parse(PropertiesService.getScriptProperties().getProperty('RAFCELL_DURACOES')||'{}'); } catch(e) {}
+  const minutes=Number(custom[key]||base[key]||30);
+  const safe=Number.isInteger(minutes)&&minutes>=15&&minutes<=240&&minutes%15===0?minutes:base[key]||30;
+  return safe+15;
+}
+function horariosDisponiveis(data,servico) {
+  const horarios=[];
+  if(!dataValida(data)||feriadoRafcell_(data)) return horarios;
+  const inicio=new Date(data+'T08:00:00-03:00');
+  const dia=Number(Utilities.formatDate(inicio,FUSO,'u'));
+  if(dia===7) return horarios;
+  const fechamento=dia===6?16:18;
+  const finalDia=new Date(data+'T'+fechamento+':00:00-03:00');
+  const eventos=CalendarApp.getCalendarById(AGENDA).getEvents(inicio,finalDia).filter(e=>e.getTag('rafcellCancelled')!=='1');
+  const duracao=duracaoServicoRafcell_(servico), agora=new Date();
+  for(let t=inicio.getTime();t+duracao*60000<=finalDia.getTime();t+=15*60000){
+    const a=new Date(t),b=new Date(t+duracao*60000);
+    if(a>agora&&!eventos.some(e=>e.getStartTime()<b&&e.getEndTime()>a)) horarios.push(Utilities.formatDate(a,FUSO,'HH:mm'));
   }
   return horarios;
 }
@@ -105,6 +111,17 @@ function adminHandlePost_(p) {
     return {ok:true,token:token,expiresIn:ADMIN_SESSION_HOURS*3600};
   }
   if (!adminTokenOk_(p.token)) return {ok:false,mensagem:'Sessão expirada. Entre novamente.'};
+  if(p.action==='adminDurationsGet'||p.action==='adminDurationsSave') {
+    const nomes=['Troca de tela','Troca de bateria','Troca de conector','Reparo de placa','Microsoldagem','Reparo de software','Recuperação de oxidados','Diagnóstico técnico'];
+    const props=PropertiesService.getScriptProperties();
+    if(p.action==='adminDurationsSave') {
+      const novos={};
+      for(const nome of nomes){const n=Number((p.duracoes||{})[nome]);if(!Number.isInteger(n)||n<15||n>240||n%15!==0) return {ok:false,mensagem:'Use intervalos de 15 minutos, de 15 a 240.'};novos[nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()]=n;}
+      props.setProperty('RAFCELL_DURACOES',JSON.stringify(novos));
+    }
+    const duracoes={};for(const nome of nomes)duracoes[nome]=duracaoServicoRafcell_(nome)-15;
+    return {ok:true,duracoes,margem:15};
+  }
   if(p.action==='adminPushStatus')return {ok:true,push:pushHealthRafcell_()};
   const cal=CalendarApp.getCalendarById(AGENDA);
   if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to),feriados:feriadosRafcell_(p.from,p.to)};
@@ -154,21 +171,25 @@ function adminHandlePost_(p) {
   if (p.action==='adminMove') {
     if (!ev) throw new Error('Agendamento não encontrado.');
     const date=String(p.date||''),hour=String(p.hour||'');
-    if (!dataValida(date)||!/^\d{2}:(00|30)$/.test(hour)) throw new Error('Data ou horário inválido.');
+    if (!dataValida(date)||!/^\d{2}:(00|15|30|45)$/.test(hour)) throw new Error('Data ou horário inválido.');
     const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
     if(!dataValida(date)||isNaN(start.getTime())||start<=new Date())throw new Error('Data ou horário inválido.');
     if (cal.getEvents(start,end).some(x=>x.getTag('rafcellCancelled')!=='1'&&x.getId()!==ev.getId()&&x.getStartTime()<end&&x.getEndTime()>start)) throw new Error('Esse horário já está ocupado.');
     if(feriadoRafcell_(date))throw new Error('Feriado. A agenda está fechada nesta data.');
     const dia=Number(Utilities.formatDate(start,FUSO,'u')),h=Number(hour.split(':')[0]);
     if(dia===7||h<8||h>=(dia===6?16:18))throw new Error('Fora do expediente.');
-    ev.setTime(start,end);ev.deleteTag('rafcellReminder');ev.deleteTag('rafcellMoveRequest');if(ev.getTag('rafcellPickup')==='1')ev.deleteTag('rafcellPickupConfirmed');
+    const realEnd=new Date(start.getTime()+ev.getEndTime().getTime()-ev.getStartTime().getTime());
+    const closeHour=Number(Utilities.formatDate(start,FUSO,'u'))===6?16:18;
+    const close=new Date(date+'T'+closeHour+':00:00-03:00');
+    if(realEnd>close||cal.getEvents(start,realEnd).some(x=>x.getId()!==ev.getId()&&x.getTag('rafcellCancelled')!=='1'&&x.getStartTime()<realEnd&&x.getEndTime()>start)) throw new Error('Intervalo indisponível.');
+    ev.setTime(start,realEnd);ev.deleteTag('rafcellReminder');ev.deleteTag('rafcellMoveRequest');if(ev.getTag('rafcellPickup')==='1')ev.deleteTag('rafcellPickupConfirmed');
     pushRafcell_('move',ev);
     const emailClienteEnviado=p.notifyEmail===true&&sendCustomer_(eventEmail_(ev),'Agendamento remarcado','Seu atendimento na Rafcell foi remarcado para '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm')+'. Entre em contato para confirmar.');
     return {ok:true,emailClienteEnviado};
   }
   if (p.action==='adminBlock') {
     const date=String(p.date||''),hour=String(p.hour||''),reason=String(p.reason||'Bloqueio administrativo').slice(0,150);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:(00|30)$/.test(hour)) throw new Error('Data ou horário inválido.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:(00|15|30|45)$/.test(hour)) throw new Error('Data ou horário inválido.');
     const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
     if(!dataValida(date)||isNaN(start.getTime())||start<=new Date())throw new Error('Data ou horário inválido.');
     if (!horariosDisponiveis(date).includes(hour)) throw new Error('Esse horário já está ocupado.');
@@ -182,8 +203,9 @@ function doGet(e) {
     const p=e.parameter||{};
     if(p.action==='capabilities')return resposta({ok:true,customerEmail:true,history:true,reminders:true,manualBooking:true,blockDay:true,customerManage:true,customerPickup:true,adminCustomerLink:true});
     if (p.action && p.action.indexOf('admin')===0) return resposta({ok:false,mensagem:'Atualize o painel administrativo.'});
+    if(p.action==='serviceDurations'){const nomes=['Troca de tela','Troca de bateria','Troca de conector','Reparo de placa','Microsoldagem','Reparo de software','Recuperação de oxidados','Diagnóstico técnico'];const duracoes={};for(const nome of nomes)duracoes[nome]=duracaoServicoRafcell_(nome)-15;return resposta({ok:true,duracoes,margem:15});}
     const data=String(p.data||'');
-    return resposta({ok:true,horarios:horariosDisponiveis(data)});
+    return resposta({ok:true,horarios:horariosDisponiveis(data,String(p.servico||''))});
   } catch(erro) { return resposta({ok:false,mensagem:erro.message||'Erro ao consultar agenda'}); }
 }
 function doPost(e) {
@@ -197,9 +219,9 @@ function doPost(e) {
     if(['customerStatus','customerCancel','customerMoveRequest','customerPickupConfirm'].includes(p.action))return resposta(customerManage_(p));
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
-    if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|30)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
-    if(!horariosDisponiveis(data).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
-    const inicio=new Date(data+'T'+hora+':00-03:00'),fim=new Date(inicio.getTime()+DURACAO*60000),agenda=CalendarApp.getCalendarById(AGENDA);
+    if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|15|30|45)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
+    if(!horariosDisponiveis(data,servico).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
+    const inicio=new Date(data+'T'+hora+':00-03:00'),fim=new Date(inicio.getTime()+duracaoServicoRafcell_(servico)*60000),agenda=CalendarApp.getCalendarById(AGENDA);
     const customerEmail=String(p.email||'').trim();
     if(!validEmail_(customerEmail))return resposta({ok:false,mensagem:'E-mail inválido.'});
     const digits=telefone.replace(/\D/g,'').replace(/^55(?=\d{11}$)/,'');
@@ -251,8 +273,8 @@ function criarManual_(p,cal){
  const clean=(v,n)=>String(v||'').replace(/[\r\n]/g,' ').trim().slice(0,n);
  const name=clean(p.name,100),phone=clean(p.phone,30),email=clean(p.email,120),device=clean(p.device,100),service=clean(p.service,100),issue=clean(p.issue,500),date=String(p.date||''),hour=String(p.hour||'');
  if(!name||!device||!service||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(phone.replace(/\D/g,''))||(email&&!validEmail_(email)))throw new Error('Confira nome, WhatsApp, aparelho, serviço e e-mail.');
- if(!horariosDisponiveis(date).includes(hour))throw new Error('Horário indisponível.');
- const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+DURACAO*60000);
+ if(!horariosDisponiveis(date,service).includes(hour))throw new Error('Horário indisponível.');
+ const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+duracaoServicoRafcell_(service)*60000);
  let desc='Cliente: '+name+'\nTelefone: '+phone+'\nEmail: '+email+'\nAparelho: '+device+'\nServico: '+service+'\nDefeito: '+issue+'\nOrigem: Rafcell Admin\nRafcellStatus: Reservado';
  const pickup=p.pickup===true,address=pickupAddress_(p.pickupAddress,false);
  if(pickup)desc=pickupDescription_(desc,address);
@@ -261,7 +283,8 @@ function criarManual_(p,cal){
  try{ev.addPopupReminder(30);}catch(e){Logger.log(e);}
  const manageUrl=customerLink_(ev);
  pushRafcell_('new',ev);
- const sent=p.notifyEmail===true&&sendCustomer_(email,'Agendamento confirmado','Olá, '+name+'!\n\nSeu agendamento na Rafcell está confirmado.\n\nData: '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm')+'\nAparelho: '+device+'\nServiço: '+service+'\n\nEndereço: Coronel Cabral, Centro – Taiúva/SP.\n\nConsulte seu agendamento:\n'+manageUrl);
+ const mailBody=(pickup?['Olá, '+name+'!','','A Rafcell recebeu sua solicitação de retirada do aparelho.','Data prevista: '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm'),'Aparelho: '+device,'Serviço: '+service,'','Confirme o horário e informe o endereço pelo link individual:',manageUrl]:['Olá, '+name+'!','','Seu agendamento na Rafcell está confirmado.','','Data: '+Utilities.formatDate(start,FUSO,'dd/MM/yyyy HH:mm'),'Aparelho: '+device,'Serviço: '+service,'','Endereço: Coronel Cabral, Centro – Taiúva/SP.','','Consulte seu agendamento:',manageUrl]).join(String.fromCharCode(10));
+ const sent=p.notifyEmail===true&&sendCustomer_(email,pickup?'Solicitação de retirada':'Agendamento confirmado',mailBody);
  return {ok:true,mensagem:'Agendamento manual registrado.',emailClienteEnviado:sent,manageUrl};
 }
 function bloquearDia_(p,cal){
