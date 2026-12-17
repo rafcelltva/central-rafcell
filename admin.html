@@ -170,10 +170,10 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
  window.openBookingWhatsApp=x=>{
    el('bookingWhatsAppInfo').textContent=(x.name||'Cliente')+' · '+brDate(x.date)+' às '+x.hour;
    phone.value=String(x.phone||'');
-   const lines=['Olá, '+(x.name||'cliente')+'! Tudo bem?','','Seu atendimento na Rafcell Celulares está confirmado.','Data: '+brDate(x.date),'Horário: '+x.hour];
-   if(x.service)lines.push('Serviço: '+x.service);
-   if(x.device)lines.push('Aparelho: '+x.device);
-   lines.push('','Local: Rua Coronel Cabral, 409, Centro, Taiúva/SP.','','Equipe Rafcell Celulares');
+   const lines=['📱 *RAFCELL CELULARES*','','Olá, '+(x.name||'cliente')+'! Tudo bem?','','✅ *Agendamento confirmado*','','📅 *Data:* '+brDate(x.date),'🕒 *Horário:* '+x.hour];
+   if(x.service)lines.push('🔧 *Serviço:* '+x.service);
+   if(x.device)lines.push('📲 *Aparelho:* '+x.device);
+   lines.push('','📍 *Local de atendimento*','Rua Coronel Cabral, 409, Centro, Taiúva/SP.','','Se precisar alterar o horário, avise a gente por aqui.','','_Equipe Rafcell Celulares_');
    message.value=lines.join('\n');refresh();dlg.showModal();
  };
  phone.addEventListener('input',refresh);message.addEventListener('input',refresh);
