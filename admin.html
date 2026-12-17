@@ -149,12 +149,20 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
   <label>WhatsApp do cliente com DDD<input id="bookingWhatsAppPhone" type="tel" autocomplete="tel" placeholder="(16) 99999-9999"></label>
   <small id="bookingWhatsAppHint" role="status"></small>
   <label>Mensagem para o cliente<textarea id="bookingWhatsAppMessage" rows="10"></textarea></label>
-  <div class="actions"><button type="button" id="bookingWhatsAppClose">Fechar</button><a id="bookingWhatsAppOpen" class="wa" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a></div>
-  <small>Confira o número e toque em Enviar no WhatsApp.</small>
+  <div class="actions">
+    <button type="button" id="bookingWhatsAppShare" class="good" disabled>Testar logo + confirmação</button>
+    <button type="button" id="bookingWhatsAppCopy">Copiar mensagem</button>
+    <a class="wa" href="/rafcell-logo.jpg" download="rafcell-logo.jpg">Salvar logo</a>
+    <a id="bookingWhatsAppOpen" class="wa" target="_blank" rel="noopener noreferrer">Abrir só texto no WhatsApp</a>
+    <button type="button" id="bookingWhatsAppClose">Fechar</button>
+  </div>
+  <p><small>Escolha WhatsApp no compartilhamento e selecione o cliente. Confira se a legenda apareceu antes de enviar.</small></p>
+  <small id="bookingWhatsAppShareStatus" role="status" aria-live="polite"></small>
 </dialog>
 <script>
 (()=>{
- const el=id=>document.getElementById(id),dlg=el('bookingWhatsAppDlg'),phone=el('bookingWhatsAppPhone'),message=el('bookingWhatsAppMessage'),link=el('bookingWhatsAppOpen'),hint=el('bookingWhatsAppHint');
+ const el=id=>document.getElementById(id),dlg=el('bookingWhatsAppDlg'),phone=el('bookingWhatsAppPhone'),message=el('bookingWhatsAppMessage'),link=el('bookingWhatsAppOpen'),hint=el('bookingWhatsAppHint'),share=el('bookingWhatsAppShare'),status=el('bookingWhatsAppShareStatus');
+ let logoFile=null;
  function number(){
    let n=phone.value.replace(/\D/g,'');
    if(n.length===10||n.length===11)n='55'+n;
@@ -162,10 +170,28 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
  }
  function refresh(){
    const n=number(),valid=!!n&&!!message.value.trim();
-   hint.textContent=n?'Confira se este é o número correto.':'Informe o WhatsApp com DDD para continuar.';
+   hint.textContent=n?'Confira o número. No compartilhamento, selecione o mesmo cliente.':'Informe o WhatsApp com DDD para abrir o link de texto.';
    link.setAttribute('aria-disabled',String(!valid));
    if(valid)link.href='https://wa.me/'+n+'?text='+encodeURIComponent(message.value.trim());
    else link.removeAttribute('href');
+   share.disabled=!logoFile||!message.value.trim();
+ }
+ async function prepareLogo(){
+   if(logoFile)return;
+   if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function'){
+     status.textContent='Compartilhamento de imagem indisponível neste navegador. Salve a logo e copie a mensagem.';
+     return;
+   }
+   status.textContent='Preparando a logo original…';
+   try{
+     const r=await fetch('/rafcell-logo.jpg');
+     if(!r.ok)throw Error('Logo indisponível');
+     const blob=await r.blob();
+     if(!blob.type.startsWith('image/'))throw Error('Arquivo inválido');
+     const file=new File([blob],'rafcell-logo.jpg',{type:blob.type});
+     if(!navigator.canShare({files:[file]}))throw Error('Compartilhamento não suportado');
+     logoFile=file;status.textContent='Logo pronta. Toque em Testar logo + confirmação.';refresh();
+   }catch(e){status.textContent='Não foi possível preparar o compartilhamento. Use Salvar logo e Copiar mensagem.';}
  }
  window.openBookingWhatsApp=x=>{
    el('bookingWhatsAppInfo').textContent=(x.name||'Cliente')+' · '+brDate(x.date)+' às '+x.hour;
@@ -174,10 +200,23 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
    if(x.service)lines.push('🔧 *Serviço:* '+x.service);
    if(x.device)lines.push('📲 *Aparelho:* '+x.device);
    lines.push('','📍 *Local de atendimento*','Rua Coronel Cabral, 409, Centro, Taiúva/SP.','','Se precisar alterar o horário, avise a gente por aqui.','','_Equipe Rafcell Celulares_');
-   message.value=lines.join('\n');refresh();dlg.showModal();
+   message.value=lines.join('\n');refresh();dlg.showModal();prepareLogo();
  };
  phone.addEventListener('input',refresh);message.addEventListener('input',refresh);
  link.addEventListener('click',e=>{refresh();if(!number()||!message.value.trim())e.preventDefault();});
+ share.addEventListener('click',async()=>{
+   if(!logoFile||!message.value.trim())return;
+   try{
+     await navigator.share({files:[logoFile],text:message.value.trim()});
+     status.textContent='Compartilhamento concluído no sistema. Confira a conversa no WhatsApp.';
+   }catch(e){
+     if(e.name!=='AbortError')status.textContent='O compartilhamento falhou. Use Salvar logo e Copiar mensagem.';
+   }
+ });
+ el('bookingWhatsAppCopy').addEventListener('click',async()=>{
+   try{await navigator.clipboard.writeText(message.value);status.textContent='Mensagem copiada.';}
+   catch(e){message.focus();message.select();try{if(!document.execCommand('copy'))throw Error();status.textContent='Mensagem copiada.';}catch(e){status.textContent='Selecione e copie o texto da mensagem.';}}
+ });
  el('bookingWhatsAppClose').addEventListener('click',()=>dlg.close());
 })();
 </script>
