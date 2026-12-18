@@ -22,3 +22,28 @@ Os arquivos em `teste-visual*.html` são versões de teste preservadas por compa
 5. Publique os arquivos juntos, confira as URLs e mantenha um caminho de retorno.
 
 Esta mudança centraliza apenas a configuração do navegador. A implantação do Apps Script, as propriedades e o serviço de push continuam separados. Para migrar a agenda ou adotar logins individuais, planeje a migração de dados e teste permissões e recuperação antes de trocar o serviço em produção.
+
+## Mapa das fontes oficiais
+
+| Informação | Fonte oficial em produção | Onde consultar ou editar |
+| --- | --- | --- |
+| Site, páginas e textos | Repositório GitHub, publicação Cloudflare Workers | Arquivos do site e `sitemap.xml` |
+| Endereços públicos das integrações | Configuração versionada no GitHub | `rafcell-config.js` |
+| Agendamentos e bloqueios | Agenda Google da Rafcell | Google Calendar e Apps Script da agenda |
+| Estado, retirada e pedidos de alteração | Descrição e marcadores dos eventos da agenda | Apps Script da agenda |
+| Disponibilidade, durações e feriados | Regras do Apps Script e propriedades do script | `apps-script/Code.gs` e propriedades da implantação |
+| Acesso administrativo | PIN e sessões do Apps Script | Propriedades privadas e cache do script |
+| Notificações push | Serviço Cloudflare da Rafcell | Worker de push e armazenamento próprio |
+| Avaliações públicas | Perfil da Empresa no Google | Integração de avaliações configurada em `rafcell-config.js` |
+| Indexação e desempenho | Google Search Console | Propriedade verificada no Search Console |
+
+O Supabase é uma **área de validação**. Os esquemas privados `rafcell_migration` e `rafcell_agenda` contêm cópias de teste de 18/12/2026. O site não lê nem grava nessas tabelas. Não há sincronização automática. As cópias não substituem a agenda oficial e não são backup completo. O código de validação está na ramificação `supabase-agenda-validacao-20261218`. A Vercel não é usada na produção.
+
+## Padrão para manutenção
+
+- Manter um único registro oficial por agendamento na Agenda Google. Preservar o identificador do evento e seus marcadores ao editar ou restaurar.
+- Usar `America/Sao_Paulo` para horários locais e datas ISO `AAAA-MM-DD` nas integrações. A agenda atual usa intervalos de início de 15 minutos e durações por serviço configuráveis, com margem definida no script. Conferir o expediente real antes de mudar regras.
+- O cancelamento usa o marcador `rafcellCancelled` e a data `rafcellCancelledAt`. Os demais estados usam `RafcellStatus` na descrição. Preservar os marcadores de retirada, solicitação de alteração e links individuais.
+- Concluídos e não comparecidos ficam fora da lista padrão e continuam na contagem. Cancelados com data registrada aparecem na lista padrão por até cinco dias. Registros antigos sem data permanecem no histórico consultável.
+- Registrar mudanças de configuração no GitHub. Guardar senhas, chaves, hashes de acesso e dados de clientes somente nos serviços privados apropriados. Não copiar esses valores para arquivos públicos.
+- Antes de alterar a fonte de produção, exportar de forma protegida os eventos e seus marcadores, conferir contagens e testar a restauração. As propriedades privadas e a configuração do push precisam de cópias protegidas próprias. A existência de backup automático e testes periódicos de restauração ainda precisa ser confirmada.
