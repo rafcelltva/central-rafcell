@@ -11,7 +11,7 @@
 
 `rafcell-config.js` reúne os endereços públicos usados pelo site, painel, consulta de avaliações e push. Esse arquivo é público. Guarde senhas, tokens e chaves privadas nas propriedades do servidor ou no gerenciador de segredos de cada serviço.
 
-Os arquivos em `teste-visual*.html` são versões de teste preservadas por compatibilidade. Verifique se alguém usa esses links antes de retirar sua publicação. As páginas de serviços e regiões mantêm suas URLs.
+Os arquivos em `teste-visual*.html` são versões de teste preservadas para links antigos. O arquivo `_headers` aplica `noindex, follow` somente a essas versões. As páginas de serviços e regiões mantêm suas URLs. Antes de excluir versões antigas, confirme se ainda há links em uso.
 
 ## Validação e publicação
 
@@ -47,3 +47,9 @@ O Supabase é uma **área de validação**. Os esquemas privados `rafcell_migrat
 - Concluídos e não comparecidos ficam fora da lista padrão e continuam na contagem. Cancelados com data registrada aparecem na lista padrão por até cinco dias. Registros antigos sem data permanecem no histórico consultável.
 - Registrar mudanças de configuração no GitHub. Guardar senhas, chaves, hashes de acesso e dados de clientes somente nos serviços privados apropriados. Não copiar esses valores para arquivos públicos.
 - Antes de alterar a fonte de produção, exportar de forma protegida os eventos e seus marcadores, conferir contagens e testar a restauração. As propriedades privadas e a configuração do push precisam de cópias protegidas próprias. A existência de backup automático e testes periódicos de restauração ainda precisa ser confirmada.
+
+## Agenda e recuperação
+
+O Google Calendar continua sendo a fonte da agenda em produção. O projeto Supabase `rafcell-agenda` contém cópias de validação e não recebe sincronização automática. Evite gravar nos dois sistemas sem um plano de migração e retorno.
+
+O código de backup está em uma ramificação de validação. A ativação exige autorização de acesso ao Drive, revisão da versão publicada do Apps Script e teste de recuperação. A rotina ainda não está instalada. Guarde segredos apenas no gerenciador apropriado.
