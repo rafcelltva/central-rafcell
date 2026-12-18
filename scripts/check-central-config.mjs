@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Script, runInNewContext } from 'node:vm';
+import { Script, createContext, runInContext, runInNewContext } from 'node:vm';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const sandbox = { window: {} };
@@ -25,5 +25,29 @@ for (const path of pages) {
   }
 }
 assert.ok(read('google-reviews.js').includes('window.RAFCELL_CONFIG.reviewsEndpoint'));
+assert.ok(read('google-reviews.js').includes("await import('/rafcell-config.js?v=1')"));
 assert.ok(read('admin.html').includes('window.RAFCELL_CONFIG.pushApi'));
+
+// Verifica a consulta em páginas atuais e em páginas antigas ainda em cache.
+for (const cached of [false, true]) {
+  const requests = [];
+  let imports = 0;
+  const context = createContext({
+    window: {},
+    document: { getElementById: () => ({ querySelector: () => ({}) }) },
+    fetch: async url => { requests.push(url); return { ok: false }; }
+  });
+  if (!cached) runInContext(read('rafcell-config.js'), context);
+  context.loadConfig = async () => {
+      imports++;
+      runInContext(read('rafcell-config.js'), context);
+  };
+  // Substitui apenas o carregador de módulos do navegador no ambiente de teste.
+  const source = read('google-reviews.js').replace("await import('/rafcell-config.js?v=1')", 'await loadConfig()');
+  const reviews = new Script(source);
+  await reviews.runInContext(context);
+  assert.equal(imports, cached ? 1 : 0, 'carregamento de configuração');
+  assert.deepEqual(requests, [config.reviewsEndpoint], 'consulta de avaliações');
+}
 console.log('Configuração central e scripts das páginas verificados.');
+
