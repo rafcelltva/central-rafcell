@@ -3,3 +3,6 @@ wrangler.toml
 apps-script/
 .git/
 PUSH-SETUP.md
+
+docs/centralizacao.md
+scripts/check-central-config.mjs

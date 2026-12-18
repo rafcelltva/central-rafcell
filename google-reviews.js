@@ -1,11 +1,12 @@
 // Avaliações públicas da Rafcell.
-const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeKG1fgckj4Mlg_bfk7xj4NKleACqqUnSZG0lOYyZFzeF4JLXf36Uf8VPnhl8iHr9w/exec';
 (async () => {
   const home = document.getElementById('home');
   const hero = home?.querySelector('.hero');
   if (!hero) return;
   try {
-    const response = await fetch(RAFCELL_REVIEWS_ENDPOINT, {cache: 'no-store'});
+    // Uma página antiga em cache pode carregar este arquivo sem a configuração.
+    if (!window.RAFCELL_CONFIG) await import('/rafcell-config.js?v=1');
+    const response = await fetch(window.RAFCELL_CONFIG.reviewsEndpoint, {cache: 'no-store'});
     if (!response.ok) return;
     const data = await response.json();
     if (!data.ok || !Number.isFinite(data.rating) || !Number.isInteger(data.count) ||
@@ -173,3 +174,4 @@ const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeK
     // O link de avaliação no rodapé permanece disponível.
   }
 })();
+

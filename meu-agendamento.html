@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="pt-BR"><head>
+<script src="/rafcell-config.js?v=1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
 <title>Meu agendamento | Rafcell</title>
 <style>
@@ -40,7 +41,7 @@ label{display:grid;gap:5px;margin:12px 0}input,select{font:inherit;color:white;b
 <a href="https://wa.me/5516993202332" rel="noreferrer">Falar com a Rafcell</a><a href="/">Voltar à página inicial</a>
 <small>Este link é individual. Não compartilhe com terceiros.</small></main>
 <script>
-const API='https://script.google.com/macros/s/AKfycbyXF09KAhOTTQviw8ZQa8lgKazKLGY7m3Y-xq2or2lrB3ZAQFhpM4PvHYd7PeZvRS4a/exec',$=id=>document.getElementById(id);
+const API=window.RAFCELL_CONFIG.agendaApi,$=id=>document.getElementById(id);
 let id='',key='',busy=false,slotSeq=0,info=null;
 const fields=['rua','numero','bairro','cidade','uf','complemento','referencia'];
 try{const h=location.hash.slice(1),i=h.lastIndexOf('.');if(i>0){id=decodeURIComponent(h.slice(0,i));key=h.slice(i+1);}}catch(e){}
