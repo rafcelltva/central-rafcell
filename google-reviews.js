@@ -1,5 +1,5 @@
 // Avaliações públicas da Rafcell.
-const RAFCELL_REVIEWS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwMpeKG1fgckj4Mlg_bfk7xj4NKleACqqUnSZG0lOYyZFzeF4JLXf36Uf8VPnhl8iHr9w/exec';
+const RAFCELL_REVIEWS_ENDPOINT=window.RAFCELL_CONFIG.reviewsEndpoint;
 (async () => {
   const home = document.getElementById('home');
   const hero = home?.querySelector('.hero');
