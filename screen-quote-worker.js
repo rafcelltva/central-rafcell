@@ -32,8 +32,16 @@ async function readLimited(r, limit=1500000) {
   return new TextDecoder().decode(all);
 }
 async function publicPage(url) {
-  const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
-  return readLimited(r);
+  let r;
+  try {
+    r=await fetch(url,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
+  } catch(error) {
+    throw Error(error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':'network');
+  }
+  if(!r.ok)throw Error('http-'+r.status);
+  const html=await readLimited(r);
+  if(/(?:cf-chl-|challenge-platform|captcha|access denied)/i.test(html))throw Error('blocked');
+  return html;
 }
 function plain(s) {
   return s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(\d+);/g,(_,n)=>Number(n)<128?String.fromCharCode(Number(n)):' ').replace(/\s+/g,' ').trim();
@@ -126,8 +134,12 @@ async function review(env, brand, entered, origin) {
   const u=new URL(SUPPLIER);u.searchParams.set('pesquisa',search);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
   const [supplier,market]=await Promise.allSettled([publicPage(u),publicPage(marketUrl)]);
-  if(supplier.status!=='fulfilled')return {state:'supplier-unavailable',options:[]};
-  const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',options:[]};
+  if(supplier.status!=='fulfilled'){
+    const reason=String(supplier.reason?.message||'network');
+    const detail=/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network';
+    return {state:'supplier-unavailable',detail,options:[]};
+  }
+  const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
   const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base));
   const options=[];
@@ -164,6 +176,6 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
-  }catch{return json({state:'supplier-unavailable',options:[]});}
+    return json({state:result.state,detail:result.detail,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
+  }catch{return json({state:'internal-unavailable',options:[]});}
 }
