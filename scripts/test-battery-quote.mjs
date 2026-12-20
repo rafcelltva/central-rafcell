@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {suggestedBatteryPrice,batteryDeviceTier,isBatteryPart,parseMarket,handleScreenQuote} from '../screen-quote-worker.js';
+import {suggestedBatteryPrice,batteryDeviceTier,isBatteryPart,parseMarket,handleScreenQuote,batteryAddonFor} from '../screen-quote-worker.js';
 for(const [tier,expected] of [['basico',180],['intermediario',230],['avancado',280]])assert.equal(suggestedBatteryPrice(80,null,tier),expected);
 assert.equal(suggestedBatteryPrice(79.90,null,'intermediario'),229.90);
 assert.equal(suggestedBatteryPrice(60,null,'basico'),180);
@@ -18,6 +18,11 @@ for(const [brand,model,tier] of [
  ['motorola','Edge 50 Pro','avancado'],['apple','iPhone 14 Pro','avancado'],
  ['poco','Poco F6','avancado'],['google','Pixel 9a','intermediario']
 ])assert.equal(batteryDeviceTier(brand,model),tier,brand+' '+model);
+for(const model of ['iPhone XR','iPhone XS','iPhone XS Max','iPhone 11 Pro Max','iPhone 16e','iPhone 17','iPhone Air','iPhone SE (2020)','iPhone SE (2022)']) {
+  assert.equal(batteryAddonFor('apple',model)?.price,150,model);
+}
+for(const model of ['iPhone X','iPhone 8','iPhone SE','iPhone SE (2016)','Galaxy S24'])assert.equal(batteryAddonFor('apple',model),null,model);
+assert.equal(batteryAddonFor('samsung','iPhone XR'),null);
 for(const s of ['BATERIA RL52 MOTO G05 G06 G15 ORIGINAL','BATERIA IPHONE 13'])assert.equal(isBatteryPart(s),true);
 for(const s of ['FLEX BATERIA MOTO G15','TAMPA BATERIA MOTO G15','PLACA BATERIA MOTO G15','CARREGADOR BATERIA'])assert.equal(isBatteryPart(s),false);
 const market='<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'Service',serviceType:'Troca de bateria',isRelatedTo:{model:'Motorola G15'},offers:{'@type':'Offer',price:'250.00',priceCurrency:'BRL'}}]})+'</script>';
@@ -34,5 +39,13 @@ try {
   assert.equal(data.state,'ok');assert.equal(data.marketStatus,'matched');assert.equal(data.options.length,1);
   assert.equal(data.options[0].price,180);assert.ok(data.options[0].quoteId);assert.equal(data.options[0].available,true);
   for(const key of ['cost','code','reference','description'])assert.equal(key in data.options[0],false);
+  const iphoneSupplier='<tr><td>41814</td><td>BATERIA IPHONE XR PREMIUM</td><td>R$ 75,00</td><td>2</td></tr>';
+  globalThis.fetch=async url=>new Response(String(url).includes('consultaestoque')?iphoneSupplier:market,{status:200});
+  const xr=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Apple&model=iPhone%20XR'),env)).json();
+  assert.equal(xr.state,'ok');assert.equal(xr.options[0].price,275);
+  assert.equal(xr.batteryAddon.price,150);assert.equal(xr.batteryAddon.id,'transferencia-flex');
+  globalThis.fetch=async()=>{throw Error('network');};
+  const unavailable=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Apple&model=iPhone%20XR'),env)).json();
+  assert.equal(unavailable.state,'supplier-unavailable');assert.equal(unavailable.batteryAddon.price,150);
 } finally {globalThis.fetch=old;}
 console.log('Testes de bateria concluídos.');

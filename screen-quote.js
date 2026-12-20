@@ -3,18 +3,59 @@
   const panel=el('screenQuote'), page=el('screenPrices');
   if(!panel||!page)return;
   const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
-  let seq=0, chosen=null, signature='', timer, controller;
+  let seq=0, chosen=null, signature='', timer, controller, flexInfo=null, flexMode='standard', flexAck=false;
   const battery=()=>typeof service!=='undefined'&&service==='Troca de bateria';
   const eligible=()=>typeof service!=='undefined'&&(service==='Troca de tela'||battery());
   const key=()=>String(service)+'|'+el('brand').value+'|'+el('model').value.trim();
   const visible=()=>!page.classList.contains('hidden');
   const alert=message=>{el('screenPriceAlert').textContent=message;};
-  function clearChoice(){chosen=null;signature='';panel.replaceChildren();el('screenSelected').textContent='';}
+  function clearChoice(){chosen=null;signature='';flexInfo=null;flexMode='standard';flexAck=false;
+    try{sessionStorage.removeItem('rafcellBatteryFlex');}catch{}
+    panel.replaceChildren();el('screenSelected').textContent='';}
+  const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
+  const total=o=>o.price+flexExtra();
+  const historyText=()=>battery()&&!el('rafcell-iphone-guide').hidden?el('iphoneBatteryHistory')?.value||'':'';
+  function rememberFlex(){
+    try{
+      if(flexMode==='transferencia')sessionStorage.setItem('rafcellBatteryFlex',JSON.stringify({key:key(),mode:flexMode}));
+      else sessionStorage.removeItem('rafcellBatteryFlex');
+    }catch{}
+  }
+  function renderFlex(target){
+    if(!battery()||!flexInfo)return;
+    const box=document.createElement('fieldset');box.className='battery-flex-options';
+    const legend=document.createElement('legend');legend.textContent='Como deseja fazer a troca?';box.append(legend);
+    const hint=document.createElement('p');hint.textContent='A equipe avaliará a compatibilidade e os avisos do iPhone antes do serviço.';box.append(hint);
+    const warning=document.createElement('div');warning.className='battery-flex-warning';
+    const warningText=document.createElement('p');warningText.textContent='Para a transferência do flex, a Rafcell solicita backup e que o iPhone seja formatado (apagado) antes da entrega. Salve seus dados no iCloud ou computador. O resultado e a leitura da saúde da bateria dependem do modelo e da peça.';warning.append(warningText);
+    const ackLabel=document.createElement('label'),ack=document.createElement('input');ack.type='checkbox';ack.checked=flexAck;
+    ack.onchange=()=>{flexAck=ack.checked;};ackLabel.append(ack,document.createTextNode(' Entendi que preciso fazer backup e formatar (apagar) o iPhone antes de entregar.'));warning.append(ackLabel);
+    const update=()=>{warning.hidden=flexMode!=='transferencia';summary();};
+    for(const [value,title,description] of [
+      ['standard','Troca comum','Valor normal. O iPhone pode exibir aviso sobre a bateria ou a saúde da bateria.'],
+      ['transferencia','Transferência do flex · + '+money(flexInfo.price),'Serviço adicional para tentar preservar a identificação da bateria. A retirada do aviso não é garantida.']
+    ]){
+      const label=document.createElement('label');label.className='battery-flex-choice';
+      const radio=document.createElement('input');radio.type='radio';radio.name='batteryFlexMode';radio.value=value;radio.checked=flexMode===value;
+      radio.onchange=()=>{if(!radio.checked)return;flexMode=value;flexAck=false;ack.checked=false;rememberFlex();alert('');update();};
+      const copy=document.createElement('span'),strong=document.createElement('strong'),small=document.createElement('small');
+      strong.textContent=title;small.textContent=description;copy.append(strong,small);label.append(radio,copy);box.append(label);
+    }
+    box.append(warning);target.append(box);update();
+  }
+  function requireFlex(){
+    if(!battery()||flexMode!=='transferencia')return true;
+    if(flexInfo&&flexAck)return true;
+    if(!visible())show(5);
+    alert('Confira a orientação de backup e apagamento e marque a confirmação para a transferência do flex.');
+    panel.querySelector('.battery-flex-warning input')?.focus();return false;
+  }
   function summary(){
     el('screenPriceDevice').textContent=el('brand').value+' · '+el('model').value.trim();
-    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):'';
+    const extra=flexExtra(), suffix=extra?' · transferência do flex + '+money(extra):'';
+    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+money(total(chosen))+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):(extra?'Transferência do flex · adicional estimado '+money(extra):'');
     el('screenContactEstimate').textContent=eligible()&&chosen&&signature===key()?
-      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':'';
+      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+money(total(chosen))+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':extra?'Transferência do flex · adicional estimado '+money(extra)+'.':'';
     el('screenContactLink').hidden=!eligible();
   }
   function busy(on){
@@ -101,12 +142,13 @@
     none.textContent='Sem preferência';none.setAttribute('aria-pressed',String(!chosen));choices.push(none);
     none.onclick=()=>{chosen=null;markSelected(none);alert('');summary();};
     panel.append(none);
+    renderFlex(panel);
     const note=document.createElement('small');note.textContent=battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
     if(!eligible()||!el('brand').value||!el('model').value.trim())return false;
-    const k=key(), n=++seq;if(signature!==k){chosen=null;signature=k;}
+    const k=key(), n=++seq;if(signature!==k){chosen=null;signature=k;flexMode='standard';flexAck=false;flexInfo=null;rememberFlex();}
     if(controller)controller.abort();controller=new AbortController();
     const timeout=setTimeout(()=>controller?.abort(),12000);
     busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
@@ -114,13 +156,14 @@
       const q=new URLSearchParams({brand:el('brand').value,model:el('model').value.trim()});
       const r=await fetch((battery()?'/api/battery-quote?':'/api/screen-quote?')+q,{cache:'no-store',signal:controller.signal});
       const data=await r.json();if(n!==seq||key()!==k||!eligible())return false;
+      flexInfo=battery()?data.batteryAddon||null:null;
       if(!r.ok||data.state!=='ok'||!data.options?.length){
         chosen=null;notice(data.state==='model-unverified'?'Não foi possível identificar o modelo com segurança. Volte e selecione a versão exata.':'Não há valor confirmado para este modelo agora. Você pode solicitar orçamento ou agendamento para avaliação.');
-        el('screenRetry').hidden=false;summary();return false;
+        renderFlex(panel);el('screenRetry').hidden=false;summary();return false;
       }
       render(data);return true;
     }catch{
-      if(n===seq){chosen=null;notice('Não foi possível consultar os valores agora. Tente novamente ou solicite uma avaliação.');el('screenRetry').hidden=false;summary();}
+      if(n===seq){chosen=null;flexInfo=null;notice('Não foi possível consultar os valores agora. Tente novamente ou solicite uma avaliação.');el('screenRetry').hidden=false;summary();}
       return false;
     }finally{clearTimeout(timeout);if(n===seq)busy(false);}
   }
@@ -148,29 +191,48 @@
     if($('mode').value!==next){request++;selected='';$('date').value='';$('slots').replaceChildren();$('availability').textContent='Escolha uma data.';}
     $('mode').value=next;mode();
   }
-  el('screenQuoteRequest').onclick=()=>{changeMode('quote');show(3);};
-  el('screenQuoteBook').onclick=()=>{changeMode('book');show(4);};
+  el('screenQuoteRequest').onclick=()=>{if(!requireFlex())return;changeMode('quote');show(3);};
+  el('screenQuoteBook').onclick=()=>{if(!requireFlex())return;changeMode('book');show(4);};
   el('screenContactLink').onclick=()=>show(5);
   const original=window.quoteMessage;
   if(typeof original==='function')window.quoteMessage=function(name){
-    const message=original(name);
-    if(!eligible()||!chosen||signature!==key())return message;
-    return message+'\n'+(battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
-      '\n💰 *Estimativa:* '+money(chosen.price)+(chosen.available?'':' (disponibilidade a confirmar)')+
+    let message=original(name);
+    if(!eligible())return message;
+    const hist=historyText();
+    if(hist)message+='\n🔋 *Bateria já trocada:* '+hist;
+    if(chosen&&signature===key())message+='\n'+(battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
+      '\n💰 *Estimativa:* '+money(total(chosen))+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
+    if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; aviso não garantido).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
+    return message;
   };
   window.rafcellScreenIssue=issue=>{
-    if(!eligible()||!chosen||signature!==key())return issue;
-    return issue+'\n'+(battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+money(chosen.price)+
-      (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar');
+    if(!eligible())return issue;
+    const parts=[issue],hist=historyText();
+    if(hist)parts.push('Bateria já trocada: '+hist);
+    if(chosen&&signature===key())parts.push((battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+money(total(chosen))+
+      (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar'));
+    if(flexExtra())parts.push('Transferência do flex: + '+money(flexExtra())+'; backup e apagamento informados');
+    return parts.join('\n');
   };
   window.rafcellRecheckScreen=async()=>{
-    if(!eligible()||!chosen)return true;
-    if(signature!==key()||!chosen.quoteId){show(5);alert('Confira novamente o modelo e a estimativa antes de continuar.');return false;}
-    const before={...chosen}, k=key();await query();
-    if(key()===k&&chosen&&['tier','label','price','available','frame','shared','quoteId'].every(x=>chosen[x]===before[x]))return true;
+    if(!eligible())return true;
+    if(!requireFlex())return false;
+    if(!chosen&&flexMode!=='transferencia')return true;
+    if(signature!==key()||chosen&&!chosen.quoteId){show(5);alert('Confira novamente o modelo e a estimativa antes de continuar.');return false;}
+    const before=chosen?{...chosen}:null, addon=flexInfo?{...flexInfo}:null, k=key();
+    await query();
+    const sameAddon=flexMode!=='transferencia'||addon&&flexInfo&&addon.id===flexInfo.id&&addon.price===flexInfo.price;
+    const sameChoice=!before?!chosen:chosen&&['tier','label','price','available','frame','shared','quoteId'].every(x=>chosen[x]===before[x]);
+    if(key()===k&&sameAddon&&sameChoice)return true;
     show(5);alert('A estimativa mudou ou não pôde ser confirmada. Confira as opções antes de continuar.');return false;
   };
+  try{
+    const saved=JSON.parse(sessionStorage.getItem('rafcellBatteryFlex')||'null');
+    if(saved&&battery()&&saved.key===key()&&saved.mode==='transferencia'){
+      flexMode='transferencia';signature=key();
+    }
+  }catch{}
   summary();
 })();
 

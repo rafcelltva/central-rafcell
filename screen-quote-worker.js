@@ -223,7 +223,7 @@ function matchingReference(tier, offers) {
 async function canonicalModel(env, brand, entered, origin) {
   entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
   if(brand==='apple') {
-    const a=norm(entered);return /^IPHONE (?:SE(?: [123])?|[6-9]S?|1[0-9]E?)(?: PLUS| MINI| PRO| PRO MAX| MAX| E)?$/.test(a)?{name:a,codes:[]}:null;
+    const a=norm(entered);return /^IPHONE (?:SE(?: (?:[123]|2020|2022))?|[6-9]S?|X(?:R|S)?|AIR|(?:1[0-9]|[2-9][0-9])E?)(?: PLUS| MINI| PRO MAX| PRO| MAX| E)?$/.test(a)?{name:a,codes:[]}:null;
   }
   const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!r.ok)return null;const catalog=await r.json();
@@ -317,7 +317,7 @@ export function batteryDeviceTier(brand,model) {
   }
   if(brand==='apple') {
     if(/^IPHONE (?:SE(?: |$)|\d{2}E(?: |$)|[6-8]S?(?: |$))/.test(m))return 'intermediario';
-    if(/^IPHONE (?:X(?:R|S)?|1[0-9])(?: |$)/.test(m))return 'avancado';
+    if(/^IPHONE (?:X(?:R|S)?|AIR|1[0-9]|[2-9][0-9])(?: |$)/.test(m))return 'avancado';
   }
   if(brand==='poco') {
     if(/^C\d{1,2}(?: |$)/.test(m))return 'basico';
@@ -401,19 +401,26 @@ function batteryTier(description) {
   const d=norm(description);
   return /\bORIGINAL\b/.test(d)?'Original informada':/\bPREMIUM\b/.test(d)?'Premium':'Compatível';
 }
+// Serviço opcional da loja. A remoção do aviso depende da peça, do modelo e da avaliação.
+export function batteryAddonFor(brand,model) {
+  if(brand!=='apple')return null;
+  const m=norm(model);
+  if(!/^IPHONE (?:XR|XS(?: MAX)?|SE (?:2|3|2020|2022)|AIR|(?:1[1-9]|[2-9][0-9])E?(?: PLUS| MINI| PRO MAX| PRO| MAX| E)?)$/.test(m))return null;
+  return {id:'transferencia-flex',price:150,label:'Transferência do flex da bateria'};
+}
 async function reviewBattery(env,brand,entered,origin) {
   const device=await canonicalModel(env,brand,entered,origin);
   if(!device)return {state:'model-unverified',options:[]};
-  const model=device.name,stem=networkStem(model),base=stem||matchModel(brand,model);
+  const model=device.name,batteryAddon=batteryAddonFor(brand,model),stem=networkStem(model),base=stem||matchModel(brand,model);
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const [supplier,market]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl)]);
   if(supplier.status!=='fulfilled') {
     const reason=String(supplier.reason?.message||'network');
-    return {state:'supplier-unavailable',detail:/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network',options:[]};
+    return {state:'supplier-unavailable',batteryAddon,detail:/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network',options:[]};
   }
   const rows=parseRows(supplier.value);
-  if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
+  if(!rows.length)return {state:'supplier-unavailable',batteryAddon,detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model,'bateria'):[];
   // Uma oferta pública de serviço pode não identificar a linha da bateria.
   // Serve como referência inicial do modelo, com essa limitação no painel.
@@ -432,7 +439,7 @@ async function reviewBattery(env,brand,entered,origin) {
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
   }
   options.sort((a,b)=>(b.price??-1)-(a.price??-1));
-  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier]||null,options,
+  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier]||null,batteryAddon,options,
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
@@ -478,7 +485,7 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await (battery?reviewBattery:review)(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 
