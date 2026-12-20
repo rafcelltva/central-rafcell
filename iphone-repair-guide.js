@@ -23,6 +23,7 @@
   get('services').addEventListener('click', sync);
   get('brand').addEventListener('change', sync);
   get('model').addEventListener('input', sync);
+  get('model').addEventListener('change', sync);
   history.addEventListener('change', () => { if (typeof saveDraft === 'function') saveDraft(); });
   window.addEventListener('pageshow', sync);
   sync();
