@@ -184,7 +184,7 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
  const el=id=>document.getElementById(id),dlg=el('bookingWhatsAppDlg'),phone=el('bookingWhatsAppPhone'),message=el('bookingWhatsAppMessage'),link=el('bookingWhatsAppOpen'),hint=el('bookingWhatsAppHint'),share=el('bookingWhatsAppShare'),copyOpen=el('bookingWhatsAppCopyOpen'),status=el('bookingWhatsAppShareStatus');
  const privateLinks=new Map();let logoFile=null,logoPng=null,loading=null;
  function safeManageUrl(value){
-   try{const u=new URL(value);return u.origin==='https://central-rafcell.rafcelltva.workers.dev'&&u.pathname==='/meu-agendamento.html'&&/^#.+\.[a-f0-9]{64}$/i.test(u.hash)?u.href:'';}catch(e){return '';}
+   try{const u=new URL(value);return (u.origin==='https://central-rafcell.rafcelltva.workers.dev'||u.origin==='https://rafcell.com.br')&&u.pathname==='/meu-agendamento.html'&&/^#.+\.[a-f0-9]{64}$/i.test(u.hash)?(location.origin==='https://rafcell.com.br'&&u.origin==='https://central-rafcell.rafcelltva.workers.dev'?u.href.replace('https://central-rafcell.rafcelltva.workers.dev/','https://rafcell.com.br/'):u.href):'';}catch(e){return '';}
  }
  window.rememberRafcellBookingLink=value=>{
    const url=safeManageUrl(value);if(!url)return '';

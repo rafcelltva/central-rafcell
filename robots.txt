@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /admin
-Sitemap: https://central-rafcell.rafcelltva.workers.dev/sitemap.xml
+Sitemap: https://rafcell.com.br/sitemap.xml
