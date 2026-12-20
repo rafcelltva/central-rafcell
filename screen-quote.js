@@ -55,22 +55,26 @@
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent='Opções de tela';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
-    const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame;
+    const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame&&a.quoteId===b.quoteId;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
+    const eligibleOption=o=>!!o.quoteId&&o.available&&!o.shared&&Number.isFinite(o.price)&&o.price>0;
+    const best=['Super Premium','Premium'].map(tier=>data.options.filter(o=>o.tier===tier&&eligibleOption(o))).find(group=>group.length);
+    const recommended=best?.length===1?best[0]:null;
     const choices=[];
     for(const o of data.options){
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');
       title.style.display='flex';title.style.alignItems='center';title.style.gap='8px';
-      const recommended=o.tier==='Super Premium'&&!o.shared&&o.available&&Number.isFinite(o.price);
-      title.append(lineIcon(o.tier),document.createTextNode((recommended?'Recomendada · ':'')+(o.label||o.tier)));
+      const isRecommended=o===recommended;
+      if(isRecommended)b.classList.add('is-recommended');
+      title.append(lineIcon(o.tier),document.createTextNode((isRecommended?'Recomendada · ':'')+(o.label||o.tier)));
       const detail=document.createElement('small');
-      detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+
+      detail.textContent=(o.frame?'Com aro · ':'')+(eligibleOption(o)?money(o.price):'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Confirmar disponibilidade');
       b.append(title,detail,qualityNote(o.tier));choices.push(b);
-      if(o.price)b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
+      if(eligibleOption(o))b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
       else b.disabled=true;
       panel.append(b);
     }
@@ -80,7 +84,7 @@
     // Mantém a opção sem preferência marcada ao escolher uma tela.
     for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
     panel.append(none);
-    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. A equipe confirma compatibilidade, disponibilidade e valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Valores só aparecem quando a peça tem estoque e compatibilidade identificados. A equipe confirma o valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
@@ -140,9 +144,10 @@
       (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar');
   };
   window.rafcellRecheckScreen=async()=>{
-    if(!eligible()||!chosen||signature!==key())return true;
+    if(!eligible()||!chosen)return true;
+    if(signature!==key()||!chosen.quoteId){show(5);alert('Confira novamente o modelo e a estimativa antes de continuar.');return false;}
     const before={...chosen}, k=key();await query();
-    if(key()===k&&chosen&&['tier','label','price','available','frame','shared'].every(x=>chosen[x]===before[x]))return true;
+    if(key()===k&&chosen&&['tier','label','price','available','frame','shared','quoteId'].every(x=>chosen[x]===before[x]))return true;
     show(5);alert('A estimativa mudou ou não pôde ser confirmada. Confira as opções antes de continuar.');return false;
   };
   summary();
