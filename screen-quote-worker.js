@@ -89,6 +89,9 @@ export function matchesModel(description, model, codes=[], allowShared=false) {
   while((hit=re.exec(d))) {
     let rest=d.slice(hit.index+hit[0].length).trim();
     const allowed=codes.map(c=>norm(c).replace(/^SM /,'').replace(/ /g,''));
+    // Em uma lista de frontais compartilhadas, o próximo modelo não faz
+    // parte da versão do modelo já encontrado. Não herdar seu sufixo.
+    if(allowShared && /^[A-Z]{1,2}\d{2}[A-Z]?(?: |$)/.test(rest))return true;
     let code, invalid=false;
     while((code=rest.match(/^([A-Z]{1,3}\d{2,4}[A-Z0-9]*)(?: |$)/))) {
       // A descrição pode listar vários modelos completos ou um código de fabricação.
@@ -242,15 +245,25 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description),shared:sharedModels(r.description,base)}))
+  const matches=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description),shared:sharedModels(r.description,base)}))
     .filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
+  // O catálogo da Maxcell usa FRONTAL para telas. Outros nomes de tela são
+  // usados como alternativa apenas quando não há frontal correspondente.
+  const frontals=matches.filter(r=>/\bFRONTAL\b/.test(r.description));
+  const candidates=frontals.length?frontals:matches;
   const options=[];
-  for(const variant of ['Super Premium','Premium OLED','Premium','Econômica','Compatível']) {
-    if(options.length>=3)break;
-    const group=candidates.filter(r=>variantFor(r)===variant).sort((a,b)=>Number(a.shared||a.version.unconfirmed)-Number(b.shared||b.version.unconfirmed)||Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
+  const variants=['Super Premium','Premium OLED','Premium','Econômica','Compatível'];
+  const present=variants.filter(v=>candidates.some(r=>variantFor(r)===v));
+  const category=v=>v.startsWith('Premium')?'Premium':v;
+  const distinct=[];
+  for(const v of present)if(!distinct.some(x=>category(x)===category(v)))distinct.push(v);
+  const known=distinct.filter(v=>v!=='Compatível');
+  const ordered=[...known,...present.filter(v=>v!=='Compatível'&&!known.includes(v)),...present.filter(v=>v==='Compatível')].slice(0,3);
+  for(const variant of ordered) {
+    const group=candidates.filter(r=>variantFor(r)===variant).sort((a,b)=>Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(b.stock>0)-Number(a.stock>0)||Number(a.shared)-Number(b.shared)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
     if(!group.length)continue;const row=group[0],tier=tierFor(row),reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
     const label=variant==='Premium OLED'&&/\bAMOLED\b/.test(row.description)?'Premium AMOLED':variant;
-    options.push({tier,...(label!==tier?{label}:{}),price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
+    options.push({tier,...(label!==tier?{label}:{}),price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description});
   }
   options.sort((a,b)=>(b.price??-1)-(a.price??-1));
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
@@ -269,10 +282,10 @@ async function adminAuthorized(env, token, origin) {
 // A referência pública muda se a peça, o custo ou a estimativa mudar.
 async function publicScreenOption(brand, model, option) {
   const {tier,label,price,available,frame,shared}=option;
-  const confirmed=available&&!shared&&Number.isFinite(price)&&price>0;
+  const confirmed=!option.versionUnconfirmed&&Number.isFinite(price)&&price>0;
   let quoteId=null;
   if(confirmed){
-    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame]));
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared]));
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
@@ -300,3 +313,4 @@ export async function handleScreenQuote(request,env) {
     return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
+

@@ -11,9 +11,9 @@
   function clearChoice(){chosen=null;signature='';panel.replaceChildren();el('screenSelected').textContent='';}
   function summary(){
     el('screenPriceDevice').textContent=el('brand').value+' · '+el('model').value.trim();
-    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':''):'';
+    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):'';
     el('screenContactEstimate').textContent=eligible()&&chosen&&signature===key()?
-      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação.':'';
+      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':'';
     el('screenContactLink').hidden=!eligible();
   }
   function busy(on){
@@ -57,8 +57,8 @@
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
     const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame&&a.quoteId===b.quoteId;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
-    const eligibleOption=o=>!!o.quoteId&&o.available&&!o.shared&&Number.isFinite(o.price)&&o.price>0;
-    const best=['Super Premium','Premium'].map(tier=>data.options.filter(o=>o.tier===tier&&eligibleOption(o))).find(group=>group.length);
+    const eligibleOption=o=>!!o.quoteId&&Number.isFinite(o.price)&&o.price>0;
+    const best=['Super Premium','Premium'].map(tier=>data.options.filter(o=>o.tier===tier&&o.available&&eligibleOption(o))).find(group=>group.length);
     const recommended=best?.length===1?best[0]:null;
     const choices=[];
     for(const o of data.options){
@@ -72,7 +72,7 @@
       const detail=document.createElement('small');
       detail.textContent=(o.frame?'Com aro · ':'')+(eligibleOption(o)?money(o.price):'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
-        (o.available?'':' · Confirmar disponibilidade');
+        (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
       b.append(title,detail,qualityNote(o.tier));choices.push(b);
       if(eligibleOption(o))b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
       else b.disabled=true;
@@ -84,7 +84,7 @@
     // Mantém a opção sem preferência marcada ao escolher uma tela.
     for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
     panel.append(none);
-    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Valores só aparecem quando a peça tem estoque e compatibilidade identificados. A equipe confirma o valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
@@ -152,3 +152,4 @@
   };
   summary();
 })();
+

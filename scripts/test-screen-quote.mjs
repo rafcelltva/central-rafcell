@@ -15,6 +15,10 @@ assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G PREMIUM','Galaxy A14'),false);
 assert.equal(matchesModel('FRONTAL IPHONE 14 PRO MAX','iPhone 14 Pro'),false);
 assert.equal(matchesModel('FRONTAL MOTO G34 G45','G34'),false);
 assert.equal(matchesModel('FRONTAL MOTO G04 G04S COM ARO WEFIX','Moto G04',[],true),true);
+assert.equal(matchesModel('FRONTAL MOTO G05 G15 E15 G17 G18 G19 G20 G21 G22 G15 POWER','Moto G15',[],true),true);
+assert.equal(matchesModel('FRONTAL MOTO G15 G15 POWER','Moto G15',[],true),true);
+assert.equal(matchesModel('FRONTAL MOTO G15 POWER','Moto G15',[],true),false);
+assert.equal(matchesModel('FRONTAL MOTO G15 5G','Moto G15',[],true),false);
 assert.equal(matchesModel('FRONTAL MOTO G04S COM ARO','Moto G04'),false);
 for(const variant of ['PLUS','FE','ULTRA']) {
   assert.equal(matchesModel('FRONTAL SAMSUNG S24 '+variant+' COM ARO','Galaxy S24'),false);
@@ -107,7 +111,7 @@ try {
     const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Motorola',model})),env35)).json();
     assert.equal(r.state,'ok');
     assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.frame]),[
-      ['Super Premium',290,true,true],['Compatível',220,true,true],['Premium',null,false,false]]);
+      ['Super Premium',290,true,true],['Compatível',220,true,true],['Premium',200,false,false]]);
   }
 } finally {globalThis.fetch=original;}
 const envNetwork={ASSETS:{fetch:async()=>Response.json({samsung:[
@@ -160,7 +164,7 @@ globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new
 try {
   const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A56%205G'),env56)).json();
   assert.deepEqual(r.options.map(o=>[o.label||o.tier,o.price,o.available]),[
-    ['Super Premium',null,false],['Premium OLED',560,true],['Premium',310,true]]);
+    ['Super Premium',1060,false],['Premium OLED',560,true],['Premium',310,true]]);
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');
 
@@ -178,6 +182,25 @@ globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new
 try {
  const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A03'),envA03)).json();
  assert.equal(r.state,'ok');
- assert.equal(r.options[0].quoteId,null,'peça indisponível sem seleção');
- assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[['Super Premium',null,false,false],['Compatível',180,true,false]]);
+ assert.match(r.options[0].quoteId,/^[a-f0-9]{64}$/,'referência sem estoque permanece estimativa');
+ assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[['Super Premium',200,true,true],['Compatível',180,true,false]]);
 } finally {globalThis.fetch=original;}
+
+// G15: a descrição pode listar G05, G15 e E15 juntos. Mostrar a referência
+// com aviso de compatibilidade, sem confundir G15 Power ou 5G com o G15.
+const g15Rows=row('11111','FRONTAL MOTO G05 G15 E15 COM ARO WEFIX','105,00',3)+
+ row('22222','FRONTAL MOTO G15 COM ARO WEFIX','100,00',0)+
+ row('33333','FRONTAL MOTO G05 G15 PREMIUM','75,00',0)+
+ row('44444','FRONTAL MOTO G05 G15 E15 CA','75,00',8)+
+ row('55555','FRONTAL MOTO G15 5G G05 5G COM ARO NACIONAL','105,00',12)+
+ row('66666','FRONTAL MOTO G05 G15 E15 G15 POWER','65,00',10);
+const env15={ASSETS:{fetch:async()=>Response.json({motorola:[['Moto G15',['XT9999']]]})}};
+globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new Response(g15Rows):new Response('',{status:404});
+try {
+ const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Motorola&model=Moto%20G15'),env15)).json();
+ assert.equal(r.state,'ok');
+ assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[
+  ['Super Premium',260,true,true],['Premium',200,false,true],['Compatível',200,true,true]]);
+ for(const o of r.options)assert.match(o.quoteId,/^[a-f0-9]{64}$/);
+} finally {globalThis.fetch=original;}
+
