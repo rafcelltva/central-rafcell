@@ -81,4 +81,42 @@ try {
     const result=await lookup('Samsung',model);assert.equal(result.state,'ok');assert.equal(result.options[0].price,price);
   }
 } finally {globalThis.fetch=original;}
+// A busca ampla encontra descrições sem 5G, sem aceitar outras versões.
+const g35Rows=row('44003','FRONTAL MOTO G35 COM ARO WEFIX','120,00',1)+
+  row('M3169','FRONTAL MOTO G35 CA','85,00',1)+
+  row('47327','FRONTAL MOTO G35 PREMIUM','75,00',0)+
+  row('47057','FRONTAL MOTO G35 5G COM ARO NACIONAL','110,00',0)+
+  row('99999','FRONTAL MOTO G35 4G PREMIUM','50,00',1);
+const env35={ASSETS:{fetch:async()=>Response.json({motorola:[['moto g35 5G',['moto g35 5G']]]})}};
+globalThis.fetch=async url=>{
+  const u=new URL(url);
+  if(u.hostname==='consultaestoque.app.br') {assert.equal(u.searchParams.get('pesquisa'),'G35');return new Response(g35Rows);}
+  return new Response('',{status:404});
+};
+try {
+  for(const model of ['Moto G35','Moto G35 5G']) {
+    const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Motorola',model})),env35)).json();
+    assert.equal(r.state,'ok');
+    assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.frame]),[
+      ['Super Premium',290,true,true],['Premium',200,false,false],['Compatível',220,true,true]]);
+  }
+} finally {globalThis.fetch=original;}
+const envNetwork={ASSETS:{fetch:async()=>Response.json({samsung:[
+  ['Galaxy A14',['SM-A145M']],['Galaxy A14 5G',['SM-A146M']]
+]})}};
+globalThis.fetch=async url=>{
+  const u=new URL(url);
+  if(u.hostname==='consultaestoque.app.br') {
+    assert.equal(u.searchParams.get('pesquisa'),'A14');
+    return new Response(row('11111','FRONTAL SAMSUNG A14 4G NACIONAL','150,00',3)+
+      row('22222','FRONTAL SAMSUNG A14 5G COM ARO WEFIX','120,00',2)+
+      row('33333','FRONTAL SAMSUNG A14 PREMIUM','80,00',1));
+  }
+  return new Response('',{status:404});
+};
+try {
+  const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Samsung',model:'Galaxy A14 5G'})),envNetwork)).json();
+  assert.deepEqual(r.options.map(o=>[o.tier,o.shared,o.price]),[['Super Premium',false,290],['Premium',true,210]]);
+  assert.ok(!r.options.some(o=>o.price===350),'não deve incluir a tela explicitamente 4G');
+} finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');

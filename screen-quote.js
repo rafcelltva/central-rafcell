@@ -35,7 +35,7 @@
       title.textContent=(!o.shared&&o.tier!=='Compatível'&&o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price&&!x.shared&&x.tier!=='Compatível')?'Recomendada · ':'')+o.tier;
       const detail=document.createElement('small');
       detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+
-        (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.shared?' · Fornecedor lista vários modelos, confirmar compatibilidade':'')+
+        (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Confirmar disponibilidade');
       b.append(title,detail);choices.push(b);
       if(o.price)b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};

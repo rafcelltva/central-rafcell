@@ -23,8 +23,19 @@ const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,''
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const slug = s => norm(s).toLowerCase().replace(/ /g,'-');
 const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPLE|XIAOMI|REDMI|POCO) )+/,'').trim();
-// O nome comercial Moto G34 também é usado sem o sufixo 5G.
-const matchModel = (brand, model) => brand==='motorola' && baseModel(model)==='G34 5G' ? 'G34' : baseModel(model);
+// Algumas frontais do G35 5G são cadastradas pelo fornecedor apenas como G35.
+const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
+// Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
+const verified5GNames=new Set(['motorola:G35']);
+const networkStem = model => baseModel(model).match(/^(.*) 5G$/)?.[1] || null;
+function supplierMatch(brand, model, description) {
+  const stem=networkStem(model), d=norm(description);
+  if(!stem)return {description:d,unconfirmed:false};
+  const explicit=new RegExp('(?:^| )'+esc(stem)+' 5G(?= |$)');
+  const has5G=explicit.test(d);
+  return {description:d.replace(new RegExp('((?:^| )'+esc(stem)+') 5G(?= |$)','g'),'$1'),
+    unconfirmed:!has5G&&!verified5GNames.has(brand+':'+stem)};
+}
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
@@ -155,13 +166,16 @@ async function canonicalModel(env, brand, entered, origin) {
   let hits=catalog[key].filter(([name])=>norm(name)===input);
   if(!hits.length)hits=catalog[key].filter(([name])=>baseModel(name)===baseModel(entered));
   if(!hits.length)hits=catalog[key].filter(([,codes])=>codes.some(c=>norm(c)===input));
+  if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
+    hits=catalog[key].filter(([name])=>baseModel(name)==='G35 5G');
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
   return {name:hits[0][0],codes:[...new Set(hits.flatMap(([,codes])=>codes))]};
 }
 async function review(env, brand, entered, origin) {
   const device=await canonicalModel(env,brand,entered,origin);if(!device)return {state:'model-unverified',options:[]};
   const model=device.name;
-  const base=matchModel(brand,model);const search=brand==='motorola'?'MOTO '+base:base;
+  const stem=networkStem(model), base=stem||matchModel(brand,model);
+  const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const u=new URL(SUPPLIER);u.searchParams.set('pesquisa',search);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
   const [supplier,market]=await Promise.allSettled([publicPage(u),publicPage(marketUrl)]);
@@ -172,13 +186,14 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes,true));
+  const candidates=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description)}))
+    .filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
   const options=[];
   for(const tier of ['Super Premium','Premium','Econômica','Compatível']) {
     if(options.length>=3)break;
-    const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
+    const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
     if(!group.length)continue;const row=group[0],reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
-    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
+    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
   }
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
