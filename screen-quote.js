@@ -15,6 +15,11 @@
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
   const total=o=>o.price+flexExtra();
   const historyText=()=>battery()&&!el('rafcell-iphone-guide').hidden?el('iphoneBatteryHistory')?.value||'':'';
+  const healthText=()=>{
+    const field=el('iphoneBatteryHealth');
+    if(!battery()||el('rafcell-iphone-guide').hidden||!field||field.disabled||field.value===''||!field.validity.valid)return '';
+    const n=Number(field.value);return Number.isInteger(n)&&n>=0&&n<=100?n+'%':'';
+  };
   function rememberFlex(){
     try{
       if(flexMode==='transferencia')sessionStorage.setItem('rafcellBatteryFlex',JSON.stringify({key:key(),mode:flexMode}));
@@ -27,7 +32,7 @@
     const legend=document.createElement('legend');legend.textContent='Como deseja fazer a troca?';box.append(legend);
     const hint=document.createElement('p');hint.textContent='A equipe avaliará a compatibilidade e os avisos do iPhone antes do serviço.';box.append(hint);
     const warning=document.createElement('div');warning.className='battery-flex-warning';
-    const warningText=document.createElement('p');warningText.textContent='Para a transferência do flex, a Rafcell solicita backup e que o iPhone seja formatado (apagado) antes da entrega. Salve seus dados no iCloud ou computador. O resultado e a leitura da saúde da bateria dependem do modelo e da peça.';warning.append(warningText);
+    const warningText=document.createElement('p');warningText.textContent='Para a transferência do flex, a Rafcell solicita backup e que o iPhone seja formatado (apagado) antes da entrega. Salve seus dados no iCloud ou computador. Mesmo com transferência e software, o aviso pode permanecer. A equipe confirmará as possibilidades após avaliar o aparelho.';warning.append(warningText);
     const ackLabel=document.createElement('label'),ack=document.createElement('input');ack.type='checkbox';ack.checked=flexAck;
     ack.onchange=()=>{flexAck=ack.checked;};ackLabel.append(ack,document.createTextNode(' Entendi que preciso fazer backup e formatar (apagar) o iPhone antes de entregar.'));warning.append(ackLabel);
     const update=()=>{warning.hidden=flexMode!=='transferencia';summary();};
@@ -200,16 +205,18 @@
     if(!eligible())return message;
     const hist=historyText();
     if(hist)message+='\n🔋 *Bateria já trocada:* '+hist;
+    const health=healthText();if(health)message+='\n🔋 *Saúde informada:* '+health;
     if(chosen&&signature===key())message+='\n'+(battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
       '\n💰 *Estimativa:* '+money(total(chosen))+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
-    if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; aviso não garantido).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
+    if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; o aviso pode permanecer).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
     return message;
   };
   window.rafcellScreenIssue=issue=>{
     if(!eligible())return issue;
     const parts=[issue],hist=historyText();
     if(hist)parts.push('Bateria já trocada: '+hist);
+    const health=healthText();if(health)parts.push('Saúde informada: '+health);
     if(chosen&&signature===key())parts.push((battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+money(total(chosen))+
       (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar'));
     if(flexExtra())parts.push('Transferência do flex: + '+money(flexExtra())+'; backup e apagamento informados');
