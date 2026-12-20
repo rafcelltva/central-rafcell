@@ -236,7 +236,7 @@ function doPost(e) {
     try{fotoId=savePhotoRafcell_(p.fotoRafcell);}catch(err){return resposta({ok:false,mensagem:'Não foi possível salvar a foto. Tente outra imagem ou remova-a para continuar.'});}
     let evento;
     try{evento=agenda.createEvent('Rafcell - '+nome,inicio,fim,{description:descricao+(fotoId?'\nFotoRafcell: '+fotoId:''),location:'Rafcell Celulares - Taiuva/SP'});}
-    catch(err){if(fotoId){try{DriveApp.getFileById(fotoId).setTrashed(true);}catch(cleanup){Logger.log(cleanup);}}throw err;}
+    catch(err){if(fotoId){try{Drive.Files.update({trashed:true},fotoId);}catch(cleanup){Logger.log(cleanup);}}throw err;}
     try{evento.addPopupReminder(30);}catch(err){Logger.log(err);}
     const manageUrl=customerLink_(evento);
     lock.releaseLock();
@@ -475,24 +475,31 @@ function verificarPushRafcell(){
 }
 
 
-// Fotos são privadas e só são lidas pelo painel autenticado.
+// Fotos privadas. O serviço Drive usa somente o escopo drive.file.
 function autorizarFotosRafcell() {
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {
     const props=PropertiesService.getScriptProperties();
     let id=props.getProperty('RAFCELL_PHOTOS_FOLDER');
-    const folder=id?DriveApp.getFolderById(id):DriveApp.createFolder('Rafcell - Fotos privadas dos atendimentos');
-    if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw new Error('A pasta de fotos precisa ser privada.');
-    if(!id)props.setProperty('RAFCELL_PHOTOS_FOLDER',folder.getId());
+    if(!id) {
+      const folder=Drive.Files.create({name:'Rafcell - Fotos privadas dos atendimentos',mimeType:'application/vnd.google-apps.folder'},null,{fields:'id'});
+      id=folder.id;
+    }
+    checkPhotoFolderRafcell_(id);
+    props.setProperty('RAFCELL_PHOTOS_FOLDER',id);
     Logger.log('Pasta privada de fotos disponível.');
   } finally {lock.releaseLock();}
 }
-function photoFolderRafcell_() {
-  const id=PropertiesService.getScriptProperties().getProperty('RAFCELL_PHOTOS_FOLDER');
+function checkPhotoFolderRafcell_(id) {
   if(!id)throw new Error('Fotos ainda não configuradas.');
-  const folder=DriveApp.getFolderById(id);
-  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw new Error('A pasta de fotos precisa ser privada.');
-  return folder;
+  const folder=Drive.Files.get(id,{fields:'id,mimeType,trashed'});
+  if(folder.trashed||folder.mimeType!=='application/vnd.google-apps.folder')throw new Error('Pasta inválida.');
+  const permissions=Drive.Permissions.list(id,{fields:'permissions(type,role)'}).permissions||[];
+  if(!permissions.length||permissions.some(p=>p.type!=='user'||p.role!=='owner'))throw new Error('A pasta de fotos precisa ser privada.');
+  return id;
+}
+function photoFolderRafcell_() {
+  return checkPhotoFolderRafcell_(PropertiesService.getScriptProperties().getProperty('RAFCELL_PHOTOS_FOLDER'));
 }
 function savePhotoRafcell_(data) {
   if(!data)return '';
@@ -503,9 +510,9 @@ function savePhotoRafcell_(data) {
   const previous=JSON.parse(props.getProperty(countKey)||'{}');
   const count=previous.day===day?Number(previous.count||0):0;
   if(count>=100)throw new Error('Limite diário de fotos atingido.');
-  const file=photoFolderRafcell_().createFile(Utilities.newBlob(bytes,'image/jpeg','foto-'+Utilities.getUuid()+'.jpg'));
+  const file=Drive.Files.create({name:'foto-'+Utilities.getUuid()+'.jpg',mimeType:'image/jpeg',parents:[photoFolderRafcell_()]},Utilities.newBlob(bytes,'image/jpeg','foto.jpg'),{fields:'id'});
   props.setProperty(countKey,JSON.stringify({day:day,count:count+1}));
-  return file.getId();
+  return file.id;
 }
 function readPhotoRafcell_(cal,eventId) {
   const id=String(eventId||'');if(!id||id.length>300)return {ok:false,mensagem:'Atendimento inválido.'};
@@ -513,8 +520,9 @@ function readPhotoRafcell_(cal,eventId) {
   if(!event||!event.getTitle().startsWith('Rafcell - '))return {ok:false,mensagem:'Atendimento não encontrado.'};
   const match=(event.getDescription()||'').match(/^FotoRafcell: ([A-Za-z0-9_-]+)$/m);
   if(!match)return {ok:false,mensagem:'Este atendimento não tem foto.'};
-  const folder=photoFolderRafcell_(),file=DriveApp.getFileById(match[1]);
-  let belongs=false;const parents=file.getParents();while(parents.hasNext())if(parents.next().getId()===folder.getId())belongs=true;
-  if(!belongs||file.getMimeType()!=='image/jpeg'||file.getSize()>1500000)return {ok:false,mensagem:'Foto indisponível.'};
-  return {ok:true,base64:Utilities.base64Encode(file.getBlob().getBytes())};
+  const folder=photoFolderRafcell_(),file=Drive.Files.get(match[1],{fields:'id,mimeType,parents,trashed,size'});
+  if(file.trashed||!(file.parents||[]).includes(folder)||file.mimeType!=='image/jpeg'||Number(file.size)>1500000)return {ok:false,mensagem:'Foto indisponível.'};
+  const response=UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/'+match[1]+'?alt=media',{headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+  if(response.getResponseCode()!==200)return {ok:false,mensagem:'Foto indisponível.'};
+  return {ok:true,base64:Utilities.base64Encode(response.getContent())};
 }
