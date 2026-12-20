@@ -12,6 +12,7 @@ O painel administrativo inclui uma consulta autenticada com custo, código, esti
 - Piso interno inicial de custo mais R$ 110. A referência de mercado compatível pode limitar a diferença a R$ 100. Quando isso violar o piso, o preço exige revisão.
 - Peças caras têm acréscimo máximo de 100%. As regras ficam no servidor, em `screen-quote-worker.js`.
 - As categorias são comerciais. Uma tela compatível não é apresentada como original do fabricante sem comprovação. CA, C/A e com aro indicam a presença do aro. A classificação específica do código M3155 segue a referência fornecida pela loja.
+- Quando o fornecedor não identifica a linha, a opção aparece como compatível, com linha a confirmar.
 
 ## Limitações
 

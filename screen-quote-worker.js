@@ -58,12 +58,18 @@ export function parseRows(html) {
   }
   return rows;
 }
-export function matchesModel(description, model) {
-  const d=norm(description), m=baseModel(model).replace(/^IPHONE /,'IPHONE ');
+export function matchesModel(description, model, codes=[]) {
+  const d=norm(description), m=baseModel(model);
   if(!m)return false;
   const re=new RegExp('(?:^| )'+esc(m)+'(?= |$)','g');let hit;
   while((hit=re.exec(d))) {
-    const rest=d.slice(hit.index+hit[0].length).trim();
+    let rest=d.slice(hit.index+hit[0].length).trim();
+    const code=rest.match(/^([A-Z]{1,3}\d{2,4}[A-Z0-9]*)(?: |$)/);
+    if(code) {
+      const allowed=codes.map(c=>norm(c).replace(/^SM /,'').replace(/ /g,''));
+      if(!allowed.some(c=>c===code[1]||(/\d$/.test(code[1])&&c.startsWith(code[1]))))continue;
+      rest=rest.slice(code[1].length).trim();
+    }
     // Reject another version after an otherwise matching base model.
     if(/^(?:PRO MAX|PRO|MAX|PLUS|MINI|ULTRA|5G|4G|FE|LITE|NEO|POWER|PLAY|S|I|[A-Z]{1,3}\d{2,4}|\d{2,4})(?: |$)/.test(rest))continue;
     return true;
@@ -75,7 +81,7 @@ export function tierFor(row) {
   if(/\b(WEFIX|EFIX|IFIX|DIAMOND|NACIONAL)\b/.test(d))return 'Super Premium';
   if(/\bPREMIUM\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
   if(/\bECONOMICA?\b/.test(d))return 'Econômica';
-  return null;
+  return 'Compatível';
 }
 export function suggestedPrice(cost, reference=null) {
   if(!Number.isFinite(cost)||cost<=0)return null;
@@ -114,22 +120,24 @@ export function parseMarket(html, brand, model) {
   return out;
 }
 function matchingReference(tier, offers) {
+  if(tier==='Compatível')return null;
   const match=tier==='Super Premium'?/\bNACIONAL\b/:tier==='Premium'?/\b(VIVID|PREMIUM)\b/:/\bECONOMICA?\b/;
   const p=offers.filter(o=>match.test(o.name+' '+o.description)).map(o=>o.price);
   return p.length?Math.min(...p):null;
 }
 async function canonicalModel(env, brand, entered, origin) {
   if(brand==='apple') {
-    const a=norm(entered);return /^IPHONE (?:SE(?: [123])?|[6-9]S?|1[0-9]E?)(?: PLUS| MINI| PRO| PRO MAX| MAX| E)?$/.test(a)?a:null;
+    const a=norm(entered);return /^IPHONE (?:SE(?: [123])?|[6-9]S?|1[0-9]E?)(?: PLUS| MINI| PRO| PRO MAX| MAX| E)?$/.test(a)?{name:a,codes:[]}:null;
   }
   const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!r.ok)return null;const catalog=await r.json();
   const key=BRANDS[brand]?.[0];if(!key||!Array.isArray(catalog[key]))return null;
   const input=norm(entered);const hits=catalog[key].filter(([name,codes])=>norm(name)===input||codes.some(c=>norm(c)===input));
-  return hits.length===1?hits[0][0]:null;
+  return hits.length===1?{name:hits[0][0],codes:hits[0][1]}:null;
 }
 async function review(env, brand, entered, origin) {
-  const model=await canonicalModel(env,brand,entered,origin);if(!model)return {state:'model-unverified',options:[]};
+  const device=await canonicalModel(env,brand,entered,origin);if(!device)return {state:'model-unverified',options:[]};
+  const model=device.name;
   const base=matchModel(brand,model);const search=brand==='motorola'?'MOTO '+base:base;
   const u=new URL(SUPPLIER);u.searchParams.set('pesquisa',search);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
@@ -141,14 +149,16 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base));
+  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes));
   const options=[];
-  for(const tier of ['Super Premium','Premium','Econômica']) {
+  for(const tier of ['Super Premium','Premium','Econômica','Compatível']) {
+    if(options.length>=3)break;
     const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
     if(!group.length)continue;const row=group[0],reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
     options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),cost:row.cost,reference,code:row.code,description:row.description});
   }
-  return {state:options.length?'ok':'no-verified-options',model,options,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
+  const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
+  return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
 async function adminAuthorized(env, token, origin) {
   if(typeof token!=='string'||!/^[a-f0-9-]{50,90}$/i.test(token))return false;
@@ -176,6 +186,6 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }

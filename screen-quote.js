@@ -27,8 +27,8 @@
       for(const o of data.options) {
         const b=document.createElement('button');b.type='button';b.className='screen-choice';
         const selected=chosen&&chosen.tier===o.tier;b.setAttribute('aria-pressed',String(!!selected));
-        const title=document.createElement('strong');title.textContent=(o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price)?'Recomendada · ':'')+o.tier;
-        const detail=document.createElement('small');detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+(o.available?'':' · Confirmar disponibilidade');
+        const title=document.createElement('strong');title.textContent=(o.tier!=='Compatível'&&o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price&&x.tier!=='Compatível')?'Recomendada · ':'')+o.tier;
+        const detail=document.createElement('small');detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+(o.tier==='Compatível'?' · Linha a confirmar':'')+(o.available?'':' · Confirmar disponibilidade');
         b.append(title,detail);
         if(o.price){b.onclick=()=>{chosen={...o};for(const x of panel.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));};}
         else {b.disabled=true;}
