@@ -287,36 +287,110 @@ async function review(env, brand, entered, origin) {
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
 // Valores de referência da loja. Ajuste aqui quando o custo de serviço mudar.
-// Faixas aproximadas por família do aparelho. Modelos desconhecidos usam a intermediária.
-// O custo real da bateria e a referência de mercado continuam limitando a estimativa.
+// Classificação comercial da Rafcell, aproximada por família e modelo.
+// Linhas comerciais variam por geração. Modelos não reconhecidos exigem avaliação.
 export function batteryDeviceTier(brand,model) {
-  const m=baseModel(model);
+  const raw=norm(model);
+  if(/(?:^| )(?:PAD|TABLET|WATCH|TV|CHROMEBOOK|BOX|BUDS)(?: |$)/.test(raw)||String(model).includes('/'))return null;
+  let m=baseModel(model);
+  const prefixes={realme:'REALME',honor:'HONOR',infinix:'INFINIX',tecno:'TECNO',oppo:'OPPO',vivo:'VIVO',nokia:'NOKIA',lg:'LG',huawei:'HUAWEI',google:'GOOGLE',asus:'ASUS'};
+  if(prefixes[brand])m=m.replace(new RegExp('^'+prefixes[brand]+' '),'');
+  const stem=m.replace(/ (?:4G|5G)$/,'');
+  const exact={
+    'samsung:A05':'basico','samsung:A05S':'basico','samsung:A14':'basico','samsung:A15':'basico','samsung:A16':'basico','samsung:A17':'basico',
+    'samsung:A24':'intermediario','samsung:A25':'intermediario','samsung:A34':'intermediario','samsung:A35':'intermediario','samsung:A54':'intermediario','samsung:A55':'intermediario','samsung:A56':'intermediario',
+    'samsung:S23 FE':'avancado','samsung:S24':'avancado','samsung:S24 PLUS':'avancado','samsung:S24 ULTRA':'avancado',
+    'motorola:G15':'basico','motorola:G34':'intermediario','motorola:G54':'intermediario','motorola:G84':'intermediario',
+    'apple:IPHONE 13':'avancado','apple:IPHONE 14':'avancado','apple:IPHONE 15':'avancado'
+  };
+  const key=brand+':'+stem;
+  if(Object.hasOwn(exact,key))return exact[key];
   if(brand==='samsung') {
-    if(/^(?:A0\d|A1\d|M0\d|M1\d)(?: |$)/.test(m))return 'basico';
-    if(/^(?:S\d+|Z (?:FOLD|FLIP)|W\d+)(?: |$)/.test(m))return 'avancado';
+    if(/^(?:A0\d|A1\d|M0\d|M1\d|J[0-6]\d?)(?: |$)/.test(m))return 'basico';
+    if(/^(?:S\d{1,2}|NOTE \d{1,2}|Z (?:FOLD|FLIP) ?\d*|W\d+)(?: |$)/.test(m))return 'avancado';
+    if(/^(?:A[2-8]\d|M[2-9]\d|F[2-9]\d|J[7-9]\d?)(?: |$)/.test(m))return 'intermediario';
   }
   if(brand==='motorola') {
-    if(/^(?:G0?\d|G1\d|E\d{1,2})(?: |$)/.test(m))return 'basico';
-    if(/^(?:EDGE (?:\d+ )?(?:PRO|ULTRA)|RAZR)(?: |$)/.test(m))return 'avancado';
+    if(/^E\d{1,2}(?: |$)/.test(m)||/^G(?:0?[1-9]|1\d)(?: |$)/.test(m))return 'basico';
+    if(/^(?:RAZR(?: |$)|EDGE(?: \d{1,2})? (?:PRO|ULTRA)(?: |$)|EDGE PLUS(?: |$))/.test(m))return 'avancado';
+    if(/^(?:G\d{2,3}|EDGE \d{1,2}(?: (?:NEO|FUSION))?)(?: |$)/.test(m))return 'intermediario';
   }
-  if(brand==='apple'&&/^IPHONE (?:1[3-9]|[2-9]\d)(?: |$)/.test(m))return 'avancado';
-  if(brand==='xiaomi / redmi'&&/^(?:A\d{1,2}[AC]?|\d{1,2}C)(?: |$)/.test(m))return 'basico';
-  if(brand==='poco'&&/^F\d+(?: |$)/.test(m))return 'avancado';
-  return 'intermediario';
+  if(brand==='apple') {
+    if(/^IPHONE (?:SE(?: |$)|\d{2}E(?: |$)|[6-8]S?(?: |$))/.test(m))return 'intermediario';
+    if(/^IPHONE (?:X(?:R|S)?|1[0-9])(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='poco') {
+    if(/^C\d{1,2}(?: |$)/.test(m))return 'basico';
+    if(/^[MX]\d{1,2}(?: |$)/.test(m))return 'intermediario';
+    if(/^F\d{1,2}(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='xiaomi / redmi') {
+    if(/\bREDMI\b/.test(raw)) {
+      if(/^(?:A\d{1,2}[AC]?|\d{1,2}C)(?: |$)/.test(m))return 'basico';
+      if(/^(?:NOTE \d{1,2}|\d{1,2})(?: |$)/.test(m))return 'intermediario';
+      if(/^(?:K\d{1,2}|TURBO \d)(?: |$)/.test(m))return 'avancado';
+    }
+    if(/^(?:XIAOMI|MI) \d{1,2}(?: |$)/.test(raw)&&!/\b(?:LITE|T|T PRO)\b/.test(raw))return 'avancado';
+    if(/^(?:XIAOMI|MI) (?:\d{1,2}T|A\d|MAX|LITE)(?: |$)/.test(raw))return 'intermediario';
+  }
+  if(brand==='realme') {
+    if(/^C\d{1,2}(?: |$)/.test(m))return 'basico';
+    if(/^GT(?: |$)/.test(m))return 'avancado';
+    if(/^(?:NARZO \d{2}|\d{1,2})(?: |$)/.test(m))return 'intermediario';
+  }
+  if(brand==='honor') {
+    if(/^X[5-6](?:[A-Z])?(?: |$)/.test(m))return 'basico';
+    if(/^MAGIC \d(?: |$)/.test(m))return 'avancado';
+    if(/^(?:X[7-9][A-Z]?|\d{2,3})(?: |$)/.test(m))return 'intermediario';
+  }
+  if(brand==='infinix') {
+    if(/^(?:HOT|SMART) \d{1,2}(?:[A-Z])?(?: |$)/.test(m))return 'basico';
+    if(/^GT \d{1,2}(?: |$)/.test(m))return 'avancado';
+    if(/^(?:NOTE|ZERO) \d{1,2}(?:[A-Z])?(?: |$)/.test(m))return 'intermediario';
+  }
+  if(brand==='tecno') {
+    if(/^(?:SPARK GO|SPARK \d{1,2}|POP \d{1,2})(?: |$)/.test(m))return 'basico';
+    if(/^(?:CAMON|POVA) \d{1,2}(?: |$)/.test(m))return 'intermediario';
+    if(/^PHANTOM \w+(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='google') {
+    if(/^PIXEL \d{1,2}A(?: |$)/.test(m))return 'intermediario';
+    if(/^PIXEL (?:\d{1,2}|FOLD)(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='oppo') {
+    if(/^A(?:0\d|1\d)(?: |$)/.test(m))return 'basico';
+    if(/^(?:A[2-9]\d|RENO \d{1,2})(?: |$)/.test(m))return 'intermediario';
+    if(/^FIND X\d{1,2}(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='vivo') {
+    if(/^Y(?:0\d|1\d)(?:[A-Z])?(?: |$)/.test(m))return 'basico';
+    if(/^Y\d{2,3}(?:[A-Z])?(?: |$)/.test(m))return 'intermediario';
+    if(/^IQOO (?:\d{1,2}|PRO)(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='nokia') {
+    if(/^(?:C\d{1,2}|[1-3](?:\.\d)?)(?: |$)/.test(m))return 'basico';
+    if(/^(?:G\d{1,2}|X\d{1,2}|[4-9](?:\.\d)?)(?: |$)/.test(m))return 'intermediario';
+  }
+  if(brand==='lg') {
+    if(/^K\d{1,2}(?: |$)/.test(m))return 'basico';
+    if(/^(?:Q\d{1,2}|G\d{1,2} (?:THINQ|PRO)|VELVET)(?: |$)/.test(m))return 'intermediario';
+    if(/^(?:G\d{1,2}|V\d{1,2})(?: |$)/.test(m))return 'avancado';
+  }
+  if(brand==='huawei') {
+    if(/^Y\d{1,2}(?:[A-Z])?(?: |$)/.test(m))return 'basico';
+    if(/^(?:NOVA \d{1,2}|P SMART)(?: |$)/.test(m))return 'intermediario';
+    if(/^(?:P\d{2}|MATE \d{1,2})(?: |$)/.test(m))return 'avancado';
+  }
+  return null;
 }
-// Regras comerciais da loja. O frete de urgência de agendamentos é independente.
 const batteryPricing={
-  basico:{fixed:180,freight:20,description:'Preço básico fixo de R$ 180 com a troca. Frete estimado incluído.'},
-  intermediario:{labor:130,freight:20,description:'Custo da bateria + R$ 130 de mão de obra + R$ 20 de frete estimado.'},
-  avancado:{combined:150,description:'Custo da bateria + R$ 150 de mão de obra e frete. Serviços complexos podem exigir revisão.'}
+  basico:{serviceFee:100,description:'Gama baixa. Adicional de R$ 100, incluindo frete estimado.'},
+  intermediario:{serviceFee:150,description:'Gama média. Adicional de R$ 150, incluindo frete estimado.'},
+  avancado:{serviceFee:200,description:'Gama alta. Adicional de R$ 200, incluindo frete estimado.'}
 };
-export function suggestedBatteryPrice(cost, reference=null, deviceTier='intermediario') {
-  if(!Number.isFinite(cost)||cost<=0)return null;
-  const rule=Object.hasOwn(batteryPricing,deviceTier)?batteryPricing[deviceTier]:batteryPricing.intermediario;
-  if(rule.fixed && cost+rule.freight>=rule.fixed)return null;
-  const amount=rule.fixed || cost+(rule.combined||0)+(rule.labor||0)+(rule.freight||0);
-  // A referência de mercado é exibida para revisão, sem alterar a regra da loja.
-  return Math.round(amount*100)/100;
+export function suggestedBatteryPrice(cost, reference=null, deviceTier=null) {
+  if(!Number.isFinite(cost)||cost<=0||!Object.hasOwn(batteryPricing,deviceTier))return null;
+  return Math.round((cost+batteryPricing[deviceTier].serviceFee)*100)/100;
 }
 export function isBatteryPart(description) {
   const d=norm(description);
@@ -357,7 +431,7 @@ async function reviewBattery(env,brand,entered,origin) {
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
   }
   options.sort((a,b)=>(b.price??-1)-(a.price??-1));
-  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier],options,
+  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier]||null,options,
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }

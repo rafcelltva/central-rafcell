@@ -25,14 +25,14 @@
       if(!r.ok){line(r.status===401?'Sessão expirada. Entre novamente.':'Consulta indisponível.');return;}
       if(data.state!=='ok'){line('Não foi possível confirmar uma bateria correspondente no fornecedor. Confira o modelo ou tente novamente.');return;}
       line('Consulta em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(data.checkedAt))+' (São Paulo).');
-      const tierNames={basico:'Básica',intermediario:'Intermediária',avancado:'Avançada'};
-      line('Faixa estimada do aparelho '+(tierNames[data.deviceTier]||'Intermediária')+'.');
+      const tierNames={basico:'baixa',intermediario:'média',avancado:'alta'};
+      line('Gama sugerida do aparelho '+(tierNames[data.deviceTier]||'a confirmar')+'.');
       line(data.pricing?.description||'Confirme a regra de preço com a equipe.');
       for(const o of data.options){
         const h=document.createElement('h3');h.textContent=o.tier;result.append(h);
         line('Custo da peça '+money(o.cost)+' · Código '+o.code+' · '+(o.available?'Em estoque':'Disponibilidade a confirmar')+(o.shared?' · Conferir compatibilidade':''));
-        line(o.price?'Estimativa com troca '+money(o.price):'Preço exige revisão da margem.');
-        if(data.deviceTier==='basico'&&o.price)line('Após peça e frete estimado, restam '+money(o.price-o.cost-20)+' para mão de obra e demais despesas.');
+        line(o.price?'Estimativa com troca '+money(o.price):'Confirme a gama antes de calcular o valor.');
+        if(data.pricing&&o.price)line('Peça '+money(o.cost)+' + adicional com frete '+money(data.pricing.serviceFee)+' = '+money(o.price)+'.');
         if(o.price&&o.reference&&o.price>o.reference)line('A estimativa supera a referência publicada em '+money(o.price-o.reference)+'. Revise antes de confirmar.');
         line(o.reference?'Referência inicial de mercado '+money(o.reference)+' · Linha da bateria não identificada pela referência.':'Sem referência de mercado verificada para este modelo.');
       }

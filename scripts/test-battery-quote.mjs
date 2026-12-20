@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
 import {suggestedBatteryPrice,batteryDeviceTier,isBatteryPart,parseMarket,handleScreenQuote} from '../screen-quote-worker.js';
-assert.equal(suggestedBatteryPrice(60,null,'basico'),180);
-assert.equal(suggestedBatteryPrice(80,null,'basico'),180);
-assert.equal(suggestedBatteryPrice(160,null,'basico'),null);
-assert.equal(suggestedBatteryPrice(80,null,'intermediario'),230);
-assert.equal(suggestedBatteryPrice(80,null,'avancado'),230);
-assert.equal(suggestedBatteryPrice(500,null,'avancado'),650);
-assert.equal(suggestedBatteryPrice(100,100,'intermediario'),250);
+for(const [tier,expected] of [['basico',180],['intermediario',230],['avancado',280]])assert.equal(suggestedBatteryPrice(80,null,tier),expected);
 assert.equal(suggestedBatteryPrice(79.90,null,'intermediario'),229.90);
-assert.equal(suggestedBatteryPrice(0),null);
-assert.equal(batteryDeviceTier('samsung','Galaxy A34 5G'),'intermediario');
-assert.equal(batteryDeviceTier('samsung','Galaxy A14 5G'),'basico');
-assert.equal(batteryDeviceTier('samsung','Galaxy S24 Ultra'),'avancado');
-assert.equal(batteryDeviceTier('motorola','Moto G15'),'basico');
-assert.equal(batteryDeviceTier('motorola','Moto G100'),'intermediario');
-assert.equal(batteryDeviceTier('apple','iPhone 14 Pro'),'avancado');
+assert.equal(suggestedBatteryPrice(60,null,'basico'),160);
+assert.equal(suggestedBatteryPrice(59.90,null,'avancado'),259.90);
+assert.equal(suggestedBatteryPrice(0,null,'basico'),null);
+assert.equal(suggestedBatteryPrice(80,null,null),null);
+for(const [brand,model,tier] of [
+ ['samsung','Galaxy A34 5G','intermediario'],['samsung','Galaxy A14 5G','basico'],
+ ['samsung','Galaxy S24 Ultra','avancado'],['samsung','Galaxy S23 FE','avancado'],
+ ['samsung','Galaxy Mystery 99',null],['samsung','Galaxy Tab S9',null],
+ ['motorola','Moto G15','basico'],['motorola','Moto G100','intermediario'],
+ ['motorola','Edge 50 Pro','avancado'],['apple','iPhone 14 Pro','avancado'],
+ ['poco','Poco F6','avancado'],['google','Pixel 9a','intermediario']
+])assert.equal(batteryDeviceTier(brand,model),tier,brand+' '+model);
 for(const s of ['BATERIA RL52 MOTO G05 G06 G15 ORIGINAL','BATERIA IPHONE 13'])assert.equal(isBatteryPart(s),true);
 for(const s of ['FLEX BATERIA MOTO G15','TAMPA BATERIA MOTO G15','PLACA BATERIA MOTO G15','CARREGADOR BATERIA'])assert.equal(isBatteryPart(s),false);
 const market='<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'Service',serviceType:'Troca de bateria',isRelatedTo:{model:'Motorola G15'},offers:{'@type':'Offer',price:'250.00',priceCurrency:'BRL'}}]})+'</script>';
@@ -29,7 +28,7 @@ try {
   const response=await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Motorola&model=Moto%20G15'),env);
   const data=await response.json();
   assert.equal(data.state,'ok');assert.equal(data.marketStatus,'matched');assert.equal(data.options.length,1);
-  assert.equal(data.options[0].price,180);assert.ok(data.options[0].quoteId);assert.equal(data.options[0].available,true);
+  assert.equal(data.options[0].price,170);assert.ok(data.options[0].quoteId);assert.equal(data.options[0].available,true);
   for(const key of ['cost','code','reference','description'])assert.equal(key in data.options[0],false);
 } finally {globalThis.fetch=old;}
 console.log('Testes de bateria concluídos.');
