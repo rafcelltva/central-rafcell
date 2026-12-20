@@ -49,9 +49,16 @@ try {
   const pub=await (await handleScreenQuote(request,env)).json();
   assert.equal(pub.state,'ok');assert.equal(pub.options.length,2);
   assert.equal(pub.options[0].price,240);
-  assert.deepEqual(Object.keys(pub.options[0]).sort(),['available','frame','price','shared','tier']);
+  assert.match(pub.options[0].quoteId,/^[a-f0-9]{64}$/);
+  assert.deepEqual(Object.keys(pub.options[0]).sort(),['available','frame','price','quoteId','shared','tier']);
   assert.equal(calls,2);
   await handleScreenQuote(request,env);assert.equal(calls,4,'consulta novamente em cada pedido');
+  const normalFetch=globalThis.fetch;
+  globalThis.fetch=async (url,opts)=>new URL(url).hostname==='consultaestoque.app.br'
+    ?new Response(supplier.replace('42506','42507')):normalFetch(url,opts);
+  const changed=await (await handleScreenQuote(request,env)).json();
+  assert.notEqual(changed.options[0].quoteId,pub.options[0].quoteId,'mudança de peça invalida a seleção');
+  globalThis.fetch=normalFetch;
   const bad=await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=constructor&model=test'),env);
   assert.equal(bad.status,400);
   const admin=await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-review',{method:'POST',headers:{Origin:'https://rafcell.com.br'},body:JSON.stringify({token:'a'.repeat(72),brand:'Motorola',model:'Moto G34'})}),env);
@@ -100,7 +107,7 @@ try {
     const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Motorola',model})),env35)).json();
     assert.equal(r.state,'ok');
     assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.frame]),[
-      ['Super Premium',290,true,true],['Compatível',220,true,true],['Premium',200,false,false]]);
+      ['Super Premium',290,true,true],['Compatível',220,true,true],['Premium',null,false,false]]);
   }
 } finally {globalThis.fetch=original;}
 const envNetwork={ASSETS:{fetch:async()=>Response.json({samsung:[
@@ -118,7 +125,7 @@ globalThis.fetch=async url=>{
 };
 try {
   const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Samsung',model:'Galaxy A14 5G'})),envNetwork)).json();
-  assert.deepEqual(r.options.map(o=>[o.tier,o.shared,o.price]),[['Super Premium',false,290],['Premium',true,210]]);
+  assert.deepEqual(r.options.map(o=>[o.tier,o.shared,o.price]),[['Super Premium',false,290],['Premium',true,null]]);
   assert.ok(!r.options.some(o=>o.price===350),'não deve incluir a tela explicitamente 4G');
 } finally {globalThis.fetch=original;}
 assert.deepEqual(supplierNames('FRONTAL MOTO G10 G20 G30 CA','motorola','G10'),['G10']);
@@ -153,7 +160,7 @@ globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new
 try {
   const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A56%205G'),env56)).json();
   assert.deepEqual(r.options.map(o=>[o.label||o.tier,o.price,o.available]),[
-    ['Super Premium',1060,false],['Premium OLED',560,true],['Premium',310,true]]);
+    ['Super Premium',null,false],['Premium OLED',560,true],['Premium',310,true]]);
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');
 
@@ -171,5 +178,6 @@ globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new
 try {
  const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A03'),envA03)).json();
  assert.equal(r.state,'ok');
- assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[['Super Premium',270,false,false],['Compatível',180,true,false]]);
+ assert.equal(r.options[0].quoteId,null,'peça indisponível sem seleção');
+ assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[['Super Premium',null,false,false],['Compatível',180,true,false]]);
 } finally {globalThis.fetch=original;}
