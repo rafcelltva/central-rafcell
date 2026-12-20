@@ -36,6 +36,21 @@
     }
     return svg;
   }
+  // Referências subjetivas da loja. Não são medições técnicas do fabricante.
+  const lineInfo={
+    'Super Premium':{range:'89% a 97%',use:'Prioriza a qualidade de imagem e toque.'},
+    'Premium':{range:'80% a 85%',use:'Pode haver diferenças de brilho, cores e resposta ao toque.'},
+    'Econômica':{range:'até 75%',use:'Pode ter diferenças maiores de brilho, cores e toque. Indicada para uso temporário ou tentativa de acesso aos dados, conforme avaliação.'}
+  };
+  function qualityNote(tier) {
+    const info=lineInfo[tier];
+    const note=document.createElement('small');
+    note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
+    note.textContent=info
+      ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
+      : 'A qualidade desta linha precisa ser confirmada pela equipe.';
+    return note;
+  }
   function render(data) {
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent='Opções de tela';panel.append(heading);
@@ -54,7 +69,7 @@
       detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Confirmar disponibilidade');
-      b.append(title,detail);choices.push(b);
+      b.append(title,detail,qualityNote(o.tier));choices.push(b);
       if(o.price)b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
       else b.disabled=true;
       panel.append(b);
@@ -65,7 +80,7 @@
     // Mantém a opção sem preferência marcada ao escolher uma tela.
     for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
     panel.append(none);
-    const note=document.createElement('small');note.textContent='Os símbolos indicam a linha informada. A equipe confirma qualidade, compatibilidade, disponibilidade e valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. A equipe confirma compatibilidade, disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
