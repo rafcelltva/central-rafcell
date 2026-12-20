@@ -237,8 +237,7 @@ const local={Samsung:'Galaxy A14 4G (SM-A145M)|Galaxy A14 5G (SM-A146M)|Galaxy A
 const brand=$('brand'),input=$('model'),results=$('modelResults'),status=$('catalogStatus');let remote={},picked=input.value.trim(),manual=false,lastAttempt=0,lastLoadedDay='',loading=false;
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const nameKey=s=>norm(String(s).replace(/\s*\([^)]*\)\s*$/,'')).replace(/(?:4g|lte)$/,'');
-function rows(){
-  const b=brand.value;
+function rows(b){
   const base=(local[b]||'').split('|').filter(Boolean).map(label=>({label,codes:[]}));
   const keys=b==='Xiaomi / Redmi'?['xiaomi','redmi']:b==='Multilaser / Multi'?['multi']: [norm(b)];
   const byName=new Map();
@@ -256,6 +255,14 @@ function rows(){
   }
   return base;
 }
+function searchModels(b,value){
+  let q=norm(value);
+  if(b==='Samsung')q=q.replace(/^(?:(?:samsung|galaxy))+/,'').replace(/^(sm[a-z0-9]+)ds$/, '$1');
+  return rows(b).filter(row=>!q||norm(row.label).includes(q)||((q.length>=5||q.startsWith('sm'))&&row.codes.some(code=>norm(code).includes(q)))).map(row=>{
+    const code=q&&!norm(row.label).includes(q)&&row.codes.find(c=>norm(c).includes(q));
+    return row.label+(code?' ('+code+')':'');
+  });
+}
 function render(){
   results.replaceChildren();
   results.classList.remove('hidden');
@@ -268,15 +275,9 @@ function render(){
     return;
   }
   if(manual){$('manualModel').classList.add('hidden');status.textContent='Digite o modelo manualmente.';return;}
-  let q=norm(input.value);
-  if(brand.value==='Samsung')q=q.replace(/^(?:(?:samsung|galaxy))+/,'').replace(/^(sm[a-z0-9]+)ds$/, '$1');
-  const all=rows();
-  let matches=all.filter(row=>!q||norm(row.label).includes(q)||((q.length>=5||q.startsWith('sm'))&&row.codes.some(code=>norm(code).includes(q))));
+  const matches=searchModels(brand.value,input.value);
   status.textContent=matches.length?'Toque em um modelo para selecionar.':'Modelo fora da lista? Use “Não encontrei meu modelo / digitar manualmente” para continuar.';
-  for(const row of matches.slice(0,100)){
-    let name=row.label;
-    const code=q&&!norm(name).includes(q)&&row.codes.find(c=>norm(c).includes(q));
-    if(code)name+=' ('+code+')';
+  for(const name of matches.slice(0,100)){
     const b=document.createElement('button');b.type='button';b.textContent=name;b.setAttribute('aria-pressed',String(picked===name));
     b.onclick=()=>{picked=name;input.value=name;input.dispatchEvent(new Event('change',{bubbles:true}));saveDraft();render();status.tabIndex=-1;status.focus({preventScroll:true});};results.append(b);
   }
@@ -292,9 +293,10 @@ function loadCatalog(){
   if(loading||lastLoadedDay===day||Date.now()-lastAttempt<60000)return;
   loading=true;lastAttempt=Date.now();
   fetch('./device-catalog.json?day='+day,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();})
-    .then(data=>{if(!data||!Array.isArray(data.samsung))throw Error();remote=data;lastLoadedDay=day;render();})
+    .then(data=>{if(!data||!Array.isArray(data.samsung))throw Error();remote=data;lastLoadedDay=day;render();document.dispatchEvent(new Event('rafcell-device-catalog-ready'));})
     .catch(()=>{}).finally(()=>{loading=false;});
 }
+window.RafcellDeviceCatalog={brands:Array.from(brand.options,o=>o.value).filter(Boolean),search:searchModels,load:loadCatalog};
 loadCatalog();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadCatalog();});
 })();
@@ -449,6 +451,10 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 #raf-delivery-dialog #rd-location-status {font-size:13px;margin:8px 0 0}
 #raf-delivery-dialog #rd-location-tools {margin-top:10px}
 #raf-delivery-dialog #rd-location-tools :is(button,a) {font-size:13px}
+#raf-delivery-dialog #rd-device-results {display:grid;gap:5px;max-height:220px;overflow:auto;margin-top:6px}
+#raf-delivery-dialog #rd-device-results button {width:100%;text-align:left;font-size:14px}
+#raf-delivery-dialog #rd-device-status {display:block;color:#bdd1e2;font-size:13px;margin:6px 0}
+#raf-delivery-dialog #rd-device-manual {font-size:13px;min-height:36px;color:#95ddff}
 </style><dialog id="raf-delivery-dialog" aria-labelledby="rd-title">
   <div class="rd-top"><h2 id="rd-title" tabindex="-1">Entrega e coleta</h2><button type="button" class="rd-close" aria-label="Fechar">×</button></div>
   <div id="rd-choices">
@@ -476,7 +482,11 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
       </div>
     </div>
     <div id="rd-repair" hidden>
-      <label>Marca e modelo do aparelho *<input name="modelo" placeholder="Ex.: Samsung A34" maxlength="90"></label>
+      <label>Fabricante *<select name="fabricante" id="rd-brand"><option value="">Selecione a marca</option></select></label>
+      <label>Modelo do aparelho *<input name="modelo" id="rd-model" placeholder="Selecione a marca primeiro" maxlength="90" autocomplete="off"></label>
+      <div id="rd-device-results" role="group" aria-label="Sugestões de modelos"></div>
+      <small id="rd-device-status" aria-live="polite"></small>
+      <button type="button" id="rd-device-manual">Não encontrei meu modelo / digitar manualmente</button>
       <label>Qual é o problema? *<select name="problema"><option value="">Selecione</option><option>Tela quebrada ou sem imagem</option><option>Não carrega</option><option>Bateria</option><option>Não liga</option><option>Contato com líquido</option><option>Outro problema</option><option>Não sei identificar</option></select></label>
     </div>
     <div id="rd-accessory" hidden>
@@ -511,6 +521,39 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   const sections = {reparo:byId('rd-repair'),acessorio:byId('rd-accessory'),outro:byId('rd-other')};
   const titles = {reparo:'Buscar aparelho para reparo',acessorio:'Receber carregador ou cabo',outro:'Consultar outra entrega'};
   let kind = '';
+  const catalog=window.RafcellDeviceCatalog,deviceBrand=byId('rd-brand'),deviceModel=byId('rd-model');
+  const deviceResults=byId('rd-device-results'),deviceStatus=byId('rd-device-status'),manualButton=byId('rd-device-manual');
+  let chosenModel='',manualEntry=false;
+  for(const name of (catalog?.brands||Array.from(document.getElementById('brand')?.options||[],o=>o.value).filter(Boolean))){
+    const option=document.createElement('option');option.value=name;option.textContent=name;deviceBrand.append(option);
+  }
+  function renderDeviceModels(){
+    deviceResults.replaceChildren();deviceModel.disabled=!deviceBrand.value;
+    deviceModel.placeholder=deviceBrand.value?'Pesquisar por nome ou código':'Selecione a marca primeiro';
+    manualButton.disabled=!deviceBrand.value;manualButton.hidden=manualEntry||!!(chosenModel&&deviceModel.value===chosenModel);
+    if(!deviceBrand.value){deviceStatus.textContent='Selecione a marca para ver os modelos.';return;}
+    if(manualEntry){deviceStatus.textContent='Digite o modelo manualmente.';return;}
+    if(chosenModel&&deviceModel.value===chosenModel){deviceStatus.textContent='Modelo selecionado.';return;}
+    const matches=catalog?.search(deviceBrand.value,deviceModel.value)||[];
+    deviceStatus.textContent=matches.length?'Toque no modelo para selecionar.':'Modelo fora da lista? Digite manualmente pela opção abaixo.';
+    for(const name of matches.slice(0,50)){
+      const button=document.createElement('button');button.type='button';button.textContent=name;
+      button.addEventListener('click',()=>{
+        chosenModel=name;deviceModel.value=name;deviceModel.setCustomValidity('');renderDeviceModels();
+        deviceStatus.tabIndex=-1;deviceStatus.focus({preventScroll:true});
+      });
+      deviceResults.append(button);
+    }
+    if(matches.length>50)deviceStatus.textContent='Digite o nome ou código para refinar a busca.';
+  }
+  function resetDevice(){
+    deviceBrand.value='';deviceModel.value='';chosenModel='';manualEntry=false;deviceModel.setCustomValidity('');renderDeviceModels();
+  }
+  deviceBrand.addEventListener('change',()=>{deviceModel.value='';chosenModel='';manualEntry=false;deviceModel.setCustomValidity('');renderDeviceModels();catalog?.load();});
+  deviceModel.addEventListener('input',()=>{chosenModel='';deviceModel.setCustomValidity('');renderDeviceModels();});
+  deviceModel.addEventListener('focus',()=>{if(chosenModel)deviceModel.select();});
+  manualButton.addEventListener('click',()=>{manualEntry=true;chosenModel='';deviceModel.setCustomValidity('');renderDeviceModels();deviceModel.focus();});
+  document.addEventListener('rafcell-device-catalog-ready',()=>{if(kind==='reparo')renderDeviceModels();});
   let locationPoint = null, locationRequest = 0;
   const locate = byId('rd-locate'), locationStatus = byId('rd-location-status');
   const locationTools = byId('rd-location-tools'), mapLink = byId('rd-map');
@@ -555,14 +598,15 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
       const active = key === value; section.hidden = !active;
       section.querySelectorAll('input,select,textarea').forEach(field => {field.disabled = !active;});
     });
-    ['modelo','problema','acessorio','quantidade','item'].forEach(name => {
+    ['fabricante','modelo','problema','acessorio','quantidade','item'].forEach(name => {
       const field = form.elements.namedItem(name);
       field.required = !field.disabled;
     });
+    if(value==='reparo'){renderDeviceModels();catalog?.load();}
     byId('rd-intro').textContent = 'Preencha os dados para solicitar atendimento.';
     view('form');
   }
-  entry.addEventListener('click', () => {form.reset();kind='';view('choices');dialog.showModal();byId('rd-title').focus();});
+  entry.addEventListener('click', () => {form.reset();resetDevice();kind='';view('choices');dialog.showModal();byId('rd-title').focus();});
   dialog.querySelector('.rd-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {clearLocation(); entry.focus();});
   choices.querySelectorAll('[data-kind]').forEach(button => button.addEventListener('click', () => setKind(button.dataset.kind)));
@@ -571,9 +615,13 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   form.addEventListener('input', event => {if (event.target.setCustomValidity) event.target.setCustomValidity('');});
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (!kind || !form.reportValidity()) return;
+    if(!kind)return;
+    if(kind==='reparo'&&!manualEntry&&(!chosenModel||chosenModel!==deviceModel.value)){
+      deviceModel.setCustomValidity('Selecione um modelo da lista ou escolha digitar manualmente.');deviceModel.reportValidity();return;
+    }
+    if(!form.reportValidity())return;
     const data = new FormData(form), val = name => String(data.get(name) || '').trim();
-    for (const name of ['nome','rua','numero','bairro', ...(kind === 'reparo' ? ['modelo'] : kind === 'outro' ? ['item'] : [])]) {
+    for (const name of ['nome','rua','numero','bairro', ...(kind === 'reparo' ? ['fabricante','modelo'] : kind === 'outro' ? ['item'] : [])]) {
       const field = form.elements.namedItem(name);
       if (!val(name)) { field.setCustomValidity('Preencha este campo.'); field.reportValidity(); return; }
     }
@@ -581,7 +629,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
     const lines = ['Olá, Rafcell! ' + requests[kind], 'Nome: ' + val('nome'), 'Endereço: ' + val('rua') + ', ' + val('numero'), 'Bairro e cidade: ' + val('bairro')];
     if (val('complemento')) lines.push('Complemento ou referência: ' + val('complemento'));
     if (locationPoint) lines.push('Localização informada: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(locationPoint.latitude + ',' + locationPoint.longitude));
-    if (kind === 'reparo') lines.push('Aparelho: ' + val('modelo'), 'Problema: ' + val('problema'));
+    if (kind === 'reparo') lines.push('Fabricante: ' + val('fabricante'), 'Modelo: ' + val('modelo'), 'Problema: ' + val('problema'));
     if (kind === 'acessorio') {
       lines.push('Acessório: ' + val('acessorio'), 'Quantidade: ' + val('quantidade'));
       if (val('entrada')) lines.push('Modelo ou entrada: ' + val('entrada'));
