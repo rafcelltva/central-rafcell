@@ -164,7 +164,9 @@
     }
     if (reviews.length < 2) controls.style.display = 'none';
     render();
-    hero.after(card);
+    const information = home.querySelector('.home-information');
+    if (information) information.prepend(card);
+    else hero.after(card);
     window.addEventListener('resize', () => window.requestAnimationFrame(checkOverflow));
     window.setInterval(() => {
       if (!paused && !expanded && !document.hidden && !home.classList.contains('hidden') &&
