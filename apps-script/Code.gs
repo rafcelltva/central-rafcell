@@ -85,7 +85,7 @@ function adminEvents_(from, to) {
     const desc = ev.getDescription() || '';
     const get = label => { const m=desc.match(new RegExp('^'+label+':[ \\t]*([^\\r\\n]*)','mi')); return m ? m[1].trim() : ''; };
     const status = ev.getTag('rafcellCancelled')==='1' ? 'Cancelado' : get('RafcellStatus') || (ev.getTitle().indexOf('Bloqueio Rafcell')===0 ? 'Bloqueado' : 'Reservado');
-    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),email:get('Email'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),status:status,description:desc,cancelledAt:ev.getTag('rafcellCancelledAt')||'',cancelReason:ev.getTag('rafcellCancelReason')||'',cancelOrigin:ev.getTag('rafcellCancelOrigin')||'',moveRequest:ev.getTag('rafcellMoveRequest')||'',moveDate:ev.getTag('rafcellMoveDate')||'',moveHour:ev.getTag('rafcellMoveHour')||'',pickup:ev.getTag('rafcellPickup')==='1',pickupConfirmed:ev.getTag('rafcellPickupConfirmed')||'',pickupAddress:pickupAddressFromEvent_(ev)};
+    return {id:ev.getId(),title:ev.getTitle(),start:Utilities.formatDate(ev.getStartTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),end:Utilities.formatDate(ev.getEndTime(),FUSO,"yyyy-MM-dd'T'HH:mm:ss"),date:Utilities.formatDate(ev.getStartTime(),FUSO,'yyyy-MM-dd'),hour:Utilities.formatDate(ev.getStartTime(),FUSO,'HH:mm'),name:get('Cliente') || ev.getTitle().replace(/^Rafcell - /,''),phone:get('Telefone'),email:get('Email'),device:get('Aparelho'),service:get('Servico'),issue:get('Defeito'),hasPhoto:!!get('FotoRafcell'),status:status,description:desc,cancelledAt:ev.getTag('rafcellCancelledAt')||'',cancelReason:ev.getTag('rafcellCancelReason')||'',cancelOrigin:ev.getTag('rafcellCancelOrigin')||'',moveRequest:ev.getTag('rafcellMoveRequest')||'',moveDate:ev.getTag('rafcellMoveDate')||'',moveHour:ev.getTag('rafcellMoveHour')||'',pickup:ev.getTag('rafcellPickup')==='1',pickupConfirmed:ev.getTag('rafcellPickupConfirmed')||'',pickupAddress:pickupAddressFromEvent_(ev)};
   }).filter(x => x.title.indexOf('Rafcell - ')===0 || x.title.indexOf('Bloqueio Rafcell')===0);
 }
 function adminHandleGet_(p) {
@@ -122,6 +122,7 @@ function adminHandlePost_(p) {
     const duracoes={};for(const nome of nomes)duracoes[nome]=duracaoServicoRafcell_(nome)-15;
     return {ok:true,duracoes,margem:15};
   }
+  if(p.action==='adminPhoto')return readPhotoRafcell_(CalendarApp.getCalendarById(AGENDA),p.id);
   if(p.action==='adminPushStatus')return {ok:true,push:pushHealthRafcell_()};
   const cal=CalendarApp.getCalendarById(AGENDA);
   if(p.action==='adminList')return {ok:true,eventos:adminEvents_(p.from,p.to),feriados:feriadosRafcell_(p.from,p.to)};
@@ -201,7 +202,7 @@ function adminHandlePost_(p) {
 function doGet(e) {
   try {
     const p=e.parameter||{};
-    if(p.action==='capabilities')return resposta({ok:true,customerEmail:true,history:true,reminders:true,manualBooking:true,blockDay:true,customerManage:true,customerPickup:true,customerMoveSlots:true,adminCustomerLink:true});
+    if(p.action==='capabilities')return resposta({ok:true,customerEmail:true,issueRequired:true,optionalPhoto:!!PropertiesService.getScriptProperties().getProperty('RAFCELL_PHOTOS_FOLDER'),history:true,reminders:true,manualBooking:true,blockDay:true,customerManage:true,customerPickup:true,customerMoveSlots:true,adminCustomerLink:true});
     if (p.action && p.action.indexOf('admin')===0) return resposta({ok:false,mensagem:'Atualize o painel administrativo.'});
     if(p.action==='serviceDurations'){const nomes=['Troca de tela','Troca de bateria','Troca de conector','Reparo de placa','Microsoldagem','Reparo de software','Recuperação de oxidados','Diagnóstico técnico'];const duracoes={};for(const nome of nomes)duracoes[nome]=duracaoServicoRafcell_(nome)-15;return resposta({ok:true,duracoes,margem:15});}
     const data=String(p.data||'');
@@ -219,6 +220,7 @@ function doPost(e) {
     if(['customerStatus','customerCancel','customerMoveRequest','customerMoveSlots','customerPickupConfirm'].includes(p.action))return resposta(customerManage_(p));
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
+    if(!defeito)return resposta({ok:false,mensagem:'Informe o defeito relatado.'});
     if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|15|30|45)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
     if(!horariosDisponiveis(data,servico).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
     const inicio=new Date(data+'T'+hora+':00-03:00'),fim=new Date(inicio.getTime()+duracaoServicoRafcell_(servico)*60000),agenda=CalendarApp.getCalendarById(AGENDA);
@@ -230,7 +232,11 @@ function doPost(e) {
     const same=active.filter(ev=>{const m=(ev.getDescription()||'').match(/^Telefone:[ \t]*([^\r\n]*)/mi);return (m&&m[1].replace(/\D/g,'').replace(/^55(?=\d{11}$)/,'')===digits)||eventEmail_(ev).toLowerCase()===customerEmail.toLowerCase()});
     if(same.length>=3)return resposta({ok:false,mensagem:'Limite de três reservas futuras por contato. Fale com a Rafcell pelo WhatsApp.'});
     const descricao='Cliente: '+nome.replace(/[\r\n]/g,' ')+'\nTelefone: '+telefone.replace(/[\r\n]/g,' ')+'\nEmail: '+customerEmail+'\nAparelho: '+aparelho.replace(/[\r\n]/g,' ')+'\nServico: '+servico.replace(/[\r\n]/g,' ')+'\nDefeito: '+defeito.replace(/[\r\n]/g,' ')+'\nOrigem: Central Rafcell\nRafcellStatus: Reservado';
-    const evento=agenda.createEvent('Rafcell - '+nome,inicio,fim,{description:descricao,location:'Rafcell Celulares - Taiuva/SP'});
+    let fotoId='';
+    try{fotoId=savePhotoRafcell_(p.fotoRafcell);}catch(err){return resposta({ok:false,mensagem:'Não foi possível salvar a foto. Tente outra imagem ou remova-a para continuar.'});}
+    let evento;
+    try{evento=agenda.createEvent('Rafcell - '+nome,inicio,fim,{description:descricao+(fotoId?'\nFotoRafcell: '+fotoId:''),location:'Rafcell Celulares - Taiuva/SP'});}
+    catch(err){if(fotoId){try{DriveApp.getFileById(fotoId).setTrashed(true);}catch(cleanup){Logger.log(cleanup);}}throw err;}
     try{evento.addPopupReminder(30);}catch(err){Logger.log(err);}
     const manageUrl=customerLink_(evento);
     lock.releaseLock();
@@ -272,6 +278,7 @@ function lembretesRafcell(){
 function criarManual_(p,cal){
  const clean=(v,n)=>String(v||'').replace(/[\r\n]/g,' ').trim().slice(0,n);
  const name=clean(p.name,100),phone=clean(p.phone,30),email=clean(p.email,120),device=clean(p.device,100),service=clean(p.service,100),issue=clean(p.issue,500),date=String(p.date||''),hour=String(p.hour||'');
+ if(!issue)throw new Error('Informe o defeito relatado pelo cliente.');
  if(!name||!device||!service||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(phone.replace(/\D/g,''))||(email&&!validEmail_(email)))throw new Error('Confira nome, WhatsApp, aparelho, serviço e e-mail.');
  if(!horariosDisponiveis(date,service).includes(hour))throw new Error('Horário indisponível.');
  const start=new Date(date+'T'+hour+':00-03:00'),end=new Date(start.getTime()+duracaoServicoRafcell_(service)*60000);
@@ -465,4 +472,49 @@ function pushRafcell_(kind,ev){
 function verificarPushRafcell(){
   const result=pushHealthRafcell_();
   Logger.log(JSON.stringify({ok:result.ok,hasSubscribers:result.hasSubscribers===true,reason:result.reason||'',status:result.status||0}));
+}
+
+
+// Fotos são privadas e só são lidas pelo painel autenticado.
+function autorizarFotosRafcell() {
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try {
+    const props=PropertiesService.getScriptProperties();
+    let id=props.getProperty('RAFCELL_PHOTOS_FOLDER');
+    const folder=id?DriveApp.getFolderById(id):DriveApp.createFolder('Rafcell - Fotos privadas dos atendimentos');
+    if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw new Error('A pasta de fotos precisa ser privada.');
+    if(!id)props.setProperty('RAFCELL_PHOTOS_FOLDER',folder.getId());
+    Logger.log('Pasta privada de fotos disponível.');
+  } finally {lock.releaseLock();}
+}
+function photoFolderRafcell_() {
+  const id=PropertiesService.getScriptProperties().getProperty('RAFCELL_PHOTOS_FOLDER');
+  if(!id)throw new Error('Fotos ainda não configuradas.');
+  const folder=DriveApp.getFolderById(id);
+  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)throw new Error('A pasta de fotos precisa ser privada.');
+  return folder;
+}
+function savePhotoRafcell_(data) {
+  if(!data)return '';
+  if(typeof data!=='string'||data.length>2000000||data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw new Error('Foto inválida.');
+  const bytes=Utilities.base64Decode(data);
+  if(bytes.length<4||(bytes[0]&255)!==255||(bytes[1]&255)!==216||(bytes[2]&255)!==255||(bytes[bytes.length-2]&255)!==255||(bytes[bytes.length-1]&255)!==217)throw new Error('Foto inválida.');
+  const props=PropertiesService.getScriptProperties(),day=Utilities.formatDate(new Date(),FUSO,'yyyy-MM-dd'),countKey='RAFCELL_PHOTO_COUNT';
+  const previous=JSON.parse(props.getProperty(countKey)||'{}');
+  const count=previous.day===day?Number(previous.count||0):0;
+  if(count>=100)throw new Error('Limite diário de fotos atingido.');
+  const file=photoFolderRafcell_().createFile(Utilities.newBlob(bytes,'image/jpeg','foto-'+Utilities.getUuid()+'.jpg'));
+  props.setProperty(countKey,JSON.stringify({day:day,count:count+1}));
+  return file.getId();
+}
+function readPhotoRafcell_(cal,eventId) {
+  const id=String(eventId||'');if(!id||id.length>300)return {ok:false,mensagem:'Atendimento inválido.'};
+  const event=cal.getEventById(id);
+  if(!event||!event.getTitle().startsWith('Rafcell - '))return {ok:false,mensagem:'Atendimento não encontrado.'};
+  const match=(event.getDescription()||'').match(/^FotoRafcell: ([A-Za-z0-9_-]+)$/m);
+  if(!match)return {ok:false,mensagem:'Este atendimento não tem foto.'};
+  const folder=photoFolderRafcell_(),file=DriveApp.getFileById(match[1]);
+  let belongs=false;const parents=file.getParents();while(parents.hasNext())if(parents.next().getId()===folder.getId())belongs=true;
+  if(!belongs||file.getMimeType()!=='image/jpeg'||file.getSize()>1500000)return {ok:false,mensagem:'Foto indisponível.'};
+  return {ok:true,base64:Utilities.base64Encode(file.getBlob().getBytes())};
 }
