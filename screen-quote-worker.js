@@ -99,7 +99,7 @@ export function matchesModel(description, model, codes=[], allowShared=false) {
     }
     if(invalid)continue;
     // Reject another version after an otherwise matching base model.
-    if(/^(?:PRO MAX|PRO|MAX|PLUS|MINI|ULTRA|5G|4G|FE|LITE|NEO|POWER|PLAY|S|I|[A-Z]{1,3}\d{2,4}|\d{2,4})(?: |$)/.test(rest))continue;
+    if(/^(?:PRO MAX|PRO|MAX|PLUS|MINI|ULTRA|5G|4G|FE|LITE|NEO|POWER|PLAY|CORE|PRIME|EDGE|SE|S|I|[A-Z]{1,3}\d{2,4}|\d{2,4})(?: |$)/.test(rest))continue;
     return true;
   }
   return false;
@@ -108,7 +108,7 @@ function sharedModels(description, model) {
   const selected=new Set(baseModel(model).split(' '));
   const d=norm(description);
   return (d.match(/\b[A-Z]{1,2}\d{2}[A-Z]?\b/g)||[]).some(m=>!selected.has(m)) ||
-    [...d.matchAll(/\b([A-Z]{1,2}\d{2}) (PLUS|FE|ULTRA|PRO|MINI|LITE)\b/g)]
+    [...d.matchAll(/\b([A-Z]{1,2}\d{2}) (PLUS|FE|ULTRA|PRO|MINI|LITE|CORE|PRIME|EDGE|SE)\b/g)]
       .some(m=>selected.has(m[1])&&!selected.has(m[2]));
 }
 export function tierFor(row) {
@@ -242,12 +242,12 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description)}))
+  const candidates=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description),shared:sharedModels(r.description,base)}))
     .filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
   const options=[];
   for(const variant of ['Super Premium','Premium OLED','Premium','Econômica','Compatível']) {
     if(options.length>=3)break;
-    const group=candidates.filter(r=>variantFor(r)===variant).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
+    const group=candidates.filter(r=>variantFor(r)===variant).sort((a,b)=>Number(a.shared||a.version.unconfirmed)-Number(b.shared||b.version.unconfirmed)||Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
     if(!group.length)continue;const row=group[0],tier=tierFor(row),reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
     const label=variant==='Premium OLED'&&/\bAMOLED\b/.test(row.description)?'Premium AMOLED':variant;
     options.push({tier,...(label!==tier?{label}:{}),price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
