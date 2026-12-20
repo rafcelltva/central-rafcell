@@ -21,6 +21,21 @@
     panel.setAttribute('aria-busy',String(on));
   }
   function notice(message){panel.replaceChildren();const p=document.createElement('p');p.textContent=message;panel.append(p);}
+  function lineIcon(tier) {
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'25',height:'25','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v);
+    const shape=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);};
+    if(tier==='Super Premium') {
+      shape('circle',{cx:12,cy:12,r:11,fill:'#15965a',stroke:'#5ce49a','stroke-width':1.5});
+      shape('path',{d:'M6.7 12.2l3.5 3.6 7.2-7.6',fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
+    } else {
+      const caution=tier==='Premium',fill=caution?'#f6bf45':'#e34d5b',ink=caution?'#302000':'#fff';
+      shape('path',{d:'M12 2.5 23 21.5H1z',fill,stroke:caution?'#ffdc80':'#ff8791','stroke-width':1,'stroke-linejoin':'round'});
+      shape('path',{d:'M12 8v6',stroke:ink,'stroke-width':2.5,'stroke-linecap':'round'});
+      shape('circle',{cx:12,cy:17.5,r:1.25,fill:ink});
+    }
+    return svg;
+  }
   function render(data) {
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent='Opções de tela';panel.append(heading);
@@ -28,16 +43,16 @@
     const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
     const choices=[];
-    const values=[...new Set(data.options.map(o=>o.price).filter(p=>Number.isFinite(p)))].sort((a,b)=>b-a);
-    const colorFor=o=>!Number.isFinite(o.price)?'⚪':values.length<2?'🔹':o.price===values[0]?'🟢':o.price===values.at(-1)?'🔴':'🟡';
     for(const o of data.options){
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');
-      title.textContent=colorFor(o)+' '+(!o.shared&&o.tier!=='Compatível'&&o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price&&!x.shared&&x.tier!=='Compatível')?'Recomendada · ':'')+(o.label||o.tier);
+      title.style.display='flex';title.style.alignItems='center';title.style.gap='8px';
+      const recommended=o.tier==='Super Premium'&&!o.shared&&o.available&&Number.isFinite(o.price);
+      title.append(lineIcon(o.tier),document.createTextNode((recommended?'Recomendada · ':'')+(o.label||o.tier)));
       const detail=document.createElement('small');
       detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+
-        (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
+        (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Confirmar disponibilidade');
       b.append(title,detail);choices.push(b);
       if(o.price)b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
@@ -50,7 +65,7 @@
     // Mantém a opção sem preferência marcada ao escolher uma tela.
     for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
     panel.append(none);
-    const note=document.createElement('small');note.textContent='As cores indicam a ordem dos valores. A equipe confirma a peça e o valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent='Os símbolos indicam a linha informada. A equipe confirma qualidade, compatibilidade, disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {

@@ -9,6 +9,8 @@ for(const part of ['MODULO CAMP SAMSUNG S24 FE','CAM FRONTAL S24 FE','FLEX DISPL
 for(const part of ['FRONTAL SAMSUNG S24 FE COM ARO','DISPLAY MOTO G04','MODULO OLED SAMSUNG S24'])assert.equal(isScreenPart(part),true);
 assert.equal(tierFor(parseRows(supplier)[0]),'Premium');
 assert.equal(tierFor(parseRows(supplier)[1]),'Super Premium');
+assert.equal(tierFor({code:'12345',description:'FRONTAL MOTO G10 PRIMEIRA LINHA'}),'Econômica');
+assert.equal(tierFor({code:'12346',description:'FRONTAL MOTO G10 COM ARO'}),'Compatível');
 assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G PREMIUM','Galaxy A14'),false);
 assert.equal(matchesModel('FRONTAL IPHONE 14 PRO MAX','iPhone 14 Pro'),false);
 assert.equal(matchesModel('FRONTAL MOTO G34 G45','G34'),false);

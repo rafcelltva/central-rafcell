@@ -115,7 +115,7 @@ export function tierFor(row) {
   const d=row.description;
   if(/\b(WEFIX|EFIX|IFIX|DIAMOND|NACIONAL)\b/.test(d))return 'Super Premium';
   if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
-  if(/\bECONOMICA?\b/.test(d))return 'Econômica';
+  if(/\b(ECONOMICA?|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(d))return 'Econômica';
   return 'Compatível';
 }
 function variantFor(row) {
