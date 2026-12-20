@@ -98,6 +98,15 @@ footer a{color:#94d8ff;text-decoration:none}
 .service-select-help{margin:8px 0 0;color:#c3d4e4;font-size:14px}
 .service-actions{margin-top:14px}
 @media(max-width:700px){.service-select{min-height:60px;font-size:17px}.service-actions .button{flex:1 1 100%}}
+
+/* Links dos serviços disponíveis aos moradores das cidades atendidas. */
+.service-directory{margin-top:24px;padding:18px;border:1px solid #294b66;border-radius:16px;background:#0d2031}
+.service-directory h3{margin:0 0 8px;color:var(--text,#eaf6ff);font-size:20px}
+.service-directory p{margin:0 0 14px;color:var(--muted);line-height:1.5}
+.service-directory ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.service-directory a{display:block;padding:10px 12px;border:1px solid #294b66;border-radius:10px;color:#9ce1ff;text-decoration:underline;text-underline-offset:3px;font-weight:650;line-height:1.35}
+.service-directory a:hover,.service-directory a:focus-visible{background:#16354b;color:#fff;outline-color:#78d9ff}
+@media(min-width:850px){.service-directory ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
 <body><div class="wrap">
@@ -119,6 +128,20 @@ footer a{color:#94d8ff;text-decoration:none}
 <p class="intro">Escolha o serviço. Para atendimento na loja, agende uma data e um horário que apareçam disponíveis na agenda. Se preferir busca e devolução no seu endereço em Taquaral, fale com a equipe pelo WhatsApp para combinar disponibilidade, orçamento e frete.</p>
 <div class="service-select-wrap"><label class="service-select-label" for="service-select">Qual serviço você precisa?</label><select class="service-select" id="service-select" aria-describedby="service-select-help"><option value="">Toque para escolher</option><option value="troca-de-tela" data-kind="repair">Troca de tela e display</option><option value="troca-de-bateria" data-kind="repair">Troca de bateria</option><option value="conector-de-carga" data-kind="repair">Conector de carga</option><option value="reparo-de-placa" data-kind="repair">Reparo de placa e microsoldagem</option><option value="celular-que-nao-liga" data-kind="repair">Celular não liga</option><option value="celular-molhado" data-kind="repair">Aparelho molhado ou oxidado</option><option value="reparo-de-software" data-kind="repair">Software e travamentos</option><option value="celular-que-nao-liga" data-kind="repair">Diagnóstico técnico / outro defeito</option><option value="accessory" data-kind="accessory">Entrega de acessório (cabos, carregadores e outros)</option></select><p class="service-select-help" id="service-select-help">Após escolher, você pode agendar na loja conforme os horários livres ou combinar busca e devolução pelo WhatsApp.</p></div>
 <div class="service-actions" id="service-actions" hidden aria-live="polite"><p id="service-choice-note">Selecione um serviço para ver as opções de atendimento.</p><a class="button" id="book-service" href="/">Agendar na loja em Taiúva</a><a class="button green" id="contact-service" href="#" target="_blank" rel="noopener noreferrer">Solicitar coleta em Taquaral pelo WhatsApp</a></div>
+<nav class="service-directory" aria-labelledby="service-directory-title">
+<h3 id="service-directory-title">Serviços de assistência para moradores de Taquaral</h3>
+<p>Consulte os detalhes de cada serviço na Rafcell, em Taiúva. Para coleta e entrega em Taquaral, confirme a disponibilidade e o frete pelo WhatsApp.</p>
+<ul>
+<li><a href="/servicos/troca-de-tela/">Troca de tela e display</a></li>
+<li><a href="/servicos/troca-de-bateria/">Troca de bateria</a></li>
+<li><a href="/servicos/conector-de-carga/">Reparo do conector de carga</a></li>
+<li><a href="/servicos/reparo-de-placa/">Reparo de placa e microsoldagem</a></li>
+<li><a href="/servicos/celular-que-nao-liga/">Celular que não liga</a></li>
+<li><a href="/servicos/celular-molhado/">Reparo de celular molhado</a></li>
+<li><a href="/servicos/reparo-de-software/">Reparo de software e travamentos</a></li>
+<li><a href="/servicos/coleta-e-entrega/">Coleta e entrega de celulares</a></li>
+</ul>
+</nav>
 </section>
 <section class="content visit" id="endereco" aria-labelledby="address-title">
 <div>
