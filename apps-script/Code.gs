@@ -138,6 +138,7 @@ function adminHandlePost_(p) {
   const ev=p.id?cal.getEventById(String(p.id)):null;
   if(ev&&ev.getTag('rafcellCancelled')==='1')throw new Error('Agendamento cancelado.');
   if(ev&&!/^(Rafcell - |Bloqueio Rafcell)/.test(ev.getTitle()))throw new Error('Evento não administrável.');
+  if(p.action==='adminConfirmParts')return confirmarPecas_(ev,p);
   if (p.action==='adminCancel') {
     if (!ev) throw new Error('Agendamento não encontrado.');
     const addr=eventEmail_(ev), date=Utilities.formatDate(ev.getStartTime(),FUSO,'dd/MM/yyyy HH:mm');
@@ -218,6 +219,8 @@ function doPost(e) {
     lock.waitLock(10000);
     if (p.action && p.action.indexOf('admin')===0){try{const result=adminHandlePost_(p);return resposta(result);}catch(err){Logger.log(err);return resposta({ok:false,mensagem:err.message||'Erro administrativo.'});}}
     if(['customerStatus','customerCancel','customerMoveRequest','customerMoveSlots','customerPickupConfirm'].includes(p.action))return resposta(customerManage_(p));
+    if(p.action==='partsRequest')return resposta(partsRequest_(p));
+    if(!p.action&&isPartService_(p.servico))return resposta({ok:false,mensagem:'Atualize a página para solicitar a confirmação da peça.'});
     if(p.action)return resposta({ok:false,mensagem:'Ação inválida.'});
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
     if(!defeito)return resposta({ok:false,mensagem:'Informe o defeito relatado.'});
