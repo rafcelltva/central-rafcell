@@ -24,7 +24,7 @@
       if(data.state!=='ok'){line(data.state==='model-unverified'?'Modelo não identificado com segurança. Confira o nome ou código.':'Não foi possível confirmar opções no fornecedor agora.');return;}
       line('Consulta em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(data.checkedAt))+' (São Paulo).');
       for(const o of data.options){
-        const title=document.createElement('h3');title.textContent=o.tier+(o.frame?' com aro':'');result.append(title);
+        const title=document.createElement('h3');title.textContent=(o.label||o.tier)+(o.frame?' com aro':'');result.append(title);
         line('Custo '+money(o.cost)+' · '+(o.available?'Em estoque':'Confirmar disponibilidade')+' · Código '+o.code+(o.shared?' · Confirmar compatibilidade entre modelos':''));
         line(o.price?'Estimativa com serviço '+money(o.price):'Preço exige revisão da margem.');
         line(o.reference?'Referência publicada '+money(o.reference)+(o.price?' · Diferença '+money(o.price-o.reference):''):'Sem referência equivalente verificada.');

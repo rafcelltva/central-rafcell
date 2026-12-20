@@ -26,7 +26,7 @@ const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPL
 // Algumas frontais do G35 5G são cadastradas pelo fornecedor apenas como G35.
 const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
 // Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
-const verified5GNames=new Set(['motorola:G35']);
+const verified5GNames=new Set(['motorola:G35','samsung:A56']);
 const verified4GNames=new Set(['samsung:A17']);
 const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
 const networkStem = model => networkModel(model)?.[1] || null;
@@ -117,6 +117,10 @@ export function tierFor(row) {
   if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
   if(/\bECONOMICA?\b/.test(d))return 'Econômica';
   return 'Compatível';
+}
+function variantFor(row) {
+  const tier=tierFor(row);
+  return tier==='Premium'&&/\b(?:AMOLED|OLED)\b/.test(row.description)?'Premium OLED':tier;
 }
 export function isScreenPart(description) {
   const d=norm(description);
@@ -241,12 +245,14 @@ async function review(env, brand, entered, origin) {
   const candidates=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description)}))
     .filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
   const options=[];
-  for(const tier of ['Super Premium','Premium','Econômica','Compatível']) {
+  for(const variant of ['Super Premium','Premium OLED','Premium','Econômica','Compatível']) {
     if(options.length>=3)break;
-    const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
-    if(!group.length)continue;const row=group[0],reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
-    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
+    const group=candidates.filter(r=>variantFor(r)===variant).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
+    if(!group.length)continue;const row=group[0],tier=tierFor(row),reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
+    const label=variant==='Premium OLED'&&/\bAMOLED\b/.test(row.description)?'Premium AMOLED':variant;
+    options.push({tier,...(label!==tier?{label}:{}),price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:row.version.unconfirmed||sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
   }
+  options.sort((a,b)=>(b.price??-1)-(a.price??-1));
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
@@ -279,6 +285,6 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame,shared})=>({tier,price,available,frame,shared}))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,label,price,available,frame,shared})=>({tier,label,price,available,frame,shared}))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }

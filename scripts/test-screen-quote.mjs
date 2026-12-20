@@ -98,7 +98,7 @@ try {
     const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Motorola',model})),env35)).json();
     assert.equal(r.state,'ok');
     assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.frame]),[
-      ['Super Premium',290,true,true],['Premium',200,false,false],['Compatível',220,true,true]]);
+      ['Super Premium',290,true,true],['Compatível',220,true,true],['Premium',200,false,false]]);
   }
 } finally {globalThis.fetch=original;}
 const envNetwork={ASSETS:{fetch:async()=>Response.json({samsung:[
@@ -140,5 +140,17 @@ try {
   const b=await lookup('Samsung','Galaxy A17 5G (SM-A176B)');assert.equal(b.options[0].tier,'Super Premium');
   const search=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/device-search?brand=Samsung&q=A17'),envMissing)).json();
   assert.deepEqual(search.models,['Galaxy A17 4G','Galaxy A17 5G']);
+} finally {globalThis.fetch=original;}
+// Frontais OLED e Premium sem tecnologia informada devem permanecer distintas.
+const a56Rows=row('42771','FRONTAL SAMSUNG A56 COM ARO OLED PREMIUM','255,90',1)+
+  row('47553','FRONTAL SAMSUNG A56 COM ARO PREMIUM','130,00',1)+
+  row('42953','FRONTAL SAMSUNG A56 A566 COM ARO AMOLED NACIONAL','580,00',0)+
+  row('46767','FRONTAL SAMSUNG A56 5G A566 OLED COM ARO PRIME','230,00',0);
+const env56={ASSETS:{fetch:async()=>Response.json({samsung:[['Galaxy A56 5G',['SM-A566E']]]})}};
+globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new Response(a56Rows):new Response('',{status:404});
+try {
+  const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A56%205G'),env56)).json();
+  assert.deepEqual(r.options.map(o=>[o.label||o.tier,o.price,o.available]),[
+    ['Super Premium',1060,false],['Premium OLED',560,true],['Premium',310,true]]);
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');
