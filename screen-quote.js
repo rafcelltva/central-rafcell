@@ -61,28 +61,44 @@
     const best=['Super Premium','Premium'].map(tier=>data.options.filter(o=>o.tier===tier&&o.available&&eligibleOption(o))).find(group=>group.length);
     const recommended=best?.length===1?best[0]:null;
     const choices=[];
+    function markSelected(target){
+      for(const choice of choices){
+        const active=choice===target;
+        choice.setAttribute('aria-pressed',String(active));
+        if(choice.selectionBadge)choice.selectionBadge.hidden=!active;
+      }
+    }
+    function selectedBadge(){
+      const badge=document.createElement('span');
+      badge.className='screen-selected-badge';badge.textContent='Selecionada';
+      badge.setAttribute('aria-hidden','true');badge.hidden=true;return badge;
+    }
     for(const o of data.options){
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');
-      title.style.display='flex';title.style.alignItems='center';title.style.gap='8px';
+      title.style.display='flex';title.style.alignItems='center';title.style.gap='8px';title.style.flexWrap='wrap';
       const isRecommended=o===recommended;
       if(isRecommended)b.classList.add('is-recommended');
-      title.append(lineIcon(o.tier),document.createTextNode((isRecommended?'Recomendada · ':'')+(o.label||o.tier)));
+      title.append(lineIcon(o.tier),document.createTextNode(o.label||o.tier));
+      if(isRecommended){
+        const badge=document.createElement('span');badge.className='screen-recommended-badge';
+        badge.textContent='Recomendada';title.append(badge);
+      }
+      b.selectionBadge=selectedBadge();b.selectionBadge.hidden=!same(o,chosen);
+      title.append(b.selectionBadge);
       const detail=document.createElement('small');
       detail.textContent=(o.frame?'Com aro · ':'')+(eligibleOption(o)?money(o.price):'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
       b.append(title,detail,qualityNote(o.tier));choices.push(b);
-      if(eligibleOption(o))b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
+      if(eligibleOption(o))b.onclick=()=>{chosen={...o};markSelected(b);alert('');summary();};
       else b.disabled=true;
       panel.append(b);
     }
     const none=document.createElement('button');none.type='button';none.className='screen-choice';
     none.textContent='Sem preferência';none.setAttribute('aria-pressed',String(!chosen));choices.push(none);
-    none.onclick=()=>{chosen=null;for(const x of choices)x.setAttribute('aria-pressed',String(x===none));alert('');summary();};
-    // Mantém a opção sem preferência marcada ao escolher uma tela.
-    for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
+    none.onclick=()=>{chosen=null;markSelected(none);alert('');summary();};
     panel.append(none);
     const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
