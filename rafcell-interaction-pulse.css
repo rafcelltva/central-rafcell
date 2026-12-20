@@ -1,0 +1,58 @@
+/* Rafcell: luz de interação apenas nos controles disponíveis. */
+@keyframes rafcellSelectedPulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px rgba(48, 143, 255, .42));
+    box-shadow: 0 0 0 1px rgba(67, 166, 255, .38), 0 0 7px rgba(20, 121, 255, .24);
+  }
+  50% {
+    filter: drop-shadow(0 0 5px rgba(38, 142, 255, .65));
+    box-shadow: 0 0 0 2px rgba(94, 189, 255, .65), 0 0 16px rgba(20, 121, 255, .48);
+  }
+}
+@keyframes rafcellClickPulse {
+  0% {
+    filter: drop-shadow(0 0 2px rgba(48, 143, 255, .35));
+    box-shadow: 0 0 0 1px rgba(67, 166, 255, .35);
+  }
+  35% {
+    filter: drop-shadow(0 0 6px rgba(38, 142, 255, .75));
+    box-shadow: 0 0 0 2px rgba(94, 189, 255, .75), 0 0 18px rgba(20, 121, 255, .55);
+  }
+  100% { filter: drop-shadow(0 0 1px rgba(48, 143, 255, .15)); }
+}
+:is(button, a[href], input:not([type="hidden"]), select, textarea, summary,
+    [role="button"], [role="tab"], [role="checkbox"], [role="radio"]):not(:disabled):not([aria-disabled="true"]):focus-visible {
+  outline: 2px solid #82ceff;
+  outline-offset: 3px;
+}
+:is(button, a[href], [role="button"], [role="tab"], [role="checkbox"], [role="radio"]):not(:disabled):not([aria-disabled="true"]):is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"], .chosen, .selected, .is-selected),
+button:not(:disabled)[aria-expanded="true"],
+input:not(:disabled):is([type="checkbox"], [type="radio"]):checked,
+label:has(input:checked:not(:disabled)),
+details[open] > summary {
+  animation: rafcellSelectedPulse 3.2s ease-in-out infinite !important;
+}
+:is(button, a[href], input:not([type="hidden"]), select, textarea, summary,
+    [role="button"], [role="tab"], [role="checkbox"], [role="radio"], label).rf-pulse-hit:not(:disabled):not([aria-disabled="true"]) {
+  animation: rafcellClickPulse .75s ease-out both !important;
+}
+#home .rafcell-actions :is(button.start, a.extra-link).rf-pulse-hit:not(:disabled) {
+  animation: rafcellClickPulse .75s ease-out both !important;
+}
+:is(button, a[href], input:not([type="hidden"]), select, textarea, summary,
+    [role="button"], [role="tab"], [role="checkbox"], [role="radio"]):not(:disabled):not([aria-disabled="true"]):active {
+  filter: drop-shadow(0 0 5px rgba(63, 163, 255, .65));
+}
+@media (prefers-reduced-motion: reduce) {
+  #home .rafcell-actions :is(button.start, a.extra-link).rf-pulse-hit { animation: none !important; }
+  :is(button, a[href], input, select, textarea, summary, label, [role]).rf-pulse-hit,
+  :is(button, a[href], input, select, textarea, summary, label, [role], details[open] > summary) {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  :is(button, a[href], [role="button"], [role="tab"]):is([aria-pressed="true"], [aria-selected="true"], .chosen, .selected),
+  input:checked:not(:disabled), label:has(input:checked:not(:disabled)), details[open] > summary {
+    outline: 2px solid #82ceff;
+    outline-offset: 2px;
+  }
+}
