@@ -1,67 +1,117 @@
 (() => {
   const el=id=>document.getElementById(id);
-  const panel=el('screenQuote');if(!panel)return;
+  const panel=el('screenQuote'), page=el('screenPrices');
+  if(!panel||!page)return;
   const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
-  let timer, seq=0, chosen=null, signature='', latest=null;
-  const eligible=()=>typeof service!=='undefined'&&service==='Troca de tela'&&el('mode').value==='quote';
+  let seq=0, chosen=null, signature='', timer, controller;
+  const eligible=()=>typeof service!=='undefined'&&service==='Troca de tela';
   const key=()=>el('brand').value+'|'+el('model').value.trim();
-  function reset(){chosen=null;latest=null;signature='';seq++;panel.replaceChildren();}
+  const visible=()=>!page.classList.contains('hidden');
+  const alert=message=>{el('screenPriceAlert').textContent=message;};
+  function clearChoice(){chosen=null;signature='';panel.replaceChildren();el('screenSelected').textContent='';}
+  function summary(){
+    el('screenPriceDevice').textContent=el('brand').value+' · '+el('model').value.trim();
+    el('screenSelected').textContent=chosen?'Opção escolhida: '+chosen.tier+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':''):'';
+    el('screenContactEstimate').textContent=eligible()&&chosen&&signature===key()?
+      'Estimativa escolhida: '+chosen.tier+' · '+money(chosen.price)+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação.':'';
+    el('screenContactLink').hidden=!eligible();
+  }
+  function busy(on){
+    for(const id of ['screenQuoteRequest','screenQuoteBook'])el(id).disabled=on;
+    panel.setAttribute('aria-busy',String(on));
+  }
   function notice(message){panel.replaceChildren();const p=document.createElement('p');p.textContent=message;panel.append(p);}
+  function render(data) {
+    panel.replaceChildren();
+    const heading=document.createElement('h2');heading.textContent='Opções de tela';panel.append(heading);
+    const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
+    const same=(a,b)=>a&&b&&a.tier===b.tier&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame;
+    if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
+    const choices=[];
+    for(const o of data.options){
+      const b=document.createElement('button');b.type='button';b.className='screen-choice';
+      b.setAttribute('aria-pressed',String(!!same(o,chosen)));
+      const title=document.createElement('strong');
+      title.textContent=(!o.shared&&o.tier!=='Compatível'&&o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price&&!x.shared&&x.tier!=='Compatível')?'Recomendada · ':'')+o.tier;
+      const detail=document.createElement('small');
+      detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+
+        (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.shared?' · Fornecedor lista vários modelos, confirmar compatibilidade':'')+
+        (o.available?'':' · Confirmar disponibilidade');
+      b.append(title,detail);choices.push(b);
+      if(o.price)b.onclick=()=>{chosen={...o};for(const x of choices)x.setAttribute('aria-pressed',String(x===b));alert('');summary();};
+      else b.disabled=true;
+      panel.append(b);
+    }
+    const none=document.createElement('button');none.type='button';none.className='screen-choice';
+    none.textContent='Sem preferência';none.setAttribute('aria-pressed',String(!chosen));choices.push(none);
+    none.onclick=()=>{chosen=null;for(const x of choices)x.setAttribute('aria-pressed',String(x===none));alert('');summary();};
+    // Mantém a opção sem preferência marcada ao escolher uma tela.
+    for(const b of choices.slice(0,-1))b.addEventListener('click',()=>none.setAttribute('aria-pressed','false'));
+    panel.append(none);
+    const note=document.createElement('small');note.textContent='Consulta realizada agora. A equipe confirma a peça e o valor antes do serviço.';panel.append(note);
+    summary();
+  }
   async function query() {
-    if(!eligible()||!el('brand').value||el('model').value.trim().length<3){reset();panel.hidden=true;return;}
-    panel.hidden=false;const k=key(), request=++seq;
-    if(signature!==k){chosen=null;latest=null;signature=k;}
-    notice('Consultando valores e disponibilidade da peça…');
-    try {
+    if(!eligible()||!el('brand').value||!el('model').value.trim())return false;
+    const k=key(), n=++seq;if(signature!==k){chosen=null;signature=k;}
+    if(controller)controller.abort();controller=new AbortController();
+    const timeout=setTimeout(()=>controller?.abort(),12000);
+    busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
+    try{
       const q=new URLSearchParams({brand:el('brand').value,model:el('model').value.trim()});
-      const res=await fetch('/api/screen-quote?'+q,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      const data=await res.json();if(request!==seq||key()!==k||!eligible())return;
-      latest=data;
-      if(!res.ok||data.state!=='ok'||!data.options?.length) {
-        chosen=null;notice(data.state==='model-unverified'?'Selecione um modelo da lista para consultar a estimativa. Você ainda pode pedir orçamento pelo WhatsApp.':'Não foi possível confirmar uma tela e seu valor agora. Você pode solicitar orçamento pelo WhatsApp.');return;
+      const r=await fetch('/api/screen-quote?'+q,{cache:'no-store',signal:controller.signal});
+      const data=await r.json();if(n!==seq||key()!==k||!eligible())return false;
+      if(!r.ok||data.state!=='ok'||!data.options?.length){
+        chosen=null;notice(data.state==='model-unverified'?'Não foi possível identificar o modelo com segurança. Volte e selecione a versão exata.':'Não há valor confirmado para este modelo agora. Você pode solicitar orçamento ou agendamento para avaliação.');
+        el('screenRetry').hidden=false;summary();return false;
       }
-      if(chosen&&!data.options.some(o=>o.tier===chosen.tier&&o.price===chosen.price&&o.available===chosen.available))chosen=null;
-      panel.replaceChildren();
-      const heading=document.createElement('h3');heading.textContent='Estimativa para troca de tela';panel.append(heading);
-      const intro=document.createElement('p');intro.textContent='Selecione uma opção para enviar no pedido. Valores incluem serviço e podem mudar após avaliação.';panel.append(intro);
-      for(const o of data.options) {
-        const b=document.createElement('button');b.type='button';b.className='screen-choice';
-        const selected=chosen&&chosen.tier===o.tier;b.setAttribute('aria-pressed',String(!!selected));
-        const title=document.createElement('strong');title.textContent=(o.tier!=='Compatível'&&o.available&&o.price&&!data.options.slice(0,data.options.indexOf(o)).some(x=>x.available&&x.price&&x.tier!=='Compatível')?'Recomendada · ':'')+o.tier;
-        const detail=document.createElement('small');detail.textContent=(o.frame?'Com aro · ':'')+(o.price?money(o.price):'Valor a confirmar')+(o.tier==='Compatível'?' · Linha a confirmar':'')+(o.available?'':' · Confirmar disponibilidade');
-        b.append(title,detail);
-        if(o.price){b.onclick=()=>{chosen={...o};for(const x of panel.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));};}
-        else {b.disabled=true;}
-        panel.append(b);
-      }
-      const note=document.createElement('small');note.textContent='Consulta realizada agora. A equipe confirma a peça e o valor antes do serviço.';panel.append(note);
-    }catch{if(request===seq&&key()===k){chosen=null;notice('Consulta temporariamente indisponível. Solicite orçamento pelo WhatsApp.');}}
+      render(data);return true;
+    }catch{
+      if(n===seq){chosen=null;notice('Não foi possível consultar os valores agora. Tente novamente ou solicite uma avaliação.');el('screenRetry').hidden=false;summary();}
+      return false;
+    }finally{clearTimeout(timeout);if(n===seq)busy(false);}
   }
-  function schedule(){
-    clearTimeout(timer);seq++;
-    if(signature!==key()||!eligible()){reset();panel.hidden=true;}
-    if(el('two').classList.contains('hidden'))return;
-    timer=setTimeout(query,550);
+  function onPage(){
+    if(!eligible()||signature&&signature!==key())clearChoice();
+    summary();
+    if(eligible()&&visible()){
+      busy(true);clearTimeout(timer);timer=setTimeout(query,100);
+    }else {
+      clearTimeout(timer);seq++;if(controller)controller.abort();busy(false);
+    }
   }
-  for(const id of ['brand','model'])for(const ev of ['input','change'])el(id).addEventListener(ev,schedule);
-  el('modelResults').addEventListener('click',()=>setTimeout(schedule,0));
-  const observer=new MutationObserver(schedule);
-  observer.observe(el('two'),{attributes:true,attributeFilter:['class']});
+  for(const id of ['brand','model'])for(const ev of ['input','change'])el(id).addEventListener(ev,()=>{if(signature!==key()){clearChoice();summary();}});
+  el('modelResults').addEventListener('click',()=>setTimeout(()=>{if(signature!==key()){clearChoice();summary();}},0));
+  const observer=new MutationObserver(onPage);
+  observer.observe(page,{attributes:true,attributeFilter:['class']});
   observer.observe(el('chosen'),{childList:true,subtree:true,characterData:true});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&eligible()&&!el('two').classList.contains('hidden'))schedule();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&eligible()&&visible())onPage();});
+  el('screenRetry').onclick=()=>{alert('');query();};
+  function changeMode(next){
+    if($('mode').value!==next){request++;selected='';$('date').value='';$('slots').replaceChildren();$('availability').textContent='Escolha uma data.';}
+    $('mode').value=next;mode();
+  }
+  el('screenQuoteRequest').onclick=()=>{changeMode('quote');show(3);};
+  el('screenQuoteBook').onclick=()=>{changeMode('book');show(4);};
+  el('screenContactLink').onclick=()=>show(5);
   const original=window.quoteMessage;
   if(typeof original==='function')window.quoteMessage=function(name){
     const message=original(name);
     if(!eligible()||!chosen||signature!==key())return message;
-    return message+'\n🖥️ *Opção consultada:* '+chosen.tier+(chosen.frame?' com aro':'')+'\n💰 *Estimativa:* '+money(chosen.price)+(chosen.available?'':' (disponibilidade a confirmar)')+'\nValor sujeito à confirmação da equipe.';
+    return message+'\n🖥️ *Opção consultada:* '+chosen.tier+(chosen.frame?' com aro':'')+
+      '\n💰 *Estimativa:* '+money(chosen.price)+(chosen.available?'':' (disponibilidade a confirmar)')+
+      (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
+  };
+  window.rafcellScreenIssue=issue=>{
+    if(!eligible()||!chosen||signature!==key())return issue;
+    return issue+'\nOpção de tela: '+chosen.tier+'; estimativa '+money(chosen.price)+
+      (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar');
   };
   window.rafcellRecheckScreen=async()=>{
     if(!eligible()||!chosen||signature!==key())return true;
-    const before={...chosen}, k=key();
-    await query();
-    if(key()===k&&chosen&&chosen.tier===before.tier&&chosen.price===before.price&&chosen.available===before.available)return true;
-    show(2);
-    const msg=document.createElement('p');msg.setAttribute('role','alert');msg.textContent='A estimativa mudou ou não pôde ser confirmada. Confira as opções antes de enviar.';
-    panel.prepend(msg);return false;
+    const before={...chosen}, k=key();await query();
+    if(key()===k&&chosen&&['tier','price','available','frame','shared'].every(x=>chosen[x]===before[x]))return true;
+    show(5);alert('A estimativa mudou ou não pôde ser confirmada. Confira as opções antes de continuar.');return false;
   };
+  summary();
 })();

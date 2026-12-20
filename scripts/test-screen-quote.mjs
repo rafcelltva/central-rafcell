@@ -10,6 +10,14 @@ assert.equal(tierFor(parseRows(supplier)[1]),'Super Premium');
 assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G PREMIUM','Galaxy A14'),false);
 assert.equal(matchesModel('FRONTAL IPHONE 14 PRO MAX','iPhone 14 Pro'),false);
 assert.equal(matchesModel('FRONTAL MOTO G34 G45','G34'),false);
+assert.equal(matchesModel('FRONTAL MOTO G04 G04S COM ARO WEFIX','Moto G04',[],true),true);
+assert.equal(matchesModel('FRONTAL MOTO G04S COM ARO','Moto G04'),false);
+for(const variant of ['PLUS','FE','ULTRA']) {
+  assert.equal(matchesModel('FRONTAL SAMSUNG S24 '+variant+' COM ARO','Galaxy S24'),false);
+  assert.equal(matchesModel('FRONTAL SAMSUNG S24 '+variant+' COM ARO','Galaxy S24 '+variant),true);
+}
+assert.equal(matchesModel('FRONTAL SAMSUNG S24+ NACIONAL','Galaxy S24 Plus'),true);
+assert.equal(matchesModel('FRONTAL SAMSUNG S24+ NACIONAL','Galaxy S24'),false);
 assert.equal(matchesModel('FRONTAL MOTO G34 CA','G34'),true);
 assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G A146 COM ARO NACIONAL','Galaxy A14 5G',['SM-A146B','SM-A146M']),true);
 assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G M14 5G','Galaxy A14 5G',['SM-A146B']),false);
@@ -37,7 +45,7 @@ try {
   const pub=await (await handleScreenQuote(request,env)).json();
   assert.equal(pub.state,'ok');assert.equal(pub.options.length,2);
   assert.equal(pub.options[0].price,240);
-  assert.deepEqual(Object.keys(pub.options[0]).sort(),['available','frame','price','tier']);
+  assert.deepEqual(Object.keys(pub.options[0]).sort(),['available','frame','price','shared','tier']);
   assert.equal(calls,2);
   await handleScreenQuote(request,env);assert.equal(calls,4,'consulta novamente em cada pedido');
   const bad=await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=constructor&model=test'),env);
@@ -49,5 +57,26 @@ try {
   globalThis.fetch=async()=>{throw Error('offline')};
   const unavailable=await (await handleScreenQuote(request,env)).json();
   assert.equal(unavailable.state,'supplier-unavailable');assert.deepEqual(unavailable.options,[]);
+} finally {globalThis.fetch=original;}
+
+// Nomes exatos têm precedência sobre aliases e variantes não são misturadas.
+const variants={motorola:[['moto g04',['moto g04']],['moto g04s',['moto g04','moto g04s']]],
+  samsung:[['Galaxy S24',['SM-S921B']],['Galaxy S24+',['SM-S926B']],
+    ['Galaxy S24 FE',['SM-S721B']],['Galaxy S24 Ultra',['SM-S928B']]]};
+const env2={ASSETS:{fetch:async()=>Response.json(variants)}};
+globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'
+  ?new Response(row('38401','FRONTAL MOTO G04 G04S COM ARO WEFIX','115,00',5)+
+    row('11111','FRONTAL SAMSUNG S24 COM ARO NACIONAL','100,00',2)+
+    row('22222','FRONTAL SAMSUNG S24 PLUS COM ARO NACIONAL','150,00',2)+
+    row('33333','FRONTAL SAMSUNG S24 FE COM ARO NACIONAL','200,00',2)+
+    row('44444','FRONTAL SAMSUNG S24 ULTRA COM ARO NACIONAL','300,00',2))
+  :new Response('',{status:404});
+try {
+  const lookup=async(brand,model)=>await (await handleScreenQuote(new Request(
+    'https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand,model})),env2)).json();
+  const g=await lookup('Motorola','Moto G04');assert.equal(g.state,'ok');assert.equal(g.options[0].shared,true);
+  for(const [model,price] of [['Galaxy S24',250],['Galaxy S24 Plus',350],['Galaxy S24 FE',450],['Galaxy S24 Ultra',630]]) {
+    const result=await lookup('Samsung',model);assert.equal(result.state,'ok');assert.equal(result.options[0].price,price);
+  }
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');

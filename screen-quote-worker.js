@@ -17,10 +17,12 @@ const BRANDS = {
   hotwav: ['hotwav', /\bHOTWAV\b/],
   'multilaser / multi': ['multi', /\b(MULTILASER|MULTI)\b/], positivo: ['positivo', /\bPOSITIVO\b/]
 };
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+  .replace(/\+/g,' PLUS ').replace(/\b([A-Z]{1,2}\d{2})(PLUS|FE|ULTRA|PRO)\b/g,'$1 $2')
+  .replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const slug = s => norm(s).toLowerCase().replace(/ /g,'-');
-const baseModel = s => norm(s).replace(/^(GALAXY|SAMSUNG|MOTOROLA|MOTO|APPLE|XIAOMI|REDMI|POCO) /,'').trim();
+const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPLE|XIAOMI|REDMI|POCO) )+/,'').trim();
 // O nome comercial Moto G34 também é usado sem o sufixo 5G.
 const matchModel = (brand, model) => brand==='motorola' && baseModel(model)==='G34 5G' ? 'G34' : baseModel(model);
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
@@ -58,23 +60,34 @@ export function parseRows(html) {
   }
   return rows;
 }
-export function matchesModel(description, model, codes=[]) {
+export function matchesModel(description, model, codes=[], allowShared=false) {
   const d=norm(description), m=baseModel(model);
   if(!m)return false;
   const re=new RegExp('(?:^| )'+esc(m)+'(?= |$)','g');let hit;
   while((hit=re.exec(d))) {
     let rest=d.slice(hit.index+hit[0].length).trim();
-    const code=rest.match(/^([A-Z]{1,3}\d{2,4}[A-Z0-9]*)(?: |$)/);
-    if(code) {
-      const allowed=codes.map(c=>norm(c).replace(/^SM /,'').replace(/ /g,''));
-      if(!allowed.some(c=>c===code[1]||(/\d$/.test(code[1])&&c.startsWith(code[1]))))continue;
+    const allowed=codes.map(c=>norm(c).replace(/^SM /,'').replace(/ /g,''));
+    let code, invalid=false;
+    while((code=rest.match(/^([A-Z]{1,3}\d{2,4}[A-Z0-9]*)(?: |$)/))) {
+      // A descrição pode listar vários modelos completos ou um código de fabricação.
+      if(!allowed.some(c=>c===code[1]||(/\d$/.test(code[1])&&c.startsWith(code[1]))) &&
+          !(allowShared&&/^[A-Z]{1,2}\d{2}[A-Z]?$/.test(code[1]))){invalid=true;break;}
       rest=rest.slice(code[1].length).trim();
+      if(/^(?:4G|5G)(?: |$)/.test(rest))rest=rest.replace(/^(?:4G|5G)\s*/,'');
     }
+    if(invalid)continue;
     // Reject another version after an otherwise matching base model.
     if(/^(?:PRO MAX|PRO|MAX|PLUS|MINI|ULTRA|5G|4G|FE|LITE|NEO|POWER|PLAY|S|I|[A-Z]{1,3}\d{2,4}|\d{2,4})(?: |$)/.test(rest))continue;
     return true;
   }
   return false;
+}
+function sharedModels(description, model) {
+  const selected=new Set(baseModel(model).split(' '));
+  const d=norm(description);
+  return (d.match(/\b[A-Z]{1,2}\d{2}[A-Z]?\b/g)||[]).some(m=>!selected.has(m)) ||
+    [...d.matchAll(/\b([A-Z]{1,2}\d{2}) (PLUS|FE|ULTRA|PRO|MINI|LITE)\b/g)]
+      .some(m=>selected.has(m[1])&&!selected.has(m[2]));
 }
 export function tierFor(row) {
   const d=row.description;
@@ -132,8 +145,13 @@ async function canonicalModel(env, brand, entered, origin) {
   const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!r.ok)return null;const catalog=await r.json();
   const key=BRANDS[brand]?.[0];if(!key||!Array.isArray(catalog[key]))return null;
-  const input=norm(entered);const hits=catalog[key].filter(([name,codes])=>norm(name)===input||codes.some(c=>norm(c)===input));
-  return hits.length===1?{name:hits[0][0],codes:hits[0][1]}:null;
+  const input=norm(entered);
+  // Um nome exato tem precedência sobre apelidos usados em outro modelo.
+  let hits=catalog[key].filter(([name])=>norm(name)===input);
+  if(!hits.length)hits=catalog[key].filter(([name])=>baseModel(name)===baseModel(entered));
+  if(!hits.length)hits=catalog[key].filter(([,codes])=>codes.some(c=>norm(c)===input));
+  if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
+  return {name:hits[0][0],codes:[...new Set(hits.flatMap(([,codes])=>codes))]};
 }
 async function review(env, brand, entered, origin) {
   const device=await canonicalModel(env,brand,entered,origin);if(!device)return {state:'model-unverified',options:[]};
@@ -149,13 +167,13 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes));
+  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes,true));
   const options=[];
   for(const tier of ['Super Premium','Premium','Econômica','Compatível']) {
     if(options.length>=3)break;
     const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
     if(!group.length)continue;const row=group[0],reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
-    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),cost:row.cost,reference,code:row.code,description:row.description});
+    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),shared:sharedModels(row.description,base),cost:row.cost,reference,code:row.code,description:row.description});
   }
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
@@ -186,6 +204,6 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame,shared})=>({tier,price,available,frame,shared}))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
