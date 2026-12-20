@@ -304,16 +304,19 @@ export function batteryDeviceTier(brand,model) {
   if(brand==='poco'&&/^F\d+(?: |$)/.test(m))return 'avancado';
   return 'intermediario';
 }
+// Regras comerciais da loja. O frete de urgência de agendamentos é independente.
+const batteryPricing={
+  basico:{fixed:180,freight:20,description:'Preço básico fixo de R$ 180 com a troca. Frete estimado incluído.'},
+  intermediario:{labor:130,freight:20,description:'Custo da bateria + R$ 130 de mão de obra + R$ 20 de frete estimado.'},
+  avancado:{combined:150,description:'Custo da bateria + R$ 150 de mão de obra e frete. Serviços complexos podem exigir revisão.'}
+};
 export function suggestedBatteryPrice(cost, reference=null, deviceTier='intermediario') {
   if(!Number.isFinite(cost)||cost<=0)return null;
-  const round=n=>Math.ceil(n/10)*10;
-  const rules={basico:{labor:80,factor:2},intermediario:{labor:100,factor:2.5},avancado:{labor:120,factor:2.5}};
-  const rule=Object.hasOwn(rules,deviceTier)?rules[deviceTier]:rules.intermediario;
-  const minimum=round(Math.max(180,cost+20+rule.labor));
-  const base=round(Math.max(minimum,cost*rule.factor));
-  const ceiling=cost>400?Math.floor(cost*2/10)*10:Infinity;
-  const target=Math.min(base,ceiling,Number.isFinite(reference)&&reference>0?Math.floor((reference+100)/10)*10:Infinity);
-  return target>=minimum?target:null;
+  const rule=Object.hasOwn(batteryPricing,deviceTier)?batteryPricing[deviceTier]:batteryPricing.intermediario;
+  if(rule.fixed && cost+rule.freight>=rule.fixed)return null;
+  const amount=rule.fixed || cost+(rule.combined||0)+(rule.labor||0)+(rule.freight||0);
+  // A referência de mercado é exibida para revisão, sem alterar a regra da loja.
+  return Math.round(amount*100)/100;
 }
 export function isBatteryPart(description) {
   const d=norm(description);
@@ -354,7 +357,7 @@ async function reviewBattery(env,brand,entered,origin) {
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
   }
   options.sort((a,b)=>(b.price??-1)-(a.price??-1));
-  return {state:options.length?'ok':'no-verified-options',model,deviceTier,options,
+  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier],options,
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }

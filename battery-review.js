@@ -27,14 +27,17 @@
       line('Consulta em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(data.checkedAt))+' (São Paulo).');
       const tierNames={basico:'Básica',intermediario:'Intermediária',avancado:'Avançada'};
       line('Faixa estimada do aparelho '+(tierNames[data.deviceTier]||'Intermediária')+'.');
+      line(data.pricing?.description||'Confirme a regra de preço com a equipe.');
       for(const o of data.options){
         const h=document.createElement('h3');h.textContent=o.tier;result.append(h);
         line('Custo da peça '+money(o.cost)+' · Código '+o.code+' · '+(o.available?'Em estoque':'Disponibilidade a confirmar')+(o.shared?' · Conferir compatibilidade':''));
         line(o.price?'Estimativa com troca '+money(o.price):'Preço exige revisão da margem.');
+        if(data.deviceTier==='basico'&&o.price)line('Após peça e frete estimado, restam '+money(o.price-o.cost-20)+' para mão de obra e demais despesas.');
+        if(o.price&&o.reference&&o.price>o.reference)line('A estimativa supera a referência publicada em '+money(o.price-o.reference)+'. Revise antes de confirmar.');
         line(o.reference?'Referência inicial de mercado '+money(o.reference)+' · Linha da bateria não identificada pela referência.':'Sem referência de mercado verificada para este modelo.');
       }
       if(data.marketUrl){const a=document.createElement('a');a.href=data.marketUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir referência de mercado';result.append(a);}
-      line('Frete estimado R$ 20. Mão de obra estimada '+(data.deviceTier==='basico'?'R$ 80':data.deviceTier==='avancado'?'R$ 120':'R$ 100')+'. A sugestão considera o custo da peça e o limite da referência de mercado, quando disponível. Confirme a margem antes do serviço.');
+      line('O preço de mercado é uma referência para comparação. Confirme o custo, a margem e a compatibilidade antes do serviço.');
     }catch{result.textContent='Não foi possível concluir a consulta. Tente novamente.';}
     finally{button.disabled=false;}
   };
