@@ -6,3 +6,5 @@ PUSH-SETUP.md
 
 docs/centralizacao.md
 scripts/check-central-config.mjs
+domain-redirect.js
+wrangler.jsonc
