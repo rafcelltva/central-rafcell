@@ -289,12 +289,36 @@ function rows(b){
   }
   return base;
 }
+const liveCache=new Map();let liveTimer=0,livePending='';
+function liveModels(b,value){
+  const raw=String(value||'').trim(),key=b+'|'+norm(raw);
+  if(!b||raw.length<3||raw.length>48||/[()]/.test(raw))return [];
+  if(!liveCache.has(key)&&livePending!==key){
+    clearTimeout(liveTimer);livePending=key;
+    liveTimer=setTimeout(async()=>{
+      livePending='';liveCache.set(key,[]);
+      try{
+        const response=await fetch('/api/device-search?'+new URLSearchParams({brand:b,q:raw}),{cache:'no-store'});
+        const data=await response.json();
+        if(response.ok&&Array.isArray(data.models))liveCache.set(key,data.models);
+      }catch{}
+      if(liveCache.size>100)liveCache.delete(liveCache.keys().next().value);
+      document.dispatchEvent(new Event('rafcell-device-catalog-ready'));
+    },450);
+  }
+  return liveCache.get(key)||[];
+}
 function searchModels(b,value){
   let q=norm(value);
   if(b==='Samsung')q=q.replace(/^(?:(?:samsung|galaxy))+/,'').replace(/^(sm[a-z0-9]+)ds$/, '$1');
-  return rows(b).filter(row=>!q||norm(row.label).includes(q)||((q.length>=5||q.startsWith('sm'))&&row.codes.some(code=>norm(code).includes(q)))).map(row=>{
+  const localMatches=rows(b).filter(row=>!q||norm(row.label).includes(q)||((q.length>=5||q.startsWith('sm'))&&row.codes.some(code=>norm(code).includes(q)))).map(row=>{
     const code=q&&!norm(row.label).includes(q)&&row.codes.find(c=>norm(c).includes(q));
     return row.label+(code?' ('+code+')':'');
+  });
+  const seen=new Set();
+  return [...localMatches,...liveModels(b,value)].filter(label=>{
+    const key=norm(label.replace(/\s*\([^)]*\)\s*$/,''));
+    if(seen.has(key))return false;seen.add(key);return true;
   });
 }
 function render(){
@@ -330,6 +354,7 @@ function loadCatalog(){
     .then(data=>{if(!data||!Array.isArray(data.samsung))throw Error();remote=data;lastLoadedDay=day;render();document.dispatchEvent(new Event('rafcell-device-catalog-ready'));})
     .catch(()=>{}).finally(()=>{loading=false;});
 }
+document.addEventListener('rafcell-device-catalog-ready',render);
 window.RafcellDeviceCatalog={brands:Array.from(brand.options,o=>o.value).filter(Boolean),search:searchModels,load:loadCatalog};
 loadCatalog();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadCatalog();});

@@ -27,14 +27,16 @@ const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPL
 const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
 // Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
 const verified5GNames=new Set(['motorola:G35']);
-const networkStem = model => baseModel(model).match(/^(.*) 5G$/)?.[1] || null;
+const verified4GNames=new Set(['samsung:A17']);
+const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
+const networkStem = model => networkModel(model)?.[1] || null;
 function supplierMatch(brand, model, description) {
-  const stem=networkStem(model), d=norm(description);
+  const network=networkModel(model), stem=network?.[1], d=norm(description);
   if(!stem)return {description:d,unconfirmed:false};
-  const explicit=new RegExp('(?:^| )'+esc(stem)+' 5G(?= |$)');
-  const has5G=explicit.test(d);
-  return {description:d.replace(new RegExp('((?:^| )'+esc(stem)+') 5G(?= |$)','g'),'$1'),
-    unconfirmed:!has5G&&!verified5GNames.has(brand+':'+stem)};
+  const versions=[...d.matchAll(new RegExp('(?:^| )'+esc(stem)+' ((?:4G|5G)(?: (?:4G|5G))*)(?= |$)','g'))].flatMap(m=>m[1].split(' '));
+  const target=network[2], hasVersion=versions.includes(target), mixed=versions.some(v=>v!==target);
+  return {description:d.replace(new RegExp('((?:^| )'+esc(stem)+') ((?:4G|5G)(?: (?:4G|5G))*)(?= |$)','g'),(all,prefix,list)=>list.split(' ').includes(target)?prefix:all),
+    unconfirmed:mixed||(!hasVersion&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
 async function readLimited(r, limit=1500000) {
@@ -55,6 +57,15 @@ async function publicPage(url) {
   const html=await readLimited(r);
   if(/(?:cf-chl-|challenge-platform|captcha|access denied)/i.test(html))throw Error('blocked');
   return html;
+}
+async function supplierPage(brand,term) {
+  const url=new URL(SUPPLIER);url.searchParams.set('pesquisa',term);
+  try{return await publicPage(url);}catch(error){
+    if(error?.message!=='too large')throw error;
+    const prefix=brand==='motorola'?'MOTO':brand==='samsung'?'SAMSUNG':BRANDS[brand][0].toUpperCase();
+    url.searchParams.set('pesquisa',prefix+' '+term);
+    return publicPage(url);
+  }
 }
 function plain(s) {
   return s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(\d+);/g,(_,n)=>Number(n)<128?String.fromCharCode(Number(n)):' ').replace(/\s+/g,' ').trim();
@@ -103,7 +114,7 @@ function sharedModels(description, model) {
 export function tierFor(row) {
   const d=row.description;
   if(/\b(WEFIX|EFIX|IFIX|DIAMOND|NACIONAL)\b/.test(d))return 'Super Premium';
-  if(/\bPREMIUM\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
+  if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
   if(/\bECONOMICA?\b/.test(d))return 'Econômica';
   return 'Compatível';
 }
@@ -111,6 +122,37 @@ export function isScreenPart(description) {
   const d=norm(description);
   if(/\b(FLEX|VIDRO|CAM|CAMP|CAMF|CAMFR|CAMERA|CAMERAS|PELICULA|LENTE|BIOM|BIOMETRIA|SENSOR|ALTO FAL|CAPA|TAMPA|PROTETOR|PROTECAO|ADESIVO|COLA|CARCACA|KIT)\b/.test(d))return false;
   return /\b(FRONTAL|DISPLAY|TELA)\b/.test(d)||/\bMODULO (?:LCD|OLED|AMOLED|DISPLAY|TELA)\b/.test(d);
+}
+const modelSuffixes=new Set(['PRO','PLUS','ULTRA','FE','MINI','MAX','LITE','POWER','PLAY','NEO','SE','CORE','PRIME','EDGE','S','T','X']);
+export function supplierNames(description, brand, query) {
+  const d=norm(description), q=baseModel(query), words=d.split(' '), terms=q.split(' '), found=new Set();
+  if(!BRANDS[brand]?.[1].test(d)||!isScreenPart(d)||!q)return [];
+  for(let i=0;i<=words.length-terms.length;i++) {
+    if(!terms.slice(0,-1).every((t,j)=>words[i+j]===t))continue;
+    const last=words[i+terms.length-1], requested=terms.at(-1);
+    if(!last?.startsWith(requested)||/^\d/.test(last.slice(requested.length)))continue;
+    let name=[...terms.slice(0,-1),last].join(' '), j=i+terms.length;
+    while(j<words.length&&modelSuffixes.has(words[j]))name+=' '+words[j++];
+    const versions=[];while(j<words.length&&/^(4G|5G)$/.test(words[j]))versions.push(words[j++]);
+    if(versions.length)for(const v of new Set(versions))found.add(name+' '+v);else found.add(name);
+  }
+  return [...found];
+}
+function displayModel(brand, name) {
+  const prefix=brand==='samsung'?'Galaxy':brand==='motorola'?'Moto':brand==='apple'?'':BRANDS[brand][0];
+  return !prefix||norm(name).startsWith(norm(prefix)+' ')?name:prefix+' '+name;
+}
+async function searchSupplierModels(url) {
+  const brand=String(url.searchParams.get('brand')||'').toLowerCase().trim();
+  const q=String(url.searchParams.get('q')||'').trim();
+  if(!Object.hasOwn(BRANDS,brand)||q.length<3||q.length>48||!/^[\p{L}\p{N} .+/-]+$/u.test(q))return json({models:[]},400);
+  const term=baseModel(q);if(term.length<3||term.length>40)return json({models:[]});
+  try {
+    const rows=parseRows(await supplierPage(brand,term));
+    const names=[...new Set(rows.flatMap(r=>supplierNames(r.description,brand,term)))];
+    const filtered=names.filter(n=>!names.some(other=>other===n+' 4G'||other===n+' 5G'));
+    return json({models:filtered.slice(0,30).map(n=>displayModel(brand,n))});
+  } catch {return json({models:[],unavailable:true});}
 }
 export function suggestedPrice(cost, reference=null) {
   if(!Number.isFinite(cost)||cost<=0)return null;
@@ -155,6 +197,7 @@ function matchingReference(tier, offers) {
   return p.length?Math.min(...p):null;
 }
 async function canonicalModel(env, brand, entered, origin) {
+  entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
   if(brand==='apple') {
     const a=norm(entered);return /^IPHONE (?:SE(?: [123])?|[6-9]S?|1[0-9]E?)(?: PLUS| MINI| PRO| PRO MAX| MAX| E)?$/.test(a)?{name:a,codes:[]}:null;
   }
@@ -168,7 +211,17 @@ async function canonicalModel(env, brand, entered, origin) {
   if(!hits.length)hits=catalog[key].filter(([,codes])=>codes.some(c=>norm(c)===input));
   if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
     hits=catalog[key].filter(([name])=>baseModel(name)==='G35 5G');
+  if(!hits.length&&networkModel(entered)?.[2]==='4G') {
+    const stem=networkStem(entered);
+    hits=catalog[key].filter(([name])=>baseModel(name)===stem);
+    if(hits.length===1)return {name:hits[0][0]+' 4G',codes:hits[0][1]};
+  }
+  // O catálogo local pode estar incompleto. A consulta posterior exige uma frontal
+  // do fornecedor com marca e modelo correspondentes antes de retornar preços.
+  if(!hits.length&&/\d/.test(baseModel(entered))&&/^[A-Z0-9]+(?: [A-Z0-9]+){0,6}$/.test(baseModel(entered))&&baseModel(entered).length<=48)
+    return {name:entered,codes:[]};
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
+  if(verified4GNames.has(brand+':'+baseModel(hits[0][0])))return {name:hits[0][0]+' 4G',codes:hits[0][1]};
   return {name:hits[0][0],codes:[...new Set(hits.flatMap(([,codes])=>codes))]};
 }
 async function review(env, brand, entered, origin) {
@@ -176,9 +229,8 @@ async function review(env, brand, entered, origin) {
   const model=device.name;
   const stem=networkStem(model), base=stem||matchModel(brand,model);
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
-  const u=new URL(SUPPLIER);u.searchParams.set('pesquisa',search);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
-  const [supplier,market]=await Promise.allSettled([publicPage(u),publicPage(marketUrl)]);
+  const [supplier,market]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl)]);
   if(supplier.status!=='fulfilled'){
     const reason=String(supplier.reason?.message||'network');
     const detail=/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network';
@@ -210,6 +262,7 @@ async function adminAuthorized(env, token, origin) {
 }
 export async function handleScreenQuote(request,env) {
   const u=new URL(request.url), admin=u.pathname==='/api/screen-review';
+  if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u):json({state:'method-not-allowed'},405);
   if(!['/api/screen-quote','/api/screen-review'].includes(u.pathname))return null;
   if((admin&&request.method!=='POST')||(!admin&&request.method!=='GET'))return json({state:'method-not-allowed'},405);
   let p;
@@ -219,7 +272,9 @@ export async function handleScreenQuote(request,env) {
     try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
     if(!await adminAuthorized(env,p.token,u.origin))return json({state:'unauthorized'},401);
   }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
-  const brand=String(p.brand||'').toLowerCase().trim(),model=String(p.model||'').trim();
+  const brand=String(p.brand||'').toLowerCase().trim(),model=String(p.model||'').trim()
+    .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
+    .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
     const result=await review(env,brand,model,u.origin);

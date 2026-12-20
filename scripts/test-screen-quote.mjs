@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseRows,matchesModel,tierFor,isScreenPart,suggestedPrice,parseMarket,handleScreenQuote} from '../screen-quote-worker.js';
+import {parseRows,matchesModel,tierFor,isScreenPart,suggestedPrice,parseMarket,handleScreenQuote,supplierNames} from '../screen-quote-worker.js';
 
 const row=(code,desc,price,qty)=>`<tr><td><button>${code}</button></td><td><button>${desc}</button></td><td>R$ ${price}</td><td><span>${qty}</span></td></tr>`;
 const supplier=row('M3155','FRONTAL MOTO G34 CA','75,00',10)+row('42506','FRONTAL MOTO G34 WEFIX','95,00',5)+row('38006','FRONTAL MOTO G34 COM ARO PREMIUM','90,00',0);
@@ -118,5 +118,27 @@ try {
   const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand:'Samsung',model:'Galaxy A14 5G'})),envNetwork)).json();
   assert.deepEqual(r.options.map(o=>[o.tier,o.shared,o.price]),[['Super Premium',false,290],['Premium',true,210]]);
   assert.ok(!r.options.some(o=>o.price===350),'não deve incluir a tela explicitamente 4G');
+} finally {globalThis.fetch=original;}
+assert.deepEqual(supplierNames('FRONTAL MOTO G10 G20 G30 CA','motorola','G10'),['G10']);
+assert.deepEqual(supplierNames('FRONTAL SAMSUNG A17 4G 5G OLED PREM','samsung','A17'),['A17 4G','A17 5G']);
+assert.deepEqual(supplierNames('FRONTAL MOTO G100','motorola','G10'),[]);
+assert.deepEqual(supplierNames('PLACA CARGA SAMSUNG A17 5G','samsung','A17'),[]);
+const envMissing={ASSETS:{fetch:async()=>Response.json({motorola:[['moto g10 power',['XT2117']]],samsung:[['Galaxy A17',['SM-A175F']],['Galaxy A17 5G',['SM-A176B']]]})}};
+globalThis.fetch=async url=>{
+  const u=new URL(url);
+  if(u.hostname!=='consultaestoque.app.br')return new Response('',{status:404});
+  const q=u.searchParams.get('pesquisa');
+  if(q==='MOTO G10')return new Response(row('M3045','FRONTAL MOTO G10 G20 G30 CA','65,00',7));
+  if(q==='A17')return new Response(row('45924','FRONTAL SAMSUNG A17 4G COM ARO OLED PREMIUM','210,00',2)+
+    row('45815','FRONTAL SAMSUNG A17 5G COM ARO NACIONAL WEFIX','350,00',1));
+  return new Response('');
+};
+try {
+  const lookup=async(brand,model)=>await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?'+new URLSearchParams({brand,model})),envMissing)).json();
+  const g=await lookup('Motorola','Moto G10');assert.equal(g.state,'ok');assert.equal(g.options[0].shared,true);
+  const a=await lookup('Samsung','Galaxy A17 4G (SM-A175F)');assert.equal(a.options[0].tier,'Premium');assert.equal(a.options[0].price,470);
+  const b=await lookup('Samsung','Galaxy A17 5G (SM-A176B)');assert.equal(b.options[0].tier,'Super Premium');
+  const search=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/device-search?brand=Samsung&q=A17'),envMissing)).json();
+  assert.deepEqual(search.models,['Galaxy A17 4G','Galaxy A17 5G']);
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');
