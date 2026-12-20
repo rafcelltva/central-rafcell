@@ -912,9 +912,27 @@ body:has(#home.hidden) .global-board {opacity:.18}
 #screenQuote h3{margin:0 0 8px}#screenQuote p,#screenQuote small{line-height:1.45;color:#bed5e5}
 #screenQuote .screen-choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;margin:8px 0;padding:12px;text-align:left;border:1px solid #426783;background:#172d40;border-radius:10px;color:#fff}
 #screenQuote .screen-choice[aria-pressed=true]{border-color:#68cbff;box-shadow:0 0 0 2px #2589bf55;background:#174261}
-#screenQuote .screen-choice.is-recommended{border:1px solid #49d98a;background:linear-gradient(110deg,#153e32,#172d40 75%);box-shadow:0 0 0 1px #40d78355,0 0 18px #2bcf7955;animation:rafcellRecommendedGlow 4s ease-in-out infinite}
-#screenQuote .screen-choice.is-recommended[aria-pressed=true]{border-color:#82f5b4;box-shadow:0 0 0 2px #4ce291,0 0 20px #2bcf7980}
-@keyframes rafcellRecommendedGlow{0%,100%{box-shadow:0 0 0 1px #40d78355,0 0 14px #2bcf7940}50%{box-shadow:0 0 0 1px #40d78388,0 0 21px #2bcf7966}}
+#screenQuote .screen-choice.is-recommended{
+  position:relative;isolation:isolate;
+  padding:14px;border:2px solid #54e49b;
+  background:linear-gradient(115deg,#184a37 0%,#173a35 45%,#172d40 100%);
+  box-shadow:0 0 0 2px #44d78a55,0 0 18px #27d77b55,inset 0 0 14px #35ce7320;
+  animation:rafcellRecommendedGlow 4.5s ease-in-out infinite
+}
+#screenQuote .screen-choice.is-recommended::before{
+  content:"";position:absolute;top:0;left:12px;right:12px;height:2px;
+  background:linear-gradient(90deg,transparent,#a1ffc8,transparent);
+  pointer-events:none
+}
+#screenQuote .screen-choice.is-recommended strong{color:#b0ffd0;font-size:1.08em}
+#screenQuote .screen-choice.is-recommended[aria-pressed=true]{
+  border-color:#a3ffc5;box-shadow:0 0 0 3px #55e99c99,0 0 24px #2bcf7970;
+  animation:none
+}
+@keyframes rafcellRecommendedGlow{
+  0%,100%{box-shadow:0 0 0 2px #44d78a55,0 0 16px #27d77b45,inset 0 0 12px #35ce7318}
+  50%{box-shadow:0 0 0 2px #66efa577,0 0 23px #27d77b66,inset 0 0 17px #35ce7328}
+}
 @media(prefers-reduced-motion:reduce){#screenQuote .screen-choice.is-recommended{animation:none}}
 #screenQuote .screen-choice:focus-visible{outline:2px solid #8cdbff;outline-offset:2px}
 #screenPrices [hidden],#screenContactLink[hidden]{display:none!important}
