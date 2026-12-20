@@ -266,6 +266,18 @@ async function adminAuthorized(env, token, origin) {
     const j=await r.json();return r.ok&&j.ok===true&&!!j.duracoes;
   }catch{return false}
 }
+// A referência pública muda se a peça, o custo ou a estimativa mudar.
+async function publicScreenOption(brand, model, option) {
+  const {tier,label,price,available,frame,shared}=option;
+  const confirmed=available&&!shared&&Number.isFinite(price)&&price>0;
+  let quoteId=null;
+  if(confirmed){
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame]));
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId};
+}
 export async function handleScreenQuote(request,env) {
   const u=new URL(request.url), admin=u.pathname==='/api/screen-review';
   if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u):json({state:'method-not-allowed'},405);
@@ -285,6 +297,6 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:result.options.map(({tier,label,price,available,frame,shared})=>({tier,label,price,available,frame,shared}))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
