@@ -156,3 +156,20 @@ try {
     ['Super Premium',1060,false],['Premium OLED',560,true],['Premium',310,true]]);
 } finally {globalThis.fetch=original;}
 console.log('Testes de orçamento de telas concluídos.');
+
+// Galaxy A03 do catálogo não é A03 Core ou A03S. Preferir a referência exata à compartilhada.
+const a03Rows=row('M2013','FRONTAL SAMSUNG A035F A03 CA','70,00',7)+
+ row('32486','FRONTAL SAMSUNG A02S A03S A03 A035F WEFIX','75,00',1)+
+ row('32290','FRONTAL SAMSUNG A03 A035F COM ARO WEFIX','110,00',0)+
+ row('30743','FRONTAL SAMSUNG A03 CORE A032F COM ARO PREMIUM','85,00',0)+
+ row('45039','FRONTAL SAMSUNG A03 CORE PREMIUM PREDADOR','65,00',0)+
+ row('31360','FRONTAL SAMSUNG A03 A035F CA','75,00',0);
+const envA03={ASSETS:{fetch:async()=>Response.json({samsung:[['Galaxy A03',['SM-A035F','SM-A035G','SM-A035M']],['Galaxy A03 Core',['SM-A032F','SM-A032M']]]})}};
+assert.equal(matchesModel('FRONTAL SAMSUNG A03 CORE A032F COM ARO PREMIUM','Galaxy A03',['SM-A035F'],true),false);
+assert.equal(matchesModel('FRONTAL SAMSUNG A03 CORE A032F COM ARO PREMIUM','Galaxy A03 Core',['SM-A032F'],true),true);
+globalThis.fetch=async url=>new URL(url).hostname==='consultaestoque.app.br'?new Response(a03Rows):new Response('',{status:404});
+try {
+ const r=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy%20A03'),envA03)).json();
+ assert.equal(r.state,'ok');
+ assert.deepEqual(r.options.map(o=>[o.tier,o.price,o.available,o.shared]),[['Super Premium',270,false,false],['Compatível',180,true,false]]);
+} finally {globalThis.fetch=original;}
