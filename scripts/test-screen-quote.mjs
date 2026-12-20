@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import {parseRows,matchesModel,tierFor,isScreenPart,suggestedPrice,parseMarket,handleScreenQuote,supplierNames} from '../screen-quote-worker.js';
+import {parseRows,matchesModel,tierFor,isScreenPart,suggestedPrice,parseMarket,handleScreenQuote,supplierNames,supplierDevices} from '../screen-quote-worker.js';
 
 const row=(code,desc,price,qty)=>`<tr><td><button>${code}</button></td><td><button>${desc}</button></td><td>R$ ${price}</td><td><span>${qty}</span></td></tr>`;
 const supplier=row('M3155','FRONTAL MOTO G34 CA','75,00',10)+row('42506','FRONTAL MOTO G34 WEFIX','95,00',5)+row('38006','FRONTAL MOTO G34 COM ARO PREMIUM','90,00',0);
 const market=(model,name,price)=>'<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'Service',serviceType:'Troca de tela',isRelatedTo:{model},offers:[{'@type':'Offer',name,price,priceCurrency:'BRL'}]}]})+'</script>';
 assert.equal(parseRows(supplier).length,3);
+assert.deepEqual(supplierDevices(parseRows(row('M1700','FRONTAL MOTO G17 COM ARO','75,00',1)+row('M1701','FRONTAL MOTO G17 POWER','95,00',1)),'G17').map(d=>d.label).sort(),['Moto G17','Moto G17 POWER'].sort());
+assert.equal(supplierDevices(parseRows(row('A1700','FRONTAL SAMSUNG A17','75,00',1)),'A17')[0].brand,'Samsung');
 for(const part of ['MODULO CAMP SAMSUNG S24 FE','CAM FRONTAL S24 FE','FLEX DISPLAY S24 FE','VIDRO TELA S24 FE','KIT TELA S24 FE'])assert.equal(isScreenPart(part),false);
 for(const part of ['FRONTAL SAMSUNG S24 FE COM ARO','DISPLAY MOTO G04','MODULO OLED SAMSUNG S24'])assert.equal(isScreenPart(part),true);
 assert.equal(tierFor(parseRows(supplier)[0]),'Premium');

@@ -45,6 +45,17 @@ def build_catalog(raw):
             codes.add(code)
     if count < 10000 or len(groups.get("samsung", {})) < 50:
         raise ValueError("Device list is unexpectedly small; keeping existing catalog")
+    # Nomes e códigos confirmados nas declarações de conformidade da Motorola.
+    # Conserva os modelos enquanto a lista do Google Play ainda não os inclui.
+    curated = {
+        "moto g15": {"XT2521-3"}, "moto g15 power": {"XT2521-5"},
+        "moto g17": {"XT2623-1"}, "moto g17 power": {"XT2623-4"},
+    }
+    motorola = groups.setdefault("motorola", {})
+    existing = {name.casefold(): name for name in motorola}
+    for name, codes in curated.items():
+        target = existing.get(name.casefold(), name)
+        motorola.setdefault(target, set()).update(codes)
     result = {}
     for brand, names in sorted(groups.items()):
         result[brand] = [

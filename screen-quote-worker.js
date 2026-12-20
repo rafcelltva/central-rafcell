@@ -149,12 +149,29 @@ function displayModel(brand, name) {
   const prefix=brand==='samsung'?'Galaxy':brand==='motorola'?'Moto':brand==='apple'?'':BRANDS[brand][0];
   return !prefix||norm(name).startsWith(norm(prefix)+' ')?name:prefix+' '+name;
 }
+const brandLabels={samsung:'Samsung',motorola:'Motorola',apple:'Apple','xiaomi / redmi':'Xiaomi / Redmi',poco:'POCO',realme:'Realme',nokia:'Nokia',lg:'LG',asus:'Asus',honor:'Honor',huawei:'Huawei',oppo:'Oppo',vivo:'Vivo',infinix:'Infinix',tecno:'Tecno',sony:'Sony',google:'Google',blackview:'Blackview',doogee:'Doogee',hotwav:'Hotwav','multilaser / multi':'Multilaser / Multi',positivo:'Positivo'};
+export function supplierDevices(rows,term){
+  const found=new Map();
+  for(const row of rows)for(const [brand,[,pattern]] of Object.entries(BRANDS)){
+    if(!pattern.test(row.description))continue;
+    for(const name of supplierNames(row.description,brand,term)){
+      const label=displayModel(brand,name),key=brand+'|'+norm(label);
+      found.set(key,{brand:brandLabels[brand],label});
+    }
+  }
+  const devices=[...found.values()];
+  return devices.filter(d=>!devices.some(o=>o.brand===d.brand&&(norm(o.label)===norm(d.label)+' 4G'||norm(o.label)===norm(d.label)+' 5G'))).slice(0,30);
+}
 async function searchSupplierModels(url) {
   const brand=String(url.searchParams.get('brand')||'').toLowerCase().trim();
   const q=String(url.searchParams.get('q')||'').trim();
-  if(!Object.hasOwn(BRANDS,brand)||q.length<3||q.length>48||!/^[\p{L}\p{N} .+/-]+$/u.test(q))return json({models:[]},400);
+  if((brand!=='auto'&&!Object.hasOwn(BRANDS,brand))||q.length<3||q.length>48||!/^[\p{L}\p{N} .+/-]+$/u.test(q))return json({models:[]},400);
   const term=baseModel(q);if(term.length<3||term.length>40)return json({models:[]});
   try {
+    if(brand==='auto'){
+      const target=new URL(SUPPLIER);target.searchParams.set('pesquisa',term);
+      return json({devices:supplierDevices(parseRows(await publicPage(target)),term)});
+    }
     const rows=parseRows(await supplierPage(brand,term));
     const names=[...new Set(rows.flatMap(r=>supplierNames(r.description,brand,term)))];
     const filtered=names.filter(n=>!names.some(other=>other===n+' 4G'||other===n+' 5G'));

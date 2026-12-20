@@ -19,7 +19,7 @@ class El{
 const els={brand:new El(['',...brands]),model:new El(),modelResults:new El(),catalogStatus:new El(),manualModel:new El(),details:new El()};
 const doc=new El();doc.createElement=()=>new El();
 const win={};const ctx={window:win,document:doc,Event:Ev,$:id=>els[id],saveDraft:()=>{},setTimeout,clearTimeout,
- fetch:async url=>({ok:true,json:async()=>String(url).includes('device-catalog')?catalog:{models:[]}}),Date,Map,Set,Array,String,console};
+ fetch:async url=>({ok:true,json:async()=>String(url).includes('device-catalog')?catalog:{models:[],devices:[]}}),Date,Map,Set,Array,String,console,AbortController,URLSearchParams};
 vm.runInNewContext(source,ctx);
 const type=(value,model=els.model)=>{model.value=value;model.dispatchEvent(new Ev('input'));};
 type('G15');assert.equal(els.brand.value,'','G15 exige seleção');
@@ -28,6 +28,11 @@ assert.ok(els.modelResults.children.some(x=>/Moto G15 Power$/i.test(x.textConten
 assert.equal(win.RafcellDeviceCatalog.mountPicker===undefined,false);
 els.modelResults.children.find(x=>/Moto G15 Power$/i.test(x.textContent)).click();
 assert.equal(els.brand.value,'Motorola');assert.match(els.model.value,/G15 Power/i);
+type('G17');assert.equal(els.brand.value,'');
+assert.ok(els.modelResults.children.some(x=>/Moto G17$/i.test(x.textContent)));
+assert.ok(els.modelResults.children.some(x=>/Moto G17 Power$/i.test(x.textContent)));
+els.modelResults.children.find(x=>/Moto G17 Power$/i.test(x.textContent)).click();
+assert.equal(els.brand.value,'Motorola');assert.match(els.model.value,/G17 Power/i);
 type('iPhone 11');assert.equal(els.brand.value,'');
 els.modelResults.children.find(x=>/iPhone 11$/i.test(x.textContent)).click();
 assert.equal(els.brand.value,'Apple');
