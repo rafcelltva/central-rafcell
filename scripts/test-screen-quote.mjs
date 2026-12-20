@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import {parseRows,matchesModel,tierFor,suggestedPrice,parseMarket,handleScreenQuote} from '../screen-quote-worker.js';
+import {parseRows,matchesModel,tierFor,isScreenPart,suggestedPrice,parseMarket,handleScreenQuote} from '../screen-quote-worker.js';
 
 const row=(code,desc,price,qty)=>`<tr><td><button>${code}</button></td><td><button>${desc}</button></td><td>R$ ${price}</td><td><span>${qty}</span></td></tr>`;
 const supplier=row('M3155','FRONTAL MOTO G34 CA','75,00',10)+row('42506','FRONTAL MOTO G34 WEFIX','95,00',5)+row('38006','FRONTAL MOTO G34 COM ARO PREMIUM','90,00',0);
 const market=(model,name,price)=>'<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'Service',serviceType:'Troca de tela',isRelatedTo:{model},offers:[{'@type':'Offer',name,price,priceCurrency:'BRL'}]}]})+'</script>';
 assert.equal(parseRows(supplier).length,3);
+for(const part of ['MODULO CAMP SAMSUNG S24 FE','CAM FRONTAL S24 FE','FLEX DISPLAY S24 FE','VIDRO TELA S24 FE','KIT TELA S24 FE'])assert.equal(isScreenPart(part),false);
+for(const part of ['FRONTAL SAMSUNG S24 FE COM ARO','DISPLAY MOTO G04','MODULO OLED SAMSUNG S24'])assert.equal(isScreenPart(part),true);
 assert.equal(tierFor(parseRows(supplier)[0]),'Premium');
 assert.equal(tierFor(parseRows(supplier)[1]),'Super Premium');
 assert.equal(matchesModel('FRONTAL SAMSUNG A14 5G PREMIUM','Galaxy A14'),false);

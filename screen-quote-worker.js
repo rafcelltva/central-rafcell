@@ -96,6 +96,11 @@ export function tierFor(row) {
   if(/\bECONOMICA?\b/.test(d))return 'Econômica';
   return 'Compatível';
 }
+export function isScreenPart(description) {
+  const d=norm(description);
+  if(/\b(FLEX|VIDRO|CAM|CAMP|CAMF|CAMFR|CAMERA|CAMERAS|PELICULA|LENTE|BIOM|BIOMETRIA|SENSOR|ALTO FAL|CAPA|TAMPA|PROTETOR|PROTECAO|ADESIVO|COLA|CARCACA|KIT)\b/.test(d))return false;
+  return /\b(FRONTAL|DISPLAY|TELA)\b/.test(d)||/\bMODULO (?:LCD|OLED|AMOLED|DISPLAY|TELA)\b/.test(d);
+}
 export function suggestedPrice(cost, reference=null) {
   if(!Number.isFinite(cost)||cost<=0)return null;
   const ceil10=n=>Math.ceil(n/10)*10;
@@ -167,7 +172,7 @@ async function review(env, brand, entered, origin) {
   }
   const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes,true));
+  const candidates=rows.filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base,device.codes,true));
   const options=[];
   for(const tier of ['Super Premium','Premium','Econômica','Compatível']) {
     if(options.length>=3)break;
