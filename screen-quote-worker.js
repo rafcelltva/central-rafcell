@@ -384,13 +384,14 @@ export function batteryDeviceTier(brand,model) {
   return null;
 }
 const batteryPricing={
-  basico:{serviceFee:100,description:'Gama baixa. Adicional de R$ 100, incluindo frete estimado.'},
+  basico:{serviceFee:100,minimum:180,description:'Gama baixa. Adicional de R$ 100, incluindo frete estimado. Valor mínimo com troca de R$ 180.'},
   intermediario:{serviceFee:150,description:'Gama média. Adicional de R$ 150, incluindo frete estimado.'},
   avancado:{serviceFee:200,description:'Gama alta. Adicional de R$ 200, incluindo frete estimado.'}
 };
 export function suggestedBatteryPrice(cost, reference=null, deviceTier=null) {
   if(!Number.isFinite(cost)||cost<=0||!Object.hasOwn(batteryPricing,deviceTier))return null;
-  return Math.round((cost+batteryPricing[deviceTier].serviceFee)*100)/100;
+  const rule=batteryPricing[deviceTier];
+  return Math.max(rule.minimum||0,Math.round((cost+rule.serviceFee)*100)/100);
 }
 export function isBatteryPart(description) {
   const d=norm(description);

@@ -32,7 +32,10 @@
         const h=document.createElement('h3');h.textContent=o.tier;result.append(h);
         line('Custo da peça '+money(o.cost)+' · Código '+o.code+' · '+(o.available?'Em estoque':'Disponibilidade a confirmar')+(o.shared?' · Conferir compatibilidade':''));
         line(o.price?'Estimativa com troca '+money(o.price):'Confirme a gama antes de calcular o valor.');
-        if(data.pricing&&o.price)line('Peça '+money(o.cost)+' + adicional com frete '+money(data.pricing.serviceFee)+' = '+money(o.price)+'.');
+        if(data.pricing&&o.price){
+          const subtotal=Math.round((o.cost+data.pricing.serviceFee)*100)/100;
+          line('Peça '+money(o.cost)+' + adicional com frete '+money(data.pricing.serviceFee)+' = '+money(subtotal)+'.'+(o.price>subtotal?' Aplicado o mínimo de '+money(o.price)+'.':''));
+        }
         if(o.price&&o.reference&&o.price>o.reference)line('A estimativa supera a referência publicada em '+money(o.price-o.reference)+'. Revise antes de confirmar.');
         line(o.reference?'Referência inicial de mercado '+money(o.reference)+' · Linha da bateria não identificada pela referência.':'Sem referência de mercado verificada para este modelo.');
       }
