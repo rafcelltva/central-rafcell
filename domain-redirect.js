@@ -2,7 +2,7 @@ import { handleScreenQuote } from "./screen-quote-worker.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (["/api/screen-quote", "/api/screen-review", "/api/device-search"].includes(url.pathname)) {
+    if (["/api/screen-quote", "/api/screen-review", "/api/battery-quote", "/api/battery-review", "/api/device-search"].includes(url.pathname)) {
       return handleScreenQuote(request, env);
     }
     const trackingOnly = [...url.searchParams.keys()].every(

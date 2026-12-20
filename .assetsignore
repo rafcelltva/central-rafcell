@@ -11,3 +11,4 @@ wrangler.jsonc
 screen-quote-worker.js
 scripts/test-screen-quote.mjs
 docs/screen-quote.md
+scripts/test-battery-quote.mjs

@@ -11,6 +11,8 @@
       "/",
       "/api/screen-quote",
       "/api/screen-review",
+      "/api/battery-quote",
+      "/api/battery-review",
       "/api/device-search"
     ]
   }

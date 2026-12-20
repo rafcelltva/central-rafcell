@@ -195,18 +195,18 @@ function slugFor(brand, model) {
   if(brand==='xiaomi / redmi')return 'xiaomi-'+slug(m);
   return BRANDS[brand] ? BRANDS[brand][0]+'-'+slug(m) : '';
 }
-export function parseMarket(html, brand, model) {
+export function parseMarket(html, brand, model, service='tela') {
   const out=[];
   for(const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     let j;try{j=JSON.parse(m[1])}catch{continue}
     const items=Array.isArray(j)?j:(j['@graph']||[j]);
     for(const s of items) {
-      if(s['@type']!=='Service'||!/^TROCA DE TELA$/i.test(String(s.serviceType||'').trim()))continue;
+      if(s['@type']!=='Service'||norm(s.serviceType)!=='TROCA DE '+(service==='bateria'?'BATERIA':'TELA'))continue;
       let source=norm(s.isRelatedTo?.model||'');
       const wanted=matchModel(brand,model);
       if(brand==='motorola'&&wanted==='G34')source=source.replace(/\bG34 5G\b/,'G34');
       if(!source || !matchesModel(source,wanted) || !BRANDS[brand][1].test(source))continue;
-      for(const o of (Array.isArray(s.offers)?s.offers:[])) {
+      for(const o of (Array.isArray(s.offers)?s.offers:s.offers?[s.offers]:[])) {
         const price=Number(o.price);
         if(o.priceCurrency==='BRL'&&price>=50&&price<=10000)out.push({price,name:norm(o.name||''),description:norm(o.description||'')});
       }
@@ -286,6 +286,58 @@ async function review(env, brand, entered, origin) {
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
+// Valores de referência da loja. Ajuste aqui quando o custo de serviço mudar.
+export function suggestedBatteryPrice(cost, reference=null) {
+  if(!Number.isFinite(cost)||cost<=0)return null;
+  const round=n=>Math.ceil(n/10)*10;
+  const minimum=round(cost+20+100); // frete estimado e mão de obra
+  const base=round(Math.max(minimum,cost*2.5));
+  const ceiling=cost>400?Math.floor(cost*2/10)*10:Infinity;
+  const target=Math.min(base,ceiling,Number.isFinite(reference)&&reference>0?Math.floor((reference+100)/10)*10:Infinity);
+  return target>=minimum?target:null;
+}
+export function isBatteryPart(description) {
+  const d=norm(description);
+  return /\bBATERIA\b/.test(d)&&! /\b(CARREGADOR|CARREGADORES|FLEX|TAMPA|ADESIVO|COLA|PLACA|CONECTOR|CONEXAO|CAPA|SUPORTE|CABO|TESTADOR|KIT|PELICULA)\b/.test(d);
+}
+function batteryTier(description) {
+  const d=norm(description);
+  return /\bORIGINAL\b/.test(d)?'Original informada':/\bPREMIUM\b/.test(d)?'Premium':'Compatível';
+}
+async function reviewBattery(env,brand,entered,origin) {
+  const device=await canonicalModel(env,brand,entered,origin);
+  if(!device)return {state:'model-unverified',options:[]};
+  const model=device.name,stem=networkStem(model),base=stem||matchModel(brand,model);
+  const search=stem||(brand==='motorola'?'MOTO '+base:base);
+  const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
+  const [supplier,market]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl)]);
+  if(supplier.status!=='fulfilled') {
+    const reason=String(supplier.reason?.message||'network');
+    return {state:'supplier-unavailable',detail:/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network',options:[]};
+  }
+  const rows=parseRows(supplier.value);
+  if(!rows.length)return {state:'supplier-unavailable',detail:'format',options:[]};
+  const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model,'bateria'):[];
+  // Uma oferta pública de serviço pode não identificar a linha da bateria.
+  // Serve como referência inicial do modelo, com essa limitação no painel.
+  const reference=offers.length?Math.min(...offers.map(o=>o.price)):null;
+  const matches=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description),shared:sharedModels(r.description,base)}))
+    .filter(r=>isBatteryPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
+  const options=[];
+  for(const tier of ['Original informada','Premium','Compatível']) {
+    const group=matches.filter(r=>batteryTier(r.description)===tier).sort((a,b)=>
+      Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(b.stock>0)-Number(a.stock>0)||
+      Number(a.shared)-Number(b.shared)||a.cost-b.cost);
+    if(!group.length)continue;
+    const row=group[0],price=suggestedBatteryPrice(row.cost,reference);
+    options.push({tier,price,available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.shared,
+      versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
+  }
+  options.sort((a,b)=>(b.price??-1)-(a.price??-1));
+  return {state:options.length?'ok':'no-verified-options',model,options,
+    marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
+    checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
+}
 async function adminAuthorized(env, token, origin) {
   if(typeof token!=='string'||!/^[a-f0-9-]{50,90}$/i.test(token))return false;
   try {
@@ -302,16 +354,17 @@ async function publicScreenOption(brand, model, option) {
   const confirmed=!option.versionUnconfirmed&&Number.isFinite(price)&&price>0;
   let quoteId=null;
   if(confirmed){
-    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared]));
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(option.kind?[option.kind]:[])]));
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
   return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId};
 }
 export async function handleScreenQuote(request,env) {
-  const u=new URL(request.url), admin=u.pathname==='/api/screen-review';
+  const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
+    admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
   if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u):json({state:'method-not-allowed'},405);
-  if(!['/api/screen-quote','/api/screen-review'].includes(u.pathname))return null;
+  if(!['/api/screen-quote','/api/screen-review','/api/battery-quote','/api/battery-review'].includes(u.pathname))return null;
   if((admin&&request.method!=='POST')||(!admin&&request.method!=='GET'))return json({state:'method-not-allowed'},405);
   let p;
   if(admin) {
@@ -325,7 +378,7 @@ export async function handleScreenQuote(request,env) {
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
-    const result=await review(env,brand,model,u.origin);
+    const result=await (battery?reviewBattery:review)(env,brand,model,u.origin);
     if(admin)return json(result);
     return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}

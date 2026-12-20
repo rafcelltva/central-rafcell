@@ -4,8 +4,9 @@
   if(!panel||!page)return;
   const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
   let seq=0, chosen=null, signature='', timer, controller;
-  const eligible=()=>typeof service!=='undefined'&&service==='Troca de tela';
-  const key=()=>el('brand').value+'|'+el('model').value.trim();
+  const battery=()=>typeof service!=='undefined'&&service==='Troca de bateria';
+  const eligible=()=>typeof service!=='undefined'&&(service==='Troca de tela'||battery());
+  const key=()=>String(service)+'|'+el('brand').value+'|'+el('model').value.trim();
   const visible=()=>!page.classList.contains('hidden');
   const alert=message=>{el('screenPriceAlert').textContent=message;};
   function clearChoice(){chosen=null;signature='';panel.replaceChildren();el('screenSelected').textContent='';}
@@ -25,7 +26,7 @@
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
     for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'25',height:'25','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v);
     const shape=(tag,attrs)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);};
-    if(tier==='Super Premium') {
+    if(tier==='Super Premium'||tier==='Original informada') {
       shape('circle',{cx:12,cy:12,r:11,fill:'#15965a',stroke:'#5ce49a','stroke-width':1.5});
       shape('path',{d:'M6.7 12.2l3.5 3.6 7.2-7.6',fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'});
     } else {
@@ -46,19 +47,19 @@
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
-    note.textContent=info
+    note.textContent=battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):info
       ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     return note;
   }
   function render(data) {
     panel.replaceChildren();
-    const heading=document.createElement('h2');heading.textContent='Opções de tela';panel.append(heading);
+    const heading=document.createElement('h2');heading.textContent=battery()?'Opções de bateria':'Opções de tela';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
     const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame&&a.quoteId===b.quoteId;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
     const eligibleOption=o=>!!o.quoteId&&Number.isFinite(o.price)&&o.price>0;
-    const best=['Super Premium','Premium'].map(tier=>data.options.filter(o=>o.tier===tier&&o.available&&eligibleOption(o))).find(group=>group.length);
+    const best=(battery()?['Original informada','Premium']:['Super Premium','Premium']).map(tier=>data.options.filter(o=>o.tier===tier&&o.available&&eligibleOption(o))).find(group=>group.length);
     const recommended=best?.length===1?best[0]:null;
     const choices=[];
     function markSelected(target){
@@ -100,7 +101,7 @@
     none.textContent='Sem preferência';none.setAttribute('aria-pressed',String(!chosen));choices.push(none);
     none.onclick=()=>{chosen=null;markSelected(none);alert('');summary();};
     panel.append(none);
-    const note=document.createElement('small');note.textContent='As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent=battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
@@ -111,7 +112,7 @@
     busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
     try{
       const q=new URLSearchParams({brand:el('brand').value,model:el('model').value.trim()});
-      const r=await fetch('/api/screen-quote?'+q,{cache:'no-store',signal:controller.signal});
+      const r=await fetch((battery()?'/api/battery-quote?':'/api/screen-quote?')+q,{cache:'no-store',signal:controller.signal});
       const data=await r.json();if(n!==seq||key()!==k||!eligible())return false;
       if(!r.ok||data.state!=='ok'||!data.options?.length){
         chosen=null;notice(data.state==='model-unverified'?'Não foi possível identificar o modelo com segurança. Volte e selecione a versão exata.':'Não há valor confirmado para este modelo agora. Você pode solicitar orçamento ou agendamento para avaliação.');
@@ -124,6 +125,10 @@
     }finally{clearTimeout(timeout);if(n===seq)busy(false);}
   }
   function onPage(){
+    const heading=page.querySelector('h1');
+    if(heading)heading.textContent=battery()?'Valores da troca de bateria':'Valores da troca de tela';
+    page.setAttribute('aria-label',battery()?'Valores da troca de bateria':'Valores da troca de tela');
+    panel.setAttribute('aria-label',battery()?'Estimativas de troca de bateria':'Estimativas de troca de tela');
     if(!eligible()||signature&&signature!==key())clearChoice();
     summary();
     if(eligible()&&visible()){
@@ -150,13 +155,13 @@
   if(typeof original==='function')window.quoteMessage=function(name){
     const message=original(name);
     if(!eligible()||!chosen||signature!==key())return message;
-    return message+'\n🖥️ *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
+    return message+'\n'+(battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
       '\n💰 *Estimativa:* '+money(chosen.price)+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
   };
   window.rafcellScreenIssue=issue=>{
     if(!eligible()||!chosen||signature!==key())return issue;
-    return issue+'\nOpção de tela: '+(chosen.label||chosen.tier)+'; estimativa '+money(chosen.price)+
+    return issue+'\n'+(battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+money(chosen.price)+
       (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar');
   };
   window.rafcellRecheckScreen=async()=>{
