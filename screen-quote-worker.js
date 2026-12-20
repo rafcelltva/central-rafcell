@@ -1,0 +1,169 @@
+// Server-side only. Supplier prices and margin calculations never go to public responses.
+const SUPPLIER = 'https://consultaestoque.app.br/pesquisabebedouro';
+const MARKET = 'https://www.consertomania.com.br/conserto-delivery/precos/';
+const BRANDS = {
+  samsung: ['samsung', /\b(SAMSUNG|SAMS|SAM|GALAXY)\b/],
+  motorola: ['motorola', /\b(MOTO|MOTOROLA)\b/],
+  apple: ['apple', /\bIPHONE\b/],
+  'xiaomi / redmi': ['redmi', /\b(XIAOMI|REDMI|MI)\b/],
+  poco: ['poco', /\bPOCO\b/], realme: ['realme', /\bREALME\b/],
+  nokia: ['nokia', /\bNOKIA\b/], lg: ['lg', /\bLG\b/],
+  asus: ['asus', /\b(ASUS|ZENFONE)\b/], honor: ['honor', /\bHONOR\b/],
+  huawei: ['huawei', /\bHUAWEI\b/], oppo: ['oppo', /\bOPPO\b/],
+  vivo: ['vivo', /\bVIVO\b/], infinix: ['infinix', /\bINFINIX\b/],
+  tecno: ['tecno', /\bTECNO\b/], sony: ['sony', /\bSONY\b/],
+  google: ['google', /\b(GOOGLE|PIXEL)\b/],
+  blackview: ['blackview', /\bBLACKVIEW\b/], doogee: ['doogee', /\bDOOGEE\b/],
+  hotwav: ['hotwav', /\bHOTWAV\b/],
+  'multilaser / multi': ['multi', /\b(MULTILASER|MULTI)\b/], positivo: ['positivo', /\bPOSITIVO\b/]
+};
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const slug = s => norm(s).toLowerCase().replace(/ /g,'-');
+const baseModel = s => norm(s).replace(/^(GALAXY|SAMSUNG|MOTOROLA|MOTO|APPLE|XIAOMI|REDMI|POCO) /,'').trim();
+// O nome comercial Moto G34 também é usado sem o sufixo 5G.
+const matchModel = (brand, model) => brand==='motorola' && baseModel(model)==='G34 5G' ? 'G34' : baseModel(model);
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
+async function readLimited(r, limit=1500000) {
+  if (!r.ok || !r.body) throw Error('unavailable');
+  const reader=r.body.getReader(), chunks=[]; let n=0;
+  while (true) {const {done,value}=await reader.read(); if(done)break; n+=value.length; if(n>limit){await reader.cancel();throw Error('too large')} chunks.push(value);}
+  const all=new Uint8Array(n);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}
+  return new TextDecoder().decode(all);
+}
+async function publicPage(url) {
+  const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
+  return readLimited(r);
+}
+function plain(s) {
+  return s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(\d+);/g,(_,n)=>Number(n)<128?String.fromCharCode(Number(n)):' ').replace(/\s+/g,' ').trim();
+}
+export function parseRows(html) {
+  const rows=[];
+  for(const tr of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells=[...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].slice(0,4).map(m=>plain(m[1]));
+    if(cells.length!==4 || !/^[A-Z0-9-]{2,20}$/i.test(cells[0])) continue;
+    const price=cells[2].match(/^R\$\s*([\d.]+),(\d{2})$/);const qty=cells[3].match(/^\d+$/);
+    if(!price||!qty)continue;
+    const cost=Number(price[1].replace(/\./g,''))+Number(price[2])/100;
+    if(cost>0&&cost<10000) rows.push({code:cells[0],description:norm(cells[1]),cost,stock:Number(cells[3])});
+  }
+  return rows;
+}
+export function matchesModel(description, model) {
+  const d=norm(description), m=baseModel(model).replace(/^IPHONE /,'IPHONE ');
+  if(!m)return false;
+  const re=new RegExp('(?:^| )'+esc(m)+'(?= |$)','g');let hit;
+  while((hit=re.exec(d))) {
+    const rest=d.slice(hit.index+hit[0].length).trim();
+    // Reject another version after an otherwise matching base model.
+    if(/^(?:PRO MAX|PRO|MAX|PLUS|MINI|ULTRA|5G|4G|FE|LITE|NEO|POWER|PLAY|S|I|[A-Z]{1,3}\d{2,4}|\d{2,4})(?: |$)/.test(rest))continue;
+    return true;
+  }
+  return false;
+}
+export function tierFor(row) {
+  const d=row.description;
+  if(/\b(WEFIX|EFIX|IFIX|DIAMOND|NACIONAL)\b/.test(d))return 'Super Premium';
+  if(/\bPREMIUM\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
+  if(/\bECONOMICA?\b/.test(d))return 'Econômica';
+  return null;
+}
+export function suggestedPrice(cost, reference=null) {
+  if(!Number.isFinite(cost)||cost<=0)return null;
+  const ceil10=n=>Math.ceil(n/10)*10;
+  const base=cost<=70?180:cost<=250?ceil10(cost*2+50):ceil10(550+(cost-250)*(350/230));
+  const floor=ceil10(cost+110); // R$20 frete, R$80 mão de obra, R$10 mínimo de sobra
+  const target=reference && Number.isFinite(reference) ? Math.min(base, Math.floor((reference+100)/10)*10) : base;
+  if(target<floor || (cost>400&&target>cost*2))return null;
+  return target;
+}
+function slugFor(brand, model) {
+  const m=matchModel(brand,model);
+  if(brand==='apple')return slug(m);
+  if(brand==='motorola')return 'motorola-'+slug(m);
+  if(brand==='samsung')return 'samsung-'+slug(m);
+  if(brand==='xiaomi / redmi')return 'xiaomi-'+slug(m);
+  return BRANDS[brand] ? BRANDS[brand][0]+'-'+slug(m) : '';
+}
+export function parseMarket(html, brand, model) {
+  const out=[];
+  for(const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let j;try{j=JSON.parse(m[1])}catch{continue}
+    const items=Array.isArray(j)?j:(j['@graph']||[j]);
+    for(const s of items) {
+      if(s['@type']!=='Service'||!/^TROCA DE TELA$/i.test(String(s.serviceType||'').trim()))continue;
+      let source=norm(s.isRelatedTo?.model||'');
+      const wanted=matchModel(brand,model);
+      if(brand==='motorola'&&wanted==='G34')source=source.replace(/\bG34 5G\b/,'G34');
+      if(!source || !matchesModel(source,wanted) || !BRANDS[brand][1].test(source))continue;
+      for(const o of (Array.isArray(s.offers)?s.offers:[])) {
+        const price=Number(o.price);
+        if(o.priceCurrency==='BRL'&&price>=50&&price<=10000)out.push({price,name:norm(o.name||''),description:norm(o.description||'')});
+      }
+    }
+  }
+  return out;
+}
+function matchingReference(tier, offers) {
+  const match=tier==='Super Premium'?/\bNACIONAL\b/:tier==='Premium'?/\b(VIVID|PREMIUM)\b/:/\bECONOMICA?\b/;
+  const p=offers.filter(o=>match.test(o.name+' '+o.description)).map(o=>o.price);
+  return p.length?Math.min(...p):null;
+}
+async function canonicalModel(env, brand, entered, origin) {
+  if(brand==='apple') {
+    const a=norm(entered);return /^IPHONE (?:SE(?: [123])?|[6-9]S?|1[0-9]E?)(?: PLUS| MINI| PRO| PRO MAX| MAX| E)?$/.test(a)?a:null;
+  }
+  const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
+  if(!r.ok)return null;const catalog=await r.json();
+  const key=BRANDS[brand]?.[0];if(!key||!Array.isArray(catalog[key]))return null;
+  const input=norm(entered);const hits=catalog[key].filter(([name,codes])=>norm(name)===input||codes.some(c=>norm(c)===input));
+  return hits.length===1?hits[0][0]:null;
+}
+async function review(env, brand, entered, origin) {
+  const model=await canonicalModel(env,brand,entered,origin);if(!model)return {state:'model-unverified',options:[]};
+  const base=matchModel(brand,model);const search=brand==='motorola'?'MOTO '+base:base;
+  const u=new URL(SUPPLIER);u.searchParams.set('pesquisa',search);
+  const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
+  const [supplier,market]=await Promise.allSettled([publicPage(u),publicPage(marketUrl)]);
+  if(supplier.status!=='fulfilled')return {state:'supplier-unavailable',options:[]};
+  const rows=parseRows(supplier.value);if(!rows.length)return {state:'supplier-unavailable',options:[]};
+  const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
+  const candidates=rows.filter(r=>/\b(FRONTAL|DISPLAY|TELA|MODULO)\b/.test(r.description)&&! /\b(FLEX|VIDRO|CAMERA|PELICULA|LENTE)\b/.test(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.description,base));
+  const options=[];
+  for(const tier of ['Super Premium','Premium','Econômica']) {
+    const group=candidates.filter(r=>tierFor(r)===tier).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||Number(/\b(CA|C A|COM ARO)\b/.test(b.description))-Number(/\b(CA|C A|COM ARO)\b/.test(a.description))||a.cost-b.cost);
+    if(!group.length)continue;const row=group[0],reference=matchingReference(tier,offers),price=suggestedPrice(row.cost,reference);
+    options.push({tier,price,available:row.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(row.description),cost:row.cost,reference,code:row.code,description:row.description});
+  }
+  return {state:options.length?'ok':'no-verified-options',model,options,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
+}
+async function adminAuthorized(env, token, origin) {
+  if(typeof token!=='string'||!/^[a-f0-9-]{50,90}$/i.test(token))return false;
+  try {
+    const cfg=await (await env.ASSETS.fetch(new Request(new URL('/rafcell-config.js',origin)))).text();
+    const found=cfg.match(/["']agendaApi["']\s*:\s*["'](https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)["']/);if(!found)return false;
+    let r=await fetch(found[1],{method:'POST',redirect:'manual',signal:AbortSignal.timeout(9000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminDurationsGet',token})});
+    if(r.status===302||r.status===303){const dest=new URL(r.headers.get('location'));if(dest.protocol!=='https:'||dest.hostname!=='script.googleusercontent.com')return false;r=await fetch(dest,{redirect:'error',signal:AbortSignal.timeout(6000)});}
+    const j=await r.json();return r.ok&&j.ok===true&&!!j.duracoes;
+  }catch{return false}
+}
+export async function handleScreenQuote(request,env) {
+  const u=new URL(request.url), admin=u.pathname==='/api/screen-review';
+  if(!['/api/screen-quote','/api/screen-review'].includes(u.pathname))return null;
+  if((admin&&request.method!=='POST')||(!admin&&request.method!=='GET'))return json({state:'method-not-allowed'},405);
+  let p;
+  if(admin) {
+    if(request.headers.get('Origin')!==u.origin)return json({state:'forbidden'},403);
+    if(Number(request.headers.get('Content-Length')||0)>2048)return json({state:'invalid'},413);
+    try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
+    if(!await adminAuthorized(env,p.token,u.origin))return json({state:'unauthorized'},401);
+  }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
+  const brand=String(p.brand||'').toLowerCase().trim(),model=String(p.model||'').trim();
+  if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(model))return json({state:'invalid',options:[]},400);
+  try {
+    const result=await review(env,brand,model,u.origin);
+    if(admin)return json(result);
+    return json({state:result.state,checkedAt:result.checkedAt,options:result.options.map(({tier,price,available,frame})=>({tier,price,available,frame}))});
+  }catch{return json({state:'supplier-unavailable',options:[]});}
+}

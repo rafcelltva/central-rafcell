@@ -8,3 +8,6 @@ docs/centralizacao.md
 scripts/check-central-config.mjs
 domain-redirect.js
 wrangler.jsonc
+screen-quote-worker.js
+scripts/test-screen-quote.mjs
+docs/screen-quote.md

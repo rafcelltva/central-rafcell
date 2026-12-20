@@ -1,6 +1,10 @@
+import { handleScreenQuote } from "./screen-quote-worker.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (["/api/screen-quote", "/api/screen-review"].includes(url.pathname)) {
+      return handleScreenQuote(request, env);
+    }
     const trackingOnly = [...url.searchParams.keys()].every(
       key => /^utm_/i.test(key) || ["gclid", "gbraid", "wbraid"].includes(key.toLowerCase())
     );
