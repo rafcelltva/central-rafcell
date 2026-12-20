@@ -25,6 +25,8 @@
       if(!r.ok){line(r.status===401?'Sessão expirada. Entre novamente.':'Consulta indisponível.');return;}
       if(data.state!=='ok'){line('Não foi possível confirmar uma bateria correspondente no fornecedor. Confira o modelo ou tente novamente.');return;}
       line('Consulta em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(data.checkedAt))+' (São Paulo).');
+      const tierNames={basico:'Básica',intermediario:'Intermediária',avancado:'Avançada'};
+      line('Faixa estimada do aparelho '+(tierNames[data.deviceTier]||'Intermediária')+'.');
       for(const o of data.options){
         const h=document.createElement('h3');h.textContent=o.tier;result.append(h);
         line('Custo da peça '+money(o.cost)+' · Código '+o.code+' · '+(o.available?'Em estoque':'Disponibilidade a confirmar')+(o.shared?' · Conferir compatibilidade':''));
@@ -32,7 +34,7 @@
         line(o.reference?'Referência inicial de mercado '+money(o.reference)+' · Linha da bateria não identificada pela referência.':'Sem referência de mercado verificada para este modelo.');
       }
       if(data.marketUrl){const a=document.createElement('a');a.href=data.marketUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir referência de mercado';result.append(a);}
-      line('Regra estimada da loja inclui R$ 20 de frete e R$ 100 de mão de obra. A margem e a peça devem ser confirmadas antes do serviço.');
+      line('Frete estimado R$ 20. Mão de obra estimada '+(data.deviceTier==='basico'?'R$ 80':data.deviceTier==='avancado'?'R$ 120':'R$ 100')+'. A sugestão considera o custo da peça e o limite da referência de mercado, quando disponível. Confirme a margem antes do serviço.');
     }catch{result.textContent='Não foi possível concluir a consulta. Tente novamente.';}
     finally{button.disabled=false;}
   };
