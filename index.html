@@ -301,7 +301,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 #home .rafcell-actions strong{display:block;line-height:1.25!important;color:#f7fbff!important}
 #home .rafcell-actions small{display:block;line-height:1.35!important;color:#c5d9e9!important;margin-top:4px!important}
 #home .rafcell-actions .arrow,#home .rafcell-actions a>b{display:none!important}
-.raf-footer-grid{gap:10px!important;align-items:start!important}
+.raf-footer-grid{gap:10px!important;align-items:stretch!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
 .raf-footer-grid>a,.raf-footer-grid>details{background:#101f30e8!important;border:1px solid #36536d!important;border-radius:12px!important;padding:12px 6px!important;min-height:98px!important;text-align:center!important;color:#eaf4ff!important}
 .raf-footer-grid .footer-icon{display:block;width:24px;height:24px;margin:0 auto 6px;color:#78c9ff}
 .raf-footer-grid .footer-icon svg{width:100%;height:100%;display:block}
@@ -553,6 +553,11 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 (()=>{const slug=new URLSearchParams(location.search).get('agendar');const choices={"troca-de-tela":"Troca de tela","troca-de-bateria":"Troca de bateria","conector-de-carga":"Troca de conector","reparo-de-placa":"Reparo de placa","celular-molhado":"Recuperação de oxidados","celular-que-nao-liga":"Diagnóstico técnico","reparo-de-software":"Reparo de software"};if(!slug||!Object.prototype.hasOwnProperty.call(choices,slug))return;startMode('book');service=choices[slug];refreshService();show(4);})();
 </script>
 <style id="raf-routes-style">
+.raf-footer-grid > :is(a,details){box-sizing:border-box!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;height:auto!important}
+.raf-footer-grid > details > summary{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;width:100%!important}
+.raf-footer-grid .footer-icon{flex:none!important}
+.raf-footer-grid .footer-title,.raf-footer-grid small,.raf-footer-grid .stars{max-width:100%;overflow-wrap:normal;word-break:normal}
+
 .raf-route-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}
 .raf-route-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid #3187b6;border-radius:12px;background:#102b40;color:#a5e1ff;text-decoration:none;font-weight:700;font-size:14px}
 .raf-route-link:hover{background:#17425b}.raf-route-link:focus-visible{outline:2px solid #65caff;outline-offset:3px}
