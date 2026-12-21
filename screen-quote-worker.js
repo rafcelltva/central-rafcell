@@ -240,6 +240,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   let hits=entries.filter(([name])=>norm(name)===input);
   if(!hits.length)hits=entries.filter(([name])=>baseModel(name)===baseModel(entered));
   if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>norm(c).replace(/ /g,'')===input.replace(/ /g,'')));
+  if(!hits.length&&context?.charge)hits=entries.filter(([name])=>baseModel(chargeDeviceName(name))===baseModel(entered));
   if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
     hits=entries.filter(([name])=>baseModel(name)==='G35 5G');
   if(!hits.length&&networkModel(entered)?.[2]==='4G') {
@@ -419,7 +420,7 @@ function batteryDescription(value) {
 }
 function hardwareStem(code) {
   const c=norm(code).replace(/^SM /,'').replace(/ /g,'');
-  return c.match(/^([A-Z]\d{3}|XT\d{4}|RMX\d{4}|CPH\d{4}|M20\d{2})/)?.[1]||'';
+  return c.match(/^([A-Z]\d{3}|XT\d{4}|RMX\d{4}|CPH\d{4}|M20\d{2}|Z(?:B|C|D|E|S)\d{3}[A-Z]{2})/)?.[1]||'';
 }
 function hasHardware(tokens,code) {
   if(!code)return false;
@@ -452,7 +453,7 @@ export function matchBattery(description,brand,model,codes=[],catalogRows=[],isP
     const versions=[];while(/^(?:4G|5G)$/.test(rest[0]||''))versions.push(rest.shift());
     if(target&&versions.length&&!versions.includes(target))continue;
     named=true;
-    if(target&&!versions.length&&!ownCode&&knownNetworks.size!==1)ambiguous=true;
+    if(target&&!versions.length&&!ownCode&&(knownNetworks.size!==1||!knownNetworks.has(target)))ambiguous=true;
     else if(!versions.length&&!ownCode&&otherCode&&target)continue;
     else return {unconfirmed:false,shared:sharedModels(d,stem)};
   }
@@ -559,8 +560,9 @@ export async function handleScreenQuote(request,env) {
 // Subplacas de carga. A procedência anunciada e a compatibilidade exigem conferência.
 export function isChargeBoard(description) {
   const d=norm(description);
-  if(/\b(FLEX|CABO|CONECTOR FPC|TESTADOR|TAMPA|KIT|ADESIVO|COLA|CIRCUITO INTEGRADO)\b/.test(d.replace(/\bCOM FLEX\b/g,'')))return false;
-  return /\b(?:SUB ?PLACA|PLACA)\b/.test(d)&&/\bCARGA\b/.test(d);
+  if(/\b(FLEX|CABO|CONECTOR FPC|TESTADOR|TAMPA|KIT|ADESIVO|COLA|CIRCUITO INTEGRADO|SUCATA)\b/.test(d.replace(/\bCOM FLEX\b/g,'')))return false;
+  return /\b(?:(?:SUB ?)?PLACA|SUB ?PLA|PLA)(?: DE)? CARGA?\b/.test(d)||
+    /\b(?:SUB ?PLACA|PLACA)\b/.test(d)&&/\bCARGA\b/.test(d);
 }
 // O conector avulso é distinto da subplaca completa e dos conectores de flex.
 export function isLooseChargeConnector(description) {
@@ -593,7 +595,15 @@ export function isOriginalChargeBoard(description) {
 }
 // A rede pode vir depois da marcação da placa. Preserve a marcação no item exibido.
 function chargeModelDescription(description) {
-  return norm(description).replace(/\b(?:VERSAO|REV(?:ISAO)?|VER) [A-Z0-9]{1,2} (?=(?:4G|5G)\b)/g,'');
+  return norm(description)
+    .replace(/\b(?:VERSAO|REV(?:ISAO)?|VER) [A-Z0-9]{1,2} (?=(?:4G|5G)\b)/g,'')
+    .replace(/\bPOCOPHONE\b/g,'POCO')
+    .replace(/\bZENF\b/g,'ZENFONE')
+    .replace(/\b(?:MOTO|MOTOROLA) EGDE\b/g,'MOTO EDGE');
+}
+function chargeDeviceName(name) {
+  return name.replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2')
+    .replace(/\s*\(([A-Z]{2}\d{3}[A-Z]{2})\)\s*$/i,'').trim();
 }
 // Exibe somente marcações reconhecidas no catálogo, sem garantir compatibilidade.
 export function chargeBoardMark(description,brand,model) {
@@ -662,24 +672,27 @@ export async function handleChargeQuote(request,env) {
   const entered=String(u.searchParams.get('model')||'').trim()
     .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
-  if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
+  if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
   try {
-    const context={rows:[]},device=await canonicalModel(env,brand,entered,u.origin,context);
+    const context={rows:[],charge:true},device=await canonicalModel(env,brand,entered,u.origin,context);
     if(!device)return json({state:'model-unverified',options:[]});
-    const model=device.name,stem=networkStem(model)||matchModel(brand,model),tier=deviceTierForCharge(brand,model);
-    const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,4);
+    const model=chargeDeviceName(device.name);
+    const embeddedCode=device.name.match(/\(([A-Z]{2}\d{3}[A-Z]{2})\)\s*$/i)?.[1];
+    const deviceCodes=embeddedCode?[...device.codes,embeddedCode]:device.codes;
+    const stem=networkStem(model)||matchModel(brand,model),tier=deviceTierForCharge(brand,model);
+    const codes=[...new Set(deviceCodes.map(hardwareStem).filter(Boolean))].slice(0,4);
     const supplierBrand=brand==='motorola'?'MOTO':brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase();
     const terms=[...new Set(['PLACA CARGA '+stem,'PLACA DE CARGA '+stem,'SUBPLACA '+stem,
       'CONECTOR CARGA '+stem,supplierBrand+' '+stem,...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
-      brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,device.codes,context.rows)
+      brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
     ]);
     const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
     if(!valid.length&&!market.offer)return json({state:'supplier-unavailable',options:[]});
     const rows=[...new Map(valid.flatMap(s=>parseRows(s.value)).map(r=>[r.code,r])).values()];
     function matches(isPart) {
-      return rows.map(r=>({...r,version:matchBattery(chargeModelDescription(r.description),brand,model,device.codes,context.rows,isPart)}))
+      return rows.map(r=>({...r,version:matchBattery(chargeModelDescription(r.description),brand,model,deviceCodes,context.rows,isPart)}))
         .filter(r=>r.version).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||
           Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
     }
