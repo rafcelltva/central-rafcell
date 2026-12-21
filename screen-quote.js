@@ -109,8 +109,8 @@
     panel.append(intro);
     const portNames={'usb-c':'USB-C (Type-C)','micro-usb':'Micro USB (V8)'};
     const port=document.createElement('p');
-    port.textContent=portNames[data.portType]?'Entrada de carga do aparelho · '+portNames[data.portType]:
-      'Tipo de entrada de carga a confirmar na avaliação.';
+    port.textContent=portNames[data.portType]?'Tipo de conector de carga · '+portNames[data.portType]:
+      'Tipo de conector de carga a confirmar na avaliação.';
     panel.append(port);
     const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
     if(data.options.some(o=>o.marking)){
