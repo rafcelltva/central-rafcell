@@ -308,7 +308,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   // O catálogo local pode estar incompleto. A consulta posterior exige uma frontal
   // do fornecedor com marca e modelo correspondentes antes de retornar preços.
   if(!hits.length&&/\d/.test(baseModel(entered))&&/^[A-Z0-9]+(?: [A-Z0-9]+){0,6}$/.test(baseModel(entered))&&baseModel(entered).length<=48)
-    return {name:entered,codes:[]};
+    return {name:entered,codes:[],unverified:true};
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
   if(verified4GNames.has(brand+':'+baseModel(hits[0][0])))return {name:hits[0][0]+' 4G',codes:hits[0][1]};
   return {name:catalogModelLabel(brand,hits[0][0]),codes:modelCodes(brand,hits[0][0],hits.flatMap(([,codes])=>codes))};
@@ -563,6 +563,59 @@ async function batteryCatalogRows(term) {
   url.searchParams.set('pesquisa',term);
   try{return parseRows(await publicPage(url,3000,450000),true);}catch{return null;}
 }
+// Datas do lançamento no Brasil, conforme Samsung Newsroom.
+const confirmedReleaseYears={
+  samsung:{'A51':2020,'A51 5G':2020,'M23 5G':2022,'A54 5G':2023,'A34 5G':2023}
+};
+const releaseYearCache=new Map();
+const olderBatteryModelYears=4;
+function releaseLookupTitles(brand,model){
+  const formatted=model.replace(/\b[a-z]/g,letter=>letter.toUpperCase());
+  if(brand==='samsung')return [/^Samsung\b/i.test(formatted)?formatted:'Samsung '+formatted];
+  if(brand==='motorola'){
+    const core=formatted.replace(/^(?:Motorola|Moto)\s+/i,'');
+    return [...new Set([formatted,(/^EDGE\b/i.test(core)?'Motorola ':'Moto ')+core])];
+  }
+  const prefix=brandLabels[brand]?.split(' / ')[0];
+  return prefix&&!norm(formatted).startsWith(norm(prefix)+' ')?[formatted,prefix+' '+formatted]:[formatted];
+}
+function releaseYearFromIntro(intro){
+  const dates=new Set();
+  for(const sentence of String(intro||'').split(/[.!?\n]/).slice(0,3)){
+    if(!/\b(?:announced|released|launched|introduced|unveiled|made available)\b/i.test(sentence))continue;
+    if(/\b(?:predecessor|successor|pre-installed|operating system|software update)\b/i.test(sentence))continue;
+    for(const year of sentence.match(/\b(?:19[89]\d|20[0-3]\d)\b/g)||[])dates.add(year);
+  }
+  return dates.size===1?Number([...dates][0]):null;
+}
+async function intermediateReleaseYear(brand,device){
+  const verifiedYear=confirmedReleaseYears[brand]?.[baseModel(device.name)];
+  if(verifiedYear)return verifiedYear;
+  if(device.unverified)return null;
+  const key=brand+':'+baseModel(device.name),saved=releaseYearCache.get(key);
+  if(saved&&Date.now()<saved.expiry)return saved.year;
+  const titles=releaseLookupTitles(brand,device.name);
+  const expected=new Set(titles.map(norm));
+  const url=new URL('https://en.wikipedia.org/w/api.php');
+  url.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',
+    prop:'extracts',exintro:'1',explaintext:'1',exchars:'550',redirects:'1',titles:titles.join('|')});
+  let year=null;
+  try {
+    const response=await fetch(url,{signal:AbortSignal.timeout(1800),redirect:'error',
+      headers:{Accept:'application/json','User-Agent':'RafcellCatalog/1.0 (https://rafcell.com.br/)'}});
+    if(response.ok){
+      const result=JSON.parse(await readLimited(response,25000));
+      for(const page of result.query?.pages||[]){
+        if(page.missing||!expected.has(norm(page.title)))continue;
+        const found=releaseYearFromIntro(page.extract);
+        if(found&&found<=new Date().getUTCFullYear()){year=found;break;}
+      }
+    }
+  }catch{}
+  if(releaseYearCache.size>=256)releaseYearCache.delete(releaseYearCache.keys().next().value);
+  releaseYearCache.set(key,{year,expiry:Date.now()+(year?86400000:1800000)});
+  return year;
+}
 async function reviewBattery(env,brand,entered,origin,selectedCode='') {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
@@ -573,10 +626,15 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     .map(([code])=>code);
   const terms=[...new Set([base,...codeSearch,...knownCodes].map(term=>'BATERIA '+term))];
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
-  const [suppliers,market]=await Promise.all([
+  const deviceTier=batteryDeviceTier(brand,model);
+  const [suppliers,market,releaseYear]=await Promise.all([
     Promise.all(terms.map(batteryCatalogRows)),
-    publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'}))
+    publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
+    deviceTier==='intermediario'?intermediateReleaseYear(brand,device):null
   ]);
+  const isOlderIntermediate=deviceTier==='intermediario'&&Number.isInteger(releaseYear)&&
+    releaseYear<=new Date().getUTCFullYear()-olderBatteryModelYears;
+  const pricingTier=isOlderIntermediate?'basico':deviceTier;
   const rows=new Map(suppliers.flatMap(result=>result||[]).map(row=>[row.code,row]));
   const matchDescription=createBatteryMatcher(brand,model,device.codes,context.rows);
   function matchNamed(row) {
@@ -611,19 +669,18 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     const version=named||(sameCode?{unconfirmed:false,shared:true}:null);
     return {...row,version,shared:!!version?.shared};
   }).filter(row=>row.version);
-  const deviceTier=batteryDeviceTier(brand,model);
   const options=[];
   for(const tier of ['Original informada','Premium','Compatível']) {
     const group=matches.filter(r=>batteryTier(r.description)===tier).sort((a,b)=>
       Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||
       Number(a.shared)-Number(b.shared)||a.cost-b.cost);
     if(!group.length)continue;
-    const row=group[0],price=row.stock>0&&!row.version.unconfirmed?suggestedBatteryPrice(row.cost,reference,deviceTier):null;
+    const row=group[0],price=row.stock>0&&!row.version.unconfirmed?suggestedBatteryPrice(row.cost,reference,pricingTier):null;
     options.push({tier,price,available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.shared,
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
   }
   options.sort((a,b)=>(b.price??-1)-(a.price??-1));
-  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricing:batteryPricing[deviceTier]||null,batteryAddon,options,
+  return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricingTier,releaseYear,pricing:batteryPricing[pricingTier]||null,batteryAddon,options,
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
