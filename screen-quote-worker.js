@@ -563,9 +563,47 @@ async function batteryCatalogRows(term) {
   url.searchParams.set('pesquisa',term);
   try{return parseRows(await publicPage(url,3000,450000),true);}catch{return null;}
 }
-// Datas do lançamento no Brasil, conforme Samsung Newsroom.
+// Datas de lançamento por modelo exato. Samsung Newsroom, Motorola News e consulta à Wikipédia.
 const confirmedReleaseYears={
-  samsung:{'A51':2020,'A51 5G':2020,'M23 5G':2022,'A54 5G':2023,'A34 5G':2023}
+  "google":{
+    "PIXEL 3A":2019,"PIXEL 4A":2020,"PIXEL 6A":2022,"PIXEL 7A":2023
+  },
+  "lg":{
+    "LG G7 THINQ":2018,"LG Q60":2019,"Q61":2020
+  },
+  "motorola":{
+    "EDGE 50 NEO":2024,"G22":2022,"G32":2022,"G42":2022,"G54 5G":2023,
+    "G62 5G":2022,"G82 5G":2022
+  },
+  "nokia":{
+    "NOKIA 5":2017,"NOKIA 5 1 PLUS":2018,"NOKIA 5 3":2020,"NOKIA 6":2017,"NOKIA 6 2":2019,
+    "NOKIA 7":2017,"NOKIA 7 1":2018,"NOKIA 7 PLUS":2018,"NOKIA 8":2017,"NOKIA 8 1":2018,
+    "NOKIA 8 3 5G":2020,"NOKIA 8 SIROCCO":2018,"NOKIA G10":2021,"NOKIA G50":2021,"NOKIA X6":2009
+  },
+  "oppo":{
+    "A79 5G":2023
+  },
+  "poco":{
+    "M4 PRO 5G":2021,"M5":2022,"X3":2020
+  },
+  "realme":{
+    "REALME 5":2019,"REALME 7":2020,"REALME 7 PRO":2020,"REALME 8":2021,"REALME NARZO 20 PRO":2020
+  },
+  "samsung":{
+    "A20":2019,"A20S":2019,"A22":2021,"A23":2022,"A24":2023,
+    "A26 5G":2025,"A27 5G":2026,"A30":2019,"A32":2021,"A33 5G":2022,
+    "A34 5G":2023,"A35 5G":2024,"A36 5G":2025,"A37 5G":2026,"A40":2019,
+    "A50":2019,"A51":2020,"A51 5G":2020,"A52":2021,"A53 5G":2022,
+    "A54 5G":2023,"A55 5G":2024,"A56 5G":2025,"A57 5G":2026,"A70":2019,
+    "A73 5G":2022,"A80":2019,"A8S":2018,"C7":2016,"C9 PRO":2016,
+    "F42 5G":2021,"F52 5G":2021,"J7 PLUS":2017,"J7 PRIME":2016,"M20":2019,
+    "M22":2021,"M23 5G":2022,"M30":2019,"M30S":2019,"M31":2020,
+    "M32":2021,"M33 5G":2022,"M34 5G":2023,"M35 5G":2024,"M51":2020,
+    "M52 5G":2021,"M53 5G":2022,"M54 5G":2023,"M55 5G":2024
+  },
+  "vivo":{
+    "VIVO Y29":2025,"Y31D":2026,"Y400":2025,"Y51":2020
+  }
 };
 const releaseYearCache=new Map();
 const olderBatteryModelYears=4;
@@ -580,8 +618,10 @@ function releaseLookupTitles(brand,model){
   return prefix&&!norm(formatted).startsWith(norm(prefix)+' ')?[formatted,prefix+' '+formatted]:[formatted];
 }
 function releaseYearFromIntro(intro){
+  const text=String(intro||'');
+  if(/\bis (?:an? |the )?(?:line|series|family) of\b/i.test(text.slice(0,250)))return null;
   const dates=new Set();
-  for(const sentence of String(intro||'').split(/[.!?\n]/).slice(0,3)){
+  for(const sentence of text.split(/[.!?\n]/).slice(0,3)){
     if(!/\b(?:announced|released|launched|introduced|unveiled|made available)\b/i.test(sentence))continue;
     if(/\b(?:predecessor|successor|pre-installed|operating system|software update)\b/i.test(sentence))continue;
     for(const year of sentence.match(/\b(?:19[89]\d|20[0-3]\d)\b/g)||[])dates.add(year);
@@ -592,7 +632,7 @@ async function intermediateReleaseYear(brand,device){
   const verifiedYear=confirmedReleaseYears[brand]?.[baseModel(device.name)];
   if(verifiedYear)return verifiedYear;
   if(device.unverified)return null;
-  const key=brand+':'+baseModel(device.name),saved=releaseYearCache.get(key);
+  const key=brand+':'+norm(device.name),saved=releaseYearCache.get(key);
   if(saved&&Date.now()<saved.expiry)return saved.year;
   const titles=releaseLookupTitles(brand,device.name);
   const expected=new Set(titles.map(norm));
@@ -601,7 +641,7 @@ async function intermediateReleaseYear(brand,device){
     prop:'extracts',exintro:'1',explaintext:'1',exchars:'550',redirects:'1',titles:titles.join('|')});
   let year=null;
   try {
-    const response=await fetch(url,{signal:AbortSignal.timeout(1800),redirect:'error',
+    const response=await fetch(url,{signal:AbortSignal.timeout(2400),redirect:'error',
       headers:{Accept:'application/json','User-Agent':'RafcellCatalog/1.0 (https://rafcell.com.br/)'}});
     if(response.ok){
       const result=JSON.parse(await readLimited(response,25000));
