@@ -37,7 +37,7 @@ body.service-page{margin:0;min-height:100vh;background:radial-gradient(ellipse a
  .service-hero{min-height:325px;display:flex;align-items:center}
  .service-art{position:absolute;inset:0 0 0 auto;width:62%;aspect-ratio:auto;background-position:center}
  .service-art:after{background:linear-gradient(90deg,#091725 0%,#0917259e 15%,transparent 44%),linear-gradient(0deg,#09172555,transparent 45%)}
- .service-hero-copy{width:53%;padding:30px 0 32px clamp(24px,4vw,42px);pointer-events:none}
+ .service-hero-copy{width:53%;padding:30px 0 32px clamp(24px,4vw,42px);}
  .service-hero-copy a{pointer-events:auto}
  .service-page .actions{gap:8px}
 }
@@ -62,3 +62,23 @@ body.service-page{margin:0;min-height:100vh;background:radial-gradient(ellipse a
 
 .region-overview .hero{background:linear-gradient(90deg,#081524ed 0%,#081524b8 48%,#08152445 100%),url("/fundo-bancada-rafcell.webp") center/cover no-repeat;border:1px solid #28749a;box-shadow:0 0 22px #0875b329}
 .region-overview .city-card{border-color:#28516b}
+
+/* A mesma imagem acompanha toda a página, com contraste para leitura. */
+body.service-page{isolation:isolate;position:relative}
+body.service-page::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:#071321;background-image:linear-gradient(135deg,rgba(5,13,25,.87),rgba(5,13,25,.63) 52%,rgba(5,13,25,.78)),var(--service-image);background-position:center;background-size:cover;background-repeat:no-repeat}
+.service-page section{background:linear-gradient(135deg,rgba(18,40,59,.94),rgba(9,23,38,.91))}
+.service-page nav{padding:16px;background:rgba(9,23,38,.88);border:1px solid #28516b;border-radius:16px}
+.service-page .service-footer{background:rgba(6,14,25,.75)}
+/* Formulário de orçamento e agendamento. */
+body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{background-color:#071321!important;background-image:linear-gradient(135deg,rgba(5,13,25,.84),rgba(5,13,25,.60) 52%,rgba(5,13,25,.76)),var(--service-image)!important;background-position:center!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.service-page:has(.service-hero[data-service="troca-de-tela"]),body[data-rafcell-service-art="troca-de-tela"]{--service-image:url("/service-assets/troca-de-tela.webp")}
+body.service-page:has(.service-hero[data-service="troca-de-bateria"]),body[data-rafcell-service-art="troca-de-bateria"]{--service-image:url("/service-assets/troca-de-bateria.webp")}
+body.service-page:has(.service-hero[data-service="conector-de-carga"]),body[data-rafcell-service-art="conector-de-carga"]{--service-image:url("/service-assets/conector-de-carga.webp")}
+body.service-page:has(.service-hero[data-service="reparo-de-placa"]),body[data-rafcell-service-art="reparo-de-placa"]{--service-image:url("/service-assets/reparo-de-placa.webp")}
+body.service-page:has(.service-hero[data-service="celular-molhado"]),body[data-rafcell-service-art="celular-molhado"]{--service-image:url("/service-assets/celular-molhado.webp")}
+body.service-page:has(.service-hero[data-service="celular-que-nao-liga"]),body[data-rafcell-service-art="celular-que-nao-liga"]{--service-image:url("/service-assets/celular-que-nao-liga.webp")}
+body.service-page:has(.service-hero[data-service="reparo-de-software"]),body[data-rafcell-service-art="reparo-de-software"]{--service-image:url("/service-assets/reparo-de-software.webp")}
+body.service-page:has(.service-hero[data-service="coleta-e-entrega"]),body[data-rafcell-service-art="coleta-e-entrega"]{--service-image:url("/service-assets/coleta-e-entrega.webp")}
+@media(max-width:600px){
+ body.service-page::before,body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{background-position:55% center!important}
+}
