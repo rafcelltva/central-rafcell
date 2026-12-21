@@ -87,9 +87,19 @@ main { max-width: 1200px; padding: 20px clamp(14px, 2.5vw, 30px) 36px; }
 .admin-hero nav a:hover { background: #205578; }
 .admin-hero nav a:focus-visible { outline: 2px solid #6ac9ff; outline-offset: 3px; }
 #login {
-  background: linear-gradient(180deg, #10213535 0%, #112134e8 38%, #101e30 75%),
-    url("/snapdragon.png") center top / auto 210px no-repeat, #101e30;
+  padding-top: 169px;
+  background: linear-gradient(155deg, #172c43, #101e30);
 }
+#login::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0 auto;
+  height: 150px;
+  pointer-events: none;
+  background: linear-gradient(0deg, #14263a 0%, transparent 32%),
+    url("/snapdragon.png") center 48% / cover no-repeat;
+}
+#login::before { z-index: 1; }
 #login .admin-login-brand { width: min(225px, 78%); margin: 0 auto 16px; }
 #liveAlert {
   background: linear-gradient(90deg, #10283df7 0%, #10283de8 56%, #10283d60 100%),
@@ -194,4 +204,6 @@ main { max-width: 1200px; padding: 20px clamp(14px, 2.5vw, 30px) 36px; }
   #adminParts .ap-services { gap: 6px; }
   #adminParts .ap-service-art { height: 58px; }
   #adminParts .ap-service-name { padding: 7px 5px; font-size: 12px; overflow-wrap: anywhere; }
+  #login { padding-top: 128px; }
+  #login::after { height: 110px; }
 }
