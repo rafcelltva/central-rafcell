@@ -46,13 +46,20 @@ function catalogModelLabel(brand,name) {
   if(explicit4GLabels.has(brand+':'+model))return name+' 4G';
   return brand==='motorola'&&/^[EG]\d{1,3}(?: |$)/.test(model)?displayModel(brand,model):name;
 }
-function supplierMatch(brand, model, description) {
+function supplierMatch(brand, model, description, codes=[]) {
   const network=networkModel(model), stem=network?.[1], d=norm(description);
   if(!stem)return {description:d,unconfirmed:false};
   const versions=[...d.matchAll(new RegExp('(?:^| )'+esc(stem)+' ((?:4G|5G)(?: (?:4G|5G))*)(?= |$)','g'))].flatMap(m=>m[1].split(' '));
   const target=network[2], hasVersion=versions.includes(target), mixed=versions.some(v=>v!==target);
+  // Alguns anúncios informam apenas o código de fábrica, como G980 para S20 4G.
+  // Aceita o código conhecido da versão selecionada quando não há outro código conflitante.
+  const tokens=d.split(' '), ownCodes=codes.map(hardwareStem).filter(Boolean);
+  const ownCode=ownCodes.some(code=>hasHardware(tokens,code));
+  const conflicting=tokens.filter(t=>/^(?:[A-Z]\d{3}|XT\d{4})[A-Z0-9]*$/.test(t))
+    .some(t=>!ownCodes.some(code=>hasHardware([t],code)));
+  const codeConfirmed=ownCode&&!conflicting;
   return {description:d.replace(new RegExp('((?:^| )'+esc(stem)+') ((?:4G|5G)(?: (?:4G|5G))*)(?= |$)','g'),(all,prefix,list)=>list.split(' ').includes(target)?prefix:all),
-    unconfirmed:mixed||(!hasVersion&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
+    unconfirmed:mixed||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
 async function readLimited(r, limit=1500000) {
@@ -339,7 +346,7 @@ async function review(env, brand, entered, origin) {
   }
   const rows=supplier.status==='fulfilled'?parseRows(supplier.value):[];if(!rows.length&&!x3)return {state:'supplier-unavailable',detail:'format',options:[]};
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const matches=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description),shared:sharedModels(r.description,base)}))
+  const matches=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description,device.codes),shared:sharedModels(r.description,base)}))
     .filter(r=>isScreenPart(r.description)&&BRANDS[brand][1].test(r.description)&&matchesModel(r.version.description,base,device.codes,true));
   // O catálogo da Maxcell usa FRONTAL para telas. Outros nomes de tela são
   // usados como alternativa apenas quando não há frontal correspondente.
