@@ -133,8 +133,14 @@ function sharedModels(description, model) {
     [...d.matchAll(/\b([A-Z]{1,2}\d{2}) (PLUS|FE|ULTRA|PRO|MINI|LITE|CORE|PRIME|EDGE|SE)\b/g)]
       .some(m=>selected.has(m[1])&&!selected.has(m[2]));
 }
+function reportedOriginalScreen(description) {
+  const d=norm(description);
+  return isScreenPart(d)&&/\bORIGINAL\b/.test(d)&&
+    !/\b(?:WEFIX|EFIX|IFIX|DIAMOND|NACIONAL|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(d);
+}
 export function tierFor(row) {
   const d=row.description;
+  if(reportedOriginalScreen(d))return 'Original informada';
   if(/\b(WEFIX|EFIX|IFIX|DIAMOND|NACIONAL)\b/.test(d))return 'Super Premium';
   if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
   if(/\b(ECONOMICA?|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(d))return 'Econômica';
@@ -281,7 +287,7 @@ export function parseMarket(html, brand, model, service='tela') {
 }
 function matchingReference(tier, offers) {
   if(tier==='Compatível')return null;
-  const match=tier==='Super Premium'?/\bNACIONAL\b/:tier==='Premium'?/\b(VIVID|PREMIUM)\b/:/\bECONOMICA?\b/;
+  const match=tier==='Original informada'?/\bORIGINAL\b/:tier==='Super Premium'?/\bNACIONAL\b/:tier==='Premium'?/\b(VIVID|PREMIUM)\b/:/\bECONOMICA?\b/;
   const p=offers.filter(o=>match.test(o.name+' '+o.description)).map(o=>o.price);
   return p.length?Math.min(...p):null;
 }
@@ -340,7 +346,23 @@ async function review(env, brand, entered, origin) {
   const frontals=matches.filter(r=>/\bFRONTAL\b/.test(r.description));
   const candidates=frontals.length?frontals:matches;
   const options=[];
-  if(x3){const price=suggestedPrice(x3.cost);if(Number.isFinite(price))options.push({...x3,tier:'Original informada',label:'Original informada',price,available:true,shared:!!x3.shared,versionUnconfirmed:false,reference:null,kind:'tela'});}
+  const originalReference=matchingReference('Original informada',offers);
+  const originals=matches.filter(r=>reportedOriginalScreen(r.description)).map(r=>({
+    tier:'Original informada',label:'Original informada',kind:'tela',source:'Maxcell',
+    price:r.stock>0&&!r.version.unconfirmed?suggestedPrice(r.cost,originalReference):null,
+    available:r.stock>0,frame:/\b(CA|C A|COM ARO)\b/.test(r.description),
+    shared:r.version.unconfirmed||r.shared,versionUnconfirmed:r.version.unconfirmed,
+    cost:r.cost,reference:originalReference,code:r.code,description:r.description
+  }));
+  if(x3)originals.push({...x3,tier:'Original informada',label:'Original informada',kind:'tela',
+    price:suggestedPrice(x3.cost,originalReference),available:true,shared:!!x3.shared,
+    versionUnconfirmed:false,reference:originalReference});
+  if(originals.length) {
+    originals.sort((a,b)=>Number(Number.isFinite(b.price))-Number(Number.isFinite(a.price))||
+      Number(b.available)-Number(a.available)||Number(a.versionUnconfirmed)-Number(b.versionUnconfirmed)||
+      Number(b.frame)-Number(a.frame)||Number(a.shared)-Number(b.shared)||a.cost-b.cost);
+    options.push({...originals[0],supplierAlternatives:originals});
+  }
   const variants=['Super Premium','Premium OLED','Premium','Econômica','Compatível'];
   const present=variants.filter(v=>candidates.some(r=>variantFor(r)===v));
   const category=v=>v.startsWith('Premium')?'Premium':v;
