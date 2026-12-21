@@ -606,7 +606,7 @@ const confirmedReleaseYears={
   }
 };
 const releaseYearCache=new Map();
-const olderBatteryModelYears=4;
+const olderBatteryModelYears=3;
 function releaseLookupTitles(brand,model){
   const formatted=model.replace(/\b[a-z]/g,letter=>letter.toUpperCase());
   if(brand==='samsung')return [/^Samsung\b/i.test(formatted)?formatted:'Samsung '+formatted];
