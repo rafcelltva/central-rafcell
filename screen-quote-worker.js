@@ -569,6 +569,7 @@ export function isLooseChargeConnector(description) {
 function chargePortHint(brand,model) {
   const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G']);
   if(brand==='motorola'&&baseModel(model)==='G8 POWER LITE')return ' MICRO USB';
+  if(brand==='samsung'&&baseModel(model)==='A10S')return ' MICRO USB';
   return usbCModels.has(brand+':'+baseModel(model))?' USB C':'';
 }
 function chargeStartingPrice(tier,description) {
@@ -657,7 +658,7 @@ export async function handleChargeQuote(request,env) {
     const connectors=matches(isLooseChargeConnector),boards=matches(isChargeBoard);
     const connector=connectors[0],hint=chargePortHint(brand,model);
     const startingPrice=chargeStartingPrice(tier,(connector?.description||'')+hint);
-    const connectorPrice=connector&&!connector.version.unconfirmed?
+    const connectorPrice=connector&&connector.stock>0&&!connector.version.unconfirmed?
       chargePrice(connector.cost,tier,connector.description+hint):null;
     const options=[{
       tier:'Conector',label:'Troca do conector mantendo a subplaca',price:connectorPrice,
