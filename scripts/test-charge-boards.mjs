@@ -51,7 +51,8 @@ try {
   assert.ok(a16.options.some(o=>o.kind==='subplaca-paralela'&&o.price===180));
   assert.ok(a16.options.some(o=>o.kind==='subplaca-paralela'&&o.price===195));
   const a06=await quote('Galaxy A06 4G');
-  assert.ok(a06.options.some(o=>o.kind==='subplaca-paralela'&&(o.price===185||o.referencePrice===185)));
+  assert.ok(a06.options.some(o=>o.kind==='subplaca-paralela'&&o.referencePrice===180));
+  assert.ok(!a06.options.some(o=>o.kind==='subplaca-paralela'&&o.versionUnconfirmed));
   const a065g=await quote('Galaxy A06 5G');
   assert.ok(a065g.options.some(o=>o.kind==='subplaca-paralela'&&o.referencePrice===180));
   console.log('Testes de placas de carga concluídos.');

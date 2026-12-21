@@ -1015,7 +1015,10 @@ export async function handleChargeQuote(request,env,admin=false) {
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{})
     }];
-    const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
+    const allParallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
+    // Uma placa com versão identificada tem prioridade sobre anúncios genéricos.
+    const parallelRows=allParallelRows.some(r=>!r.version.unconfirmed)
+      ?allParallelRows.filter(r=>!r.version.unconfirmed):allParallelRows;
     const needBranchStock=!parallelRows.some(r=>r.stock>0&&!r.version.unconfirmed);
     const alternatives=needBranchStock?await Promise.all(parallelRows.filter(r=>r.stock===0&&!r.version.unconfirmed&&r.stockPath)
       .slice(0,3).map(async row=>({row,branches:await supplierBranchStock(row)}))):[];
