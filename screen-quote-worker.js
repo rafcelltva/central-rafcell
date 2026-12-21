@@ -589,6 +589,26 @@ export function isOriginalChargeBoard(description) {
   return isChargeBoard(d)&&/\b(?:ORIGINAL|ORIG)\b/.test(d)&&
     !/\b(?:PARALEL[AO]|COMPATIVEL|TIPO ORIGINAL|QUALIDADE ORIGINAL|RECONDICIONAD[AO]|USAD[AO]|PREMIUM|WEFIX|SIMILAR)\b/.test(d);
 }
+// Exibe somente marcações reconhecidas no catálogo, sem garantir compatibilidade.
+export function chargeBoardMark(description,brand,model) {
+  const d=norm(description);
+  if(brand==='samsung'&&baseModel(model)==='A10S') {
+    const mark=d.match(/\bA10S(?:\s+A107[A-Z0-9]*)?\s+(?:V\s+)?(M15|M16)\b/);
+    if(mark)return mark[1];
+  }
+  const rev=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER)\s+(\d{1,2})(?:\s+(\d{1,2}))?\b/)||
+    d.match(/\bV([1-3])(?:\s+(\d{1,2}))?\b/);
+  return rev?'V'+rev[1]+(rev[2]?'.'+rev[2]:''):null;
+}
+function chargeBoardGroups(rows,brand,model) {
+  const marked=new Map();
+  for(const row of rows) {
+    const mark=chargeBoardMark(row.description,brand,model);
+    if(mark&&!marked.has(mark))marked.set(mark,{row,mark});
+  }
+  return marked.size?[...marked.values()].sort((a,b)=>a.mark.localeCompare(b.mark,'pt-BR',{numeric:true})):
+    rows.length?[{row:rows[0],mark:null}]:[];
+}
 export function chargePrice(cost, deviceTier, description='') {
   if(!Number.isFinite(cost)||cost<=0||!deviceTier)return null;
   const d=norm(description);
@@ -667,18 +687,23 @@ export async function handleChargeQuote(request,env) {
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{})
     }];
-    const parallel=boards.find(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
-    if(parallel) {
-      const price=chargeBoardPrice(parallel.cost,tier,parallel.description+hint);
-      options.push({tier:'Paralela',label:'Com subplaca paralela',price,available:parallel.stock>0,frame:false,
-        shared:parallel.version.unconfirmed||parallel.version.shared,versionUnconfirmed:parallel.version.unconfirmed,
-        pending:!Number.isFinite(price),
-        cost:parallel.cost,code:parallel.code,description:parallel.description,kind:'subplaca-paralela'});
+    const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
+    for(const {row,mark} of chargeBoardGroups(parallelRows,brand,model)) {
+      const price=row.version.unconfirmed?null:chargeBoardPrice(row.cost,tier,row.description+hint);
+      options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
+        available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
+        pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
+        kind:'subplaca-paralela',...(mark?{marking:mark}:{})});
     }
-    const listedOriginal=boards.find(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
-    const original=listedOriginal?{price:listedOriginal.cost,id:listedOriginal.code,title:listedOriginal.description,
-      shared:listedOriginal.version.shared}:market.offer;
-    if(original||boards.length) {
+    const originals=boards.filter(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
+    for(const {row,mark} of chargeBoardGroups(originals,brand,model)) {
+      const price=chargeBoardPrice(row.cost,tier,row.description+hint);
+      options.push({tier:'Original informada',label:'Com subplaca original informada'+(mark?' · marcação '+mark:''),
+        price,available:true,frame:false,shared:row.version.shared||!!mark,pending:!Number.isFinite(price),
+        cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',...(mark?{marking:mark}:{})});
+    }
+    if(!originals.length&&(market.offer||boards.length)) {
+      const original=market.offer;
       const originalPrice=original?chargeBoardPrice(original.price,tier,original.title+hint):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original'}:
@@ -686,12 +711,14 @@ export async function handleChargeQuote(request,env) {
           code:'original-sob-consulta',description:'Original sob consulta',kind:'subplaca-original'});
     }
     const publicOptions=await Promise.all(options.map(async o=>({
-      ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{})
+      ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
+      ...(o.marking?{marking:o.marking}:{})
     })));
     return json({state:'ok',options:publicOptions,
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 function deviceTierForCharge(brand,model){return batteryDeviceTier(brand,model);}
+
 
 

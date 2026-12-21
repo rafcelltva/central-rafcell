@@ -108,6 +108,12 @@
     intro.style.cssText='padding:10px 12px;border-left:3px solid #49c88d;background:#16392f;border-radius:8px;color:#d6f6e5;line-height:1.45';
     panel.append(intro);
     const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
+    if(data.options.some(o=>o.marking)){
+      const versionNote=document.createElement('p');
+      versionNote.textContent='A subplaca pode ter versões com marcações e preços diferentes. A equipe confere a peça instalada antes de confirmar o orçamento. Você não precisa abrir o aparelho.';
+      versionNote.style.cssText='padding:10px 12px;border-left:3px solid #f3bd55;background:#352b19;border-radius:8px;color:#ffe2a8;line-height:1.45';
+      panel.append(versionNote);
+    }
     const same=(a,b)=>a&&b&&a.quoteId===b.quoteId&&a.tier===b.tier&&a.price===b.price;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
     const buttons=[];
@@ -127,8 +133,9 @@
       b.append(amount);
       const detail=document.createElement('small');
       detail.textContent=o.kind==='conector'?'Troca apenas o conector, se a subplaca estiver recuperável.':
-        o.kind==='subplaca-paralela'?'Alternativa de menor custo. O desempenho de rede pode variar conforme a peça e a montagem.':
+        o.kind==='subplaca-paralela'?'Subplaca compatível. O desempenho de rede pode variar conforme a peça e a montagem.':
         'Peça anunciada como original. A procedência e a compatibilidade serão confirmadas pela equipe.';
+      if(o.marking)detail.textContent+=' Marcação '+o.marking+' a confirmar na avaliação.';
       if(o.shared||!o.available)detail.textContent+=' Compatibilidade e disponibilidade a confirmar.';
       b.append(detail);buttons.push(b);
       if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
@@ -287,6 +294,7 @@
   }catch{}
   summary();
 })();
+
 
 
 
