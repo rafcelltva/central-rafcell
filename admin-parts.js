@@ -221,16 +221,36 @@
     const endpoint = {screen:'/api/screen-review',battery:'/api/battery-review',charge:'/api/charge-review'}[service];
     quoteController = new AbortController();
     const controller = quoteController;
-    const timeout = setTimeout(() => controller.abort(), 45000);
+    const timeout = setTimeout(() => controller.abort(), 70000);
     submit.disabled = true;
     status('Consultando fornecedor e referências…');
     try {
-      const response = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({token,brand:device.brand,model:device.model}),signal:controller.signal});
-      const data = await response.json();
+      let response;
+      try {
+        response = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({token,brand:device.brand,model:device.model}),signal:controller.signal});
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        response = null;
+      }
+      if (current !== quoteSequence) return;
+      // A consulta pública já oferece as estimativas aos visitantes. Ela não recebe a sessão
+      // e não retorna custos internos. A agenda e as operações administrativas seguem protegidas.
+      const publicMode = !response || [502,503,504].includes(response.status);
+      if (publicMode) {
+        const publicEndpoint = {screen:'/api/screen-quote',battery:'/api/battery-quote',charge:'/api/charge-quote'}[requestedService];
+        const params = new URLSearchParams({brand:device.brand,model:device.model});
+        response = await fetch(publicEndpoint + '?' + params, {signal:controller.signal,credentials:'omit',cache:'no-store'});
+      }
       if (current !== quoteSequence) return;
       result.replaceChildren();
-      if (!response.ok) { status(response.status === 401 ? 'Sessão expirada. Entre novamente no painel.' : response.status === 503 ? 'Não foi possível validar a sessão com a agenda. Tente novamente em instantes.' : 'Consulta indisponível. Tente novamente.'); return; }
+      if (!response.ok) {
+        status(response.status === 401 ? 'Sessão expirada. Entre novamente no painel.' : 'Consulta indisponível. Tente novamente.');
+        return;
+      }
+      const data = await response.json();
+      if (current !== quoteSequence) return;
+      if (publicMode) status('Exibindo estimativas públicas do site. Custos internos indisponíveis nesta consulta.');
       render(data, requestedService, device);
     } catch (error) {
       if (current === quoteSequence) { result.replaceChildren(); status(error.name === 'AbortError' ? 'A consulta demorou. Tente novamente.' : 'Não foi possível consultar. Tente novamente.'); }
