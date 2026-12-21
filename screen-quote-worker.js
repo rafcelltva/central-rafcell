@@ -724,15 +724,49 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
-async function adminAuthorized(env, token, origin) {
-  if(typeof token!=='string'||!/^[a-f0-9-]{50,90}$/i.test(token))return false;
+// Verifica a sessão pela mesma consulta autenticada usada pela agenda.
+// Respostas de erro da integração não são interpretadas como sessão expirada.
+async function adminAuthorization(env, token, origin) {
+  if (typeof token !== 'string' || token.length < 16 || token.length > 512) return 'unauthorized';
   try {
-    const cfg=await (await env.ASSETS.fetch(new Request(new URL('/rafcell-config.js',origin)))).text();
-    const found=cfg.match(/["']agendaApi["']\s*:\s*["'](https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)["']/);if(!found)return false;
-    let r=await fetch(found[1],{method:'POST',redirect:'manual',signal:AbortSignal.timeout(9000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminDurationsGet',token})});
-    if(r.status===302||r.status===303){const dest=new URL(r.headers.get('location'));if(dest.protocol!=='https:'||dest.hostname!=='script.googleusercontent.com')return false;r=await fetch(dest,{redirect:'error',signal:AbortSignal.timeout(6000)});}
-    const j=await r.json();return r.ok&&j.ok===true&&!!j.duracoes;
-  }catch{return false}
+    const cfgResponse = await env.ASSETS.fetch(new Request(new URL('/rafcell-config.js', origin)));
+    if (!cfgResponse.ok) return 'unavailable';
+    const cfg = await cfgResponse.text();
+    const found = cfg.match(/["']agendaApi["']\s*:\s*["'](https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)["']/);
+    if (!found) return 'unavailable';
+    const endpoint = found[1];
+    async function scriptJson(url, payload) {
+      const options = {redirect:'manual', signal:AbortSignal.timeout(10000)};
+      if (payload) Object.assign(options, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)});
+      let response = await fetch(url, options);
+      if (response.status === 302 || response.status === 303) {
+        const location = response.headers.get('location');
+        if (!location) throw Error('redirect');
+        const destination = new URL(location);
+        if (destination.protocol !== 'https:' || destination.hostname !== 'script.googleusercontent.com') throw Error('redirect');
+        response = await fetch(destination, {redirect:'error', signal:AbortSignal.timeout(8000)});
+      }
+      if (!response.ok) throw Error('upstream');
+      return response.json();
+    }
+    const capUrl = new URL(endpoint);
+    capUrl.searchParams.set('action', 'capabilities');
+    const cap = await scriptJson(capUrl);
+    if (!cap || typeof cap !== 'object' || cap.ok === false) return 'unavailable';
+    const day = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo'}).format(new Date());
+    const payload = {action:'adminList', token, from:day, to:day};
+    let result;
+    if (cap.customerEmail === true) {
+      result = await scriptJson(endpoint, payload);
+    } else {
+      const listUrl = new URL(endpoint);
+      for (const [key, value] of Object.entries(payload)) listUrl.searchParams.set(key, value);
+      result = await scriptJson(listUrl);
+    }
+    if (result?.ok === true && Array.isArray(result.eventos)) return 'authorized';
+    if (result?.ok === false && /sess[aã]o|token|autentic|autoriz|acesso negado|senha|login/i.test(String(result.mensagem || ''))) return 'unauthorized';
+    return 'unavailable';
+  } catch { return 'unavailable'; }
 }
 // A referência pública muda se a peça, o custo ou a estimativa mudar.
 async function publicScreenOption(brand, model, option) {
@@ -757,7 +791,8 @@ export async function handleScreenQuote(request,env) {
     if(request.headers.get('Origin')!==u.origin)return json({state:'forbidden'},403);
     if(Number(request.headers.get('Content-Length')||0)>2048)return json({state:'invalid'},413);
     try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
-    if(!await adminAuthorized(env,p.token,u.origin))return json({state:'unauthorized'},401);
+    const authorization=await adminAuthorization(env,p.token,u.origin);
+    if(authorization!=='authorized')return json({state:authorization},authorization==='unauthorized'?401:503);
   }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
   const brand=String(p.brand||'').toLowerCase().trim(),requestedModel=stripModelQuotes(p.model);
   const codePattern=brand==='samsung'?/(?:^|\()((?:SM[- ]?)?[A-Z]\d{3}[A-Z0-9]{0,3})\)?$/i:
@@ -920,7 +955,8 @@ export async function handleChargeQuote(request,env,admin=false) {
       input=JSON.parse(body);
       if(!input||typeof input!=='object')return json({state:'invalid'},400);
     }catch{return json({state:'invalid'},400);}
-    if(!await adminAuthorized(env,input.token,u.origin))return json({state:'unauthorized'},401);
+    const authorization=await adminAuthorization(env,input.token,u.origin);
+    if(authorization!=='authorized')return json({state:authorization},authorization==='unauthorized'?401:503);
   }else {
     if(request.method!=='GET')return json({state:'method-not-allowed'},405);
     input={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};

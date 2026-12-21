@@ -34,6 +34,7 @@
       service = value;
       for (const [key, b] of buttons) b.setAttribute('aria-pressed', String(key === service));
       clearQuote();
+      if (selected || (manual.open && brand.value && model.value.trim())) runQuote();
     });
     buttons.set(value, button);
     services.append(button);
@@ -66,7 +67,8 @@
   }
   manual.append(brandLabel, brand, el('p', 'Informe a versão completa, incluindo 4G ou 5G quando houver.'));
   const actions = el('div', null, 'ap-actions');
-  const submit = el('button', 'Consultar valores', 'ap-primary');
+  const submit = el('button', 'Consultar novamente', 'ap-primary');
+  actions.style.display = 'none';
   submit.type = 'submit';
   actions.append(submit);
   form.append(modelLabel, model, suggestions, searchStatus, manual, actions);
@@ -81,6 +83,7 @@
     quoteController?.abort();
     result.replaceChildren();
     submit.disabled = false;
+    actions.style.display = 'none';
   }
   function stopSearch() {
     sequence++;
@@ -95,6 +98,7 @@
     searchStatus.textContent = 'Selecionado · ' + device.brand + ' · ' + device.label;
     manual.open = false;
     clearQuote();
+    runQuote();
   }
   model.addEventListener('input', () => {
     selected = null;
@@ -114,6 +118,12 @@
         const devices = Array.isArray(data.devices) ? data.devices : [];
         searchStatus.textContent = devices.length ? 'Escolha a versão correta.' :
           data.unavailable ? 'Busca temporariamente indisponível. Use a opção manual.' : 'Nenhum modelo localizado. Use a opção manual.';
+        const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const only = devices.length === 1 ? devices[0] : null;
+        if (only?.brand && only?.label && [only.label, only.brand + ' ' + only.label].some(v => normalize(v) === normalize(query))) {
+          selectDevice(only);
+          return;
+        }
         for (const device of devices) {
           if (!device.brand || !device.label) continue;
           const b = el('button', device.brand + ' · ' + device.label);
@@ -187,8 +197,17 @@
       result.append(copy, feedback);
     }
   }
-  form.addEventListener('submit', async event => {
+  brand.addEventListener('change', () => {
+    if (manual.open && brand.value && model.value.trim()) { clearQuote(); runQuote(); }
+  });
+  model.addEventListener('change', () => {
+    if (manual.open && brand.value && model.value.trim()) { clearQuote(); runQuote(); }
+  });
+  form.addEventListener('submit', event => {
     event.preventDefault();
+    runQuote();
+  });
+  async function runQuote() {
     clearQuote();
     const token = sessionStorage.getItem('rafcellAdminToken');
     if (!token) { status('Entre novamente no painel.'); return; }
@@ -211,15 +230,15 @@
       const data = await response.json();
       if (current !== quoteSequence) return;
       result.replaceChildren();
-      if (!response.ok) { status(response.status === 401 ? 'Sessão expirada. Entre novamente no painel.' : 'Consulta indisponível. Tente novamente.'); return; }
+      if (!response.ok) { status(response.status === 401 ? 'Sessão expirada. Entre novamente no painel.' : response.status === 503 ? 'Não foi possível validar a sessão com a agenda. Tente novamente em instantes.' : 'Consulta indisponível. Tente novamente.'); return; }
       render(data, requestedService, device);
     } catch (error) {
       if (current === quoteSequence) { result.replaceChildren(); status(error.name === 'AbortError' ? 'A consulta demorou. Tente novamente.' : 'Não foi possível consultar. Tente novamente.'); }
     } finally {
       clearTimeout(timeout);
-      if (current === quoteSequence) submit.disabled = false;
+      if (current === quoteSequence) { submit.disabled = false; actions.style.display = ''; }
     }
-  });
+  }
   document.getElementById('logout')?.addEventListener('click', () => {
     stopSearch(); clearQuote(); selected = null; model.value = ''; brand.value = ''; manual.open = false; searchStatus.textContent = '';
   });
