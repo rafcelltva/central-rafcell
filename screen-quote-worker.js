@@ -132,8 +132,10 @@ export function isScreenPart(description) {
 }
 const modelSuffixes=new Set(['PRO','PLUS','ULTRA','FE','MINI','MAX','LITE','POWER','PLAY','NEO','SE','CORE','PRIME','EDGE','S','T','X']);
 export function supplierNames(description, brand, query,kind='screen') {
-  const d=norm(description), q=baseModel(query), words=d.split(' '), terms=q.split(' '), found=new Set();
-  const part=kind==='battery'?isBatteryPart(d):kind==='any'?(isScreenPart(d)||isBatteryPart(d)):isScreenPart(d);
+  const chargePart=isChargeBoard(description)||isLooseChargeConnector(description);
+  const d=chargePart?chargeModelDescription(description):norm(description);
+  const q=baseModel(query), words=d.split(' '), terms=q.split(' '), found=new Set();
+  const part=kind==='battery'?isBatteryPart(d):kind==='any'?(isScreenPart(d)||isBatteryPart(d)||chargePart):isScreenPart(d);
   if(!BRANDS[brand]?.[1].test(d)||!part||!q)return [];
   for(let i=0;i<=words.length-terms.length;i++) {
     if(!terms.slice(0,-1).every((t,j)=>words[i+j]===t))continue;
@@ -237,7 +239,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   // Um nome exato tem precedência sobre apelidos usados em outro modelo.
   let hits=entries.filter(([name])=>norm(name)===input);
   if(!hits.length)hits=entries.filter(([name])=>baseModel(name)===baseModel(entered));
-  if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>norm(c)===input));
+  if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>norm(c).replace(/ /g,'')===input.replace(/ /g,'')));
   if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
     hits=entries.filter(([name])=>baseModel(name)==='G35 5G');
   if(!hits.length&&networkModel(entered)?.[2]==='4G') {
@@ -567,7 +569,7 @@ export function isLooseChargeConnector(description) {
   return /\bCONECTOR\b/.test(d)&&/\b(?:CARGA|USB|TYPEC|USBC|MICROUSB|V8|LIGHTNING|DOCK)\b/.test(d);
 }
 function chargePortHint(brand,model) {
-  const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G']);
+  const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G','samsung:A16','samsung:A16 4G','samsung:A16 5G']);
   if(brand==='motorola'&&baseModel(model)==='G8 POWER LITE')return ' MICRO USB';
   if(brand==='samsung'&&baseModel(model)==='A10S')return ' MICRO USB';
   return usbCModels.has(brand+':'+baseModel(model))?' USB C':'';
@@ -589,6 +591,10 @@ export function isOriginalChargeBoard(description) {
   return isChargeBoard(d)&&/\b(?:ORIGINAL|ORIG)\b/.test(d)&&
     !/\b(?:PARALEL[AO]|COMPATIVEL|TIPO ORIGINAL|QUALIDADE ORIGINAL|RECONDICIONAD[AO]|USAD[AO]|PREMIUM|WEFIX|SIMILAR)\b/.test(d);
 }
+// A rede pode vir depois da marcação da placa. Preserve a marcação no item exibido.
+function chargeModelDescription(description) {
+  return norm(description).replace(/\b(?:VERSAO|REV(?:ISAO)?|VER) [A-Z0-9]{1,2} (?=(?:4G|5G)\b)/g,'');
+}
 // Exibe somente marcações reconhecidas no catálogo, sem garantir compatibilidade.
 export function chargeBoardMark(description,brand,model) {
   const d=norm(description);
@@ -596,18 +602,19 @@ export function chargeBoardMark(description,brand,model) {
     const mark=d.match(/\bA10S(?:\s+A107[A-Z0-9]*)?\s+(?:V\s+)?(M15|M16)\b/);
     if(mark)return mark[1];
   }
+  const letter=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER) ([A-Z])\b/);
+  if(letter)return letter[1];
   const rev=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER)\s+(\d{1,2})(?:\s+(\d{1,2}))?\b/)||
     d.match(/\bV([1-3])(?:\s+(\d{1,2}))?\b/);
   return rev?'V'+rev[1]+(rev[2]?'.'+rev[2]:''):null;
 }
 function chargeBoardGroups(rows,brand,model) {
-  const marked=new Map();
+  const groups=new Map();
   for(const row of rows) {
     const mark=chargeBoardMark(row.description,brand,model);
-    if(mark&&!marked.has(mark))marked.set(mark,{row,mark});
+    if(!groups.has(mark))groups.set(mark,{row,mark});
   }
-  return marked.size?[...marked.values()].sort((a,b)=>a.mark.localeCompare(b.mark,'pt-BR',{numeric:true})):
-    rows.length?[{row:rows[0],mark:null}]:[];
+  return [...groups.values()];
 }
 export function chargePrice(cost, deviceTier, description='') {
   if(!Number.isFinite(cost)||cost<=0||!deviceTier)return null;
@@ -627,7 +634,7 @@ export function originalChargeOffer(item,brand,model,codes=[],rows=[]) {
      !Number.isFinite(Number(item?.available_quantity))||Number(item.available_quantity)<=0||
      !/\bORIGINAL\b/.test(d)||/\b(?:COMPATIVEL|PARALEL[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|RETIRAD[AO]|RECONDICIONAD[AO]|USAD[AO]|SIMILAR|PREMIUM)\b/.test(d)||
      !isChargeBoard(d))return null;
-  const match=matchBattery(title,brand,model,codes,rows,isChargeBoard);
+  const match=matchBattery(chargeModelDescription(title),brand,model,codes,rows,isChargeBoard);
   if(!match||match.unconfirmed)return null;
   return {price,shared:!!match.shared,id:String(item.id||''),title};
 }
@@ -660,20 +667,21 @@ export async function handleChargeQuote(request,env) {
     const context={rows:[]},device=await canonicalModel(env,brand,entered,u.origin,context);
     if(!device)return json({state:'model-unverified',options:[]});
     const model=device.name,stem=networkStem(model)||matchModel(brand,model),tier=deviceTierForCharge(brand,model);
-    if(!tier)return json({state:'model-unverified',options:[]});
-    const code=device.codes.map(hardwareStem).find(Boolean);
+    const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,4);
+    const supplierBrand=brand==='motorola'?'MOTO':brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase();
     const terms=[...new Set(['PLACA CARGA '+stem,'PLACA DE CARGA '+stem,'SUBPLACA '+stem,
-      'CONECTOR CARGA '+stem,...(code?['PLACA CARGA '+code,'CONECTOR CARGA '+code]:[])])];
+      'CONECTOR CARGA '+stem,supplierBrand+' '+stem,...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
       brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,device.codes,context.rows)
     ]);
     const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
+    if(!valid.length&&!market.offer)return json({state:'supplier-unavailable',options:[]});
     const rows=[...new Map(valid.flatMap(s=>parseRows(s.value)).map(r=>[r.code,r])).values()];
     function matches(isPart) {
-      return rows.map(r=>({...r,version:matchBattery(r.description,brand,model,device.codes,context.rows,isPart)}))
-        .filter(r=>r.version).sort((a,b)=>Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||
-          Number(b.stock>0)-Number(a.stock>0)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
+      return rows.map(r=>({...r,version:matchBattery(chargeModelDescription(r.description),brand,model,device.codes,context.rows,isPart)}))
+        .filter(r=>r.version).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||
+          Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
     }
     const connectors=matches(isLooseChargeConnector),boards=matches(isChargeBoard);
     const connector=connectors[0],hint=chargePortHint(brand,model);
@@ -689,7 +697,7 @@ export async function handleChargeQuote(request,env) {
     }];
     const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
     for(const {row,mark} of chargeBoardGroups(parallelRows,brand,model)) {
-      const price=row.version.unconfirmed?null:chargeBoardPrice(row.cost,tier,row.description+hint);
+      const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,row.description+hint);
       options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
         available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
