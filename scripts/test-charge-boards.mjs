@@ -6,6 +6,8 @@ const catalog=JSON.parse(await readFile(new URL('../device-catalog.json',import.
 const env={ASSETS:{fetch:async()=>Response.json(catalog)}};
 const row=(code,name,price,stock)=>`<tr><td>${code}</td><td>${name}</td><td>R$ ${price},00</td><td>${stock}</td></tr>`;
 const fixtures={
+  A05:row('10009','PLACA CARGA SAMSUNG A05 PREMIUM',25,2),
+  G22:row('10010','PLACA CARGA MOTO G22 PREMIUM',25,2),
   A06:row('10001','PLACA CARGA SAMSUNG A06 WEFIX',35,2)+
     row('10002','PLACA CARGA SAMSUNG A06 5G A066 PREMIUM',30,0)+
     row('10003','PLACA CARGA SAMSUNG A06 A065 PREMIUM',30,0)+
@@ -55,5 +57,12 @@ try {
   assert.ok(!a06.options.some(o=>o.kind==='subplaca-paralela'&&o.versionUnconfirmed));
   const a065g=await quote('Galaxy A06 5G');
   assert.ok(a065g.options.some(o=>o.kind==='subplaca-paralela'&&o.referencePrice===180));
+  const a05=await quote('Galaxy A05');
+  assert.deepEqual(a05.options.find(o=>o.kind==='conector').serviceRange,{min:100,max:150});
+  assert.deepEqual(a05.options.find(o=>o.kind==='subplaca-paralela').referenceRange,{min:125,max:175});
+  const g22=await (await handleChargeQuote(new Request(
+    'https://rafcell.com.br/api/charge-quote?'+new URLSearchParams({brand:'motorola',model:'Moto G22'})),env)).json();
+  assert.equal(g22.options.find(o=>o.kind==='conector').startingPrice,150);
+  assert.equal(g22.options.find(o=>o.kind==='subplaca-paralela').price,175);
   console.log('Testes de placas de carga concluídos.');
 } finally {globalThis.fetch=original;}

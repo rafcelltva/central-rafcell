@@ -15,7 +15,10 @@
     panel.replaceChildren();el('screenSelected').textContent='';}
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
   const total=o=>o.price+flexExtra();
-  const quoteAmount=o=>o.pending?(Number.isFinite(o.startingPrice)?'a partir de '+money(o.startingPrice)+', total a confirmar':'a confirmar'):money(total(o));
+  const rangeText=r=>r&&Number.isFinite(r.min)&&Number.isFinite(r.max)?money(r.min)+' a '+money(r.max):'';
+  const quoteAmount=o=>o.pending?(o.referenceRange?'referência de '+rangeText(o.referenceRange)+', a confirmar':
+    o.serviceRange?'serviço de '+rangeText(o.serviceRange)+', total a confirmar':
+    Number.isFinite(o.startingPrice)?'a partir de '+money(o.startingPrice)+', total a confirmar':'a confirmar'):money(total(o));
   const historyText=()=>battery()&&!el('rafcell-iphone-guide').hidden?el('iphoneBatteryHistory')?.value||'':'';
   const healthText=()=>{
     const field=el('iphoneBatteryHealth');
@@ -170,6 +173,8 @@
       amount.style.cssText='color:#a9e4ff;font-size:1.1rem;margin:3px 0';
       amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
         Number.isFinite(o.referencePrice)?'Referência · '+money(o.referencePrice)+' · versão ou estoque a confirmar':
+        o.referenceRange?'Referência total · '+rangeText(o.referenceRange)+' · a confirmar':
+        o.serviceRange?'Referência do serviço · '+rangeText(o.serviceRange)+' · total a confirmar':
         o.kind==='conector'&&Number.isFinite(o.startingPrice)?
           'A partir de '+money(o.startingPrice)+' · total a confirmar':
           'Total sob consulta';

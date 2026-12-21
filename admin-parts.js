@@ -165,6 +165,12 @@
       } else if (positive(o.referencePrice)) {
         card.append(el('div', money(o.referencePrice), 'ap-price'),
           el('p', 'Referência com o serviço. Versão ou disponibilidade a confirmar.'));
+      } else if (positive(o.referenceRange?.min) && positive(o.referenceRange?.max)) {
+        card.append(el('div', money(o.referenceRange.min) + ' a ' + money(o.referenceRange.max), 'ap-price'),
+          el('p', 'Referência total. Tipo de conector, versão e valor a confirmar.'));
+      } else if (positive(o.serviceRange?.min) && positive(o.serviceRange?.max)) {
+        card.append(el('div', money(o.serviceRange.min) + ' a ' + money(o.serviceRange.max), 'ap-price'),
+          el('p', 'Referência do serviço. Total a confirmar.'));
       } else if (positive(o.startingPrice)) {
         card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
         copyLines.push(label + ' — a partir de ' + money(o.startingPrice));

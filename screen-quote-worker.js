@@ -779,7 +779,7 @@ async function publicScreenOption(brand, model, option) {
   const confirmed=option.pending===true||(!option.versionUnconfirmed&&Number.isFinite(price)&&price>0);
   let quoteId=null;
   if(confirmed){
-    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[])]));
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[]),...(option.referenceRange?[option.referenceRange]:[]),...(option.serviceRange?[option.serviceRange]:[])]));
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
@@ -834,7 +834,7 @@ export function isLooseChargeConnector(description) {
 const usbCChargeModels={
   samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
     'A06','A06 4G','A06 5G','A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A17','A17 4G','A17 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
-  motorola:new Set(['E22','G05','G10','G15','G20','G8 PLAY','G9 PLAY'])
+  motorola:new Set(['E22','G05','G10','G15','G20','G22','G23','G24','G8 PLAY','G9 PLAY'])
 };
 function chargePortHint(brand,model) {
   const name=baseModel(model);
@@ -853,6 +853,25 @@ function chargeStartingPrice(tier,description) {
   if(port===' MICRO USB')return 100;
   if(tier==='basico')return port===' USB C'?150:null;
   return tier==='intermediario'||tier==='avancado'?200:null;
+}
+// Sem tipo de porta ou faixa comercial confirmados, preserve uma faixa de referência.
+function chargeLaborRange(tier,description) {
+  const port=explicitChargePort(description);
+  if(port===' MICRO USB')return {min:100,max:100};
+  if(tier==='intermediario'||tier==='avancado')return {min:200,max:200};
+  if(tier==='basico')return port===' USB C'?{min:150,max:150}:{min:100,max:150};
+  return port===' USB C'?{min:150,max:200}:{min:100,max:200};
+}
+function chargeReferenceRange(cost,tier,description) {
+  if(!Number.isFinite(cost)||cost<=0)return null;
+  const range=chargeLaborRange(tier,description);
+  return {min:Math.round((cost+range.min)*100)/100,max:Math.round((cost+range.max)*100)/100};
+}
+function connectorReferenceRange(cost,tier,description) {
+  if(!Number.isFinite(cost)||cost<=0)return null;
+  const prices=[' MICRO USB',' USB C'].map(port=>chargePrice(cost,tier,port)).filter(Number.isFinite);
+  if(!tier)return chargeReferenceRange(cost,tier,description);
+  return prices.length?{min:Math.min(...prices),max:Math.max(...prices)}:null;
 }
 // A subplaca já contém o conector. O total usa o serviço da faixa e uma única peça.
 export function chargeBoardPrice(cost,tier,description='') {
@@ -1007,13 +1026,20 @@ export async function handleChargeQuote(request,env,admin=false) {
     if(!valid.length&&!market.offer&&!Number.isFinite(startingPrice))return json({state:'supplier-unavailable',options:[]});
     const connectorPrice=connector&&connector.stock>0&&!connector.version.unconfirmed?
       chargePrice(connector.cost,tier,hint):null;
+    const laborRange=chargeLaborRange(tier,hint);
+    const connectorRange=connector?.stock>0&&!connector.version.unconfirmed?
+      connectorReferenceRange(connector.cost,tier,hint):null;
     const options=[{
       tier:'Conector',label:'Troca do conector mantendo a subplaca',price:connectorPrice,
       available:!!connector&&connector.stock>0,frame:false,shared:!!connector?.version.shared,
       pending:!Number.isFinite(connectorPrice),kind:'conector',
       stockStatus:connector?.stock===0?'out-of-stock':!connector&&valid.length?'not-listed':null,
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
-      cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{})
+      cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
+      ...(!Number.isFinite(connectorPrice)&&!startingPrice&&connectorRange?
+        {referenceRange:connectorRange}:{}),
+      ...(!Number.isFinite(connectorPrice)&&!startingPrice&&!connectorRange&&(tier||boards.length)?
+        {serviceRange:laborRange}:{})
     }];
     const allParallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
     // Uma placa com versão identificada tem prioridade sobre anúncios genéricos.
@@ -1034,10 +1060,13 @@ export async function handleChargeQuote(request,env,admin=false) {
     for(const {row,mark} of chargeBoardGroups(rankedParallel,brand,model)) {
       const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       const referencePrice=chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
+      const referenceRange=!Number.isFinite(referencePrice)?
+        chargeReferenceRange(row.cost,tier,hint||explicitChargePort(row.description)):null;
       options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:'')+
         (row.version.unconfirmed?' · versão a confirmar':''),price,
         available:row.stock>0&&!row.version.unconfirmed,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         ...(!Number.isFinite(price)&&Number.isFinite(referencePrice)?{referencePrice,versionUnconfirmed:row.version.unconfirmed}:{}),
+        ...(referenceRange?{referenceRange}:{}),
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
         kind:'subplaca-paralela',...(mark?{marking:mark}:{}),stockStatus:row.stock===0?'out-of-stock':null,
         branches:otherBranches.get(row.code)});
@@ -1062,6 +1091,8 @@ export async function handleChargeQuote(request,env,admin=false) {
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
+      ...(o.referenceRange?{referenceRange:o.referenceRange,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
+      ...(o.serviceRange?{serviceRange:o.serviceRange}:{}),
       ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
       ...(o.branches?{branches:o.branches}:{})
     })));
@@ -1069,7 +1100,10 @@ export async function handleChargeQuote(request,env,admin=false) {
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
-function deviceTierForCharge(brand,model){return batteryDeviceTier(brand,model);}
+function deviceTierForCharge(brand,model){
+  if(brand==='motorola'&&/^G2[234]$/.test(baseModel(model)))return 'basico';
+  return batteryDeviceTier(brand,model);
+}
 
 
 
