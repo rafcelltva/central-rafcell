@@ -1,0 +1,29 @@
+/* Rodapé institucional da Rafcell */
+.raf-site-footer {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin: 20px auto 0;
+  padding: 17px 18px 19px;
+  border: 1px solid #294963;
+  border-top: 2px solid #329cce;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #102439, #0b1726 72%, #151a2a);
+  color: #c4d5e6;
+  font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: left;
+}
+.raf-site-footer .raf-footer-brand { display: flex; flex-direction: column; gap: 2px; }
+.raf-site-footer .raf-footer-brand strong { color: #f0f7ff; font-size: 16px; }
+.raf-site-footer a { color: #8fdcff; text-decoration: none; text-underline-offset: 3px; }
+.raf-site-footer a:hover { text-decoration: underline; }
+.raf-site-footer a:focus-visible { outline: 2px solid #78d7ff; outline-offset: 4px; border-radius: 3px; }
+.raf-site-footer .raf-footer-copy { margin: 0; color: #bacbdd; font-size: 13px; }
+.raf-site-footer .raf-footer-nav { display: flex; flex-wrap: wrap; gap: 8px 14px; width: 100%; font-size: 13px; }
+@media (max-width: 520px) {
+  .raf-site-footer { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 15px; }
+  .raf-site-footer .raf-footer-nav { gap: 6px 12px; }
+}
