@@ -1,0 +1,64 @@
+/* Páginas de serviços da Rafcell. As fotos são ilustrativas. */
+:root{color-scheme:dark;--rs-bg:#060e19;--rs-panel:#102235;--rs-border:#28516b;--rs-blue:#69d1ff;--rs-text:#f0f7ff;--rs-muted:#c3d6e6}
+*{box-sizing:border-box}
+body.service-page{margin:0;min-height:100vh;background:radial-gradient(ellipse at 85% 0,#142d48 0,transparent 42%),linear-gradient(165deg,#091625,#050c15 75%);color:var(--rs-text);font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.service-page a{color:#8bdcff;text-underline-offset:3px}
+.service-page a:focus-visible,.service-directory a:focus-visible{outline:3px solid #78d7ff;outline-offset:4px}
+.service-header,.service-main,.service-footer{width:min(1080px,calc(100% - 32px));margin-inline:auto}
+.service-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+.service-header a{font-weight:750;text-decoration:none}
+.service-header .service-brand{display:flex;align-items:center;gap:9px;color:var(--rs-text)}
+.service-brand img{width:52px;height:46px;object-fit:contain;mix-blend-mode:screen}
+.service-hero{position:relative;isolation:isolate;overflow:hidden;border:1px solid #28749a;border-radius:22px;background:#091725;box-shadow:0 0 22px #0875b329,inset 0 0 16px #197eb220}
+.service-art{position:relative;aspect-ratio:16/9;background-color:#101f32;background-image:var(--service-image);background-position:center;background-size:cover;background-repeat:no-repeat}
+.service-art:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#091725 0%,#09172526 17%,transparent 45%)}
+.service-art span{position:absolute;right:12px;bottom:10px;z-index:1;color:#e2f2ff;background:#071321c9;border:1px solid #46627a;border-radius:20px;padding:3px 9px;font-size:11px;line-height:1.5}
+.service-hero-copy{position:relative;padding:12px clamp(18px,3.5vw,38px) clamp(22px,3.5vw,38px)}
+.service-kicker{margin:0 0 8px;color:var(--rs-blue);font-size:12px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase}
+.service-page h1{margin:0 0 12px;font-size:clamp(29px,5vw,50px);line-height:1.12;letter-spacing:-.8px;color:var(--rs-text)}
+.service-page h2{margin:0 0 8px;color:#a8e0ff;font-size:clamp(20px,2.8vw,25px);line-height:1.25}
+.service-page p{margin:0 0 12px;color:var(--rs-muted)}
+.service-page .service-kicker{color:var(--rs-blue);margin-bottom:8px}
+.service-page .actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}
+.service-page .actions a{display:inline-flex;align-items:center;justify-content:center;padding:12px 17px;min-height:46px;border-radius:12px;text-decoration:none;font-weight:750;background:#0869ab;border:1px solid #439fd4;color:white;transition:filter .15s}
+.service-page .actions a+a{background:#14623f;border-color:#359464}
+.service-page .actions a:hover{filter:brightness(1.18)}
+.service-page section{margin:16px 0;padding:clamp(16px,2.5vw,24px);background:linear-gradient(135deg,#12283b,#0c1928);border:1px solid var(--rs-border);border-radius:16px}
+.service-page ul{margin:8px 0;padding-left:22px}
+.service-page li{margin:6px 0}
+.service-page details{border-top:1px solid var(--rs-border);padding:11px 0}
+.service-page summary{cursor:pointer;font-weight:650}
+.service-page nav{margin:20px 0}
+.service-page nav ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 18px}
+.service-footer{border-top:1px solid var(--rs-border);padding:16px 0 24px;font-size:14px;color:var(--rs-muted)}
+.service-directory a{display:flex!important;align-items:flex-end;min-height:105px;padding:12px!important;background-color:#12283b;background-image:linear-gradient(0deg,#071321f5 0%,#07132188 47%,#07132114 100%),var(--service-image);background-size:cover;background-position:center;border-color:#365a74!important;color:white!important;text-decoration:none!important;line-height:1.25!important}
+.service-directory a:hover,.service-directory a:focus-visible{border-color:#70d4ff!important}
+@media(min-width:760px){
+ .service-hero{min-height:325px;display:flex;align-items:center}
+ .service-art{position:absolute;inset:0 0 0 auto;width:62%;aspect-ratio:auto;background-position:center}
+ .service-art:after{background:linear-gradient(90deg,#091725 0%,#0917259e 15%,transparent 44%),linear-gradient(0deg,#09172555,transparent 45%)}
+ .service-hero-copy{width:53%;padding:30px 0 32px clamp(24px,4vw,42px);pointer-events:none}
+ .service-hero-copy a{pointer-events:auto}
+ .service-page .actions{gap:8px}
+}
+@media(max-width:420px){
+ .service-header,.service-main,.service-footer{width:calc(100% - 20px)}
+ .service-header{font-size:14px}
+ .service-brand img{width:40px;height:36px}
+ .service-hero{border-radius:16px}
+ .service-page .actions{flex-direction:column}
+ .service-page .actions a{width:100%}
+ .service-directory a{min-height:92px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.service-page .actions a{transition:none}}
+.service-hero[data-service="troca-de-tela"],.service-directory a[href="/servicos/troca-de-tela/"]{--service-image:url("/service-assets/troca-de-tela.webp")}
+.service-hero[data-service="troca-de-bateria"],.service-directory a[href="/servicos/troca-de-bateria/"]{--service-image:url("/service-assets/troca-de-bateria.webp")}
+.service-hero[data-service="conector-de-carga"],.service-directory a[href="/servicos/conector-de-carga/"]{--service-image:url("/service-assets/conector-de-carga.webp")}
+.service-hero[data-service="reparo-de-placa"],.service-directory a[href="/servicos/reparo-de-placa/"]{--service-image:url("/service-assets/reparo-de-placa.webp")}
+.service-hero[data-service="celular-molhado"],.service-directory a[href="/servicos/celular-molhado/"]{--service-image:url("/service-assets/celular-molhado.webp")}
+.service-hero[data-service="celular-que-nao-liga"],.service-directory a[href="/servicos/celular-que-nao-liga/"]{--service-image:url("/service-assets/celular-que-nao-liga.webp")}
+.service-hero[data-service="reparo-de-software"],.service-directory a[href="/servicos/reparo-de-software/"]{--service-image:url("/service-assets/reparo-de-software.webp")}
+.service-hero[data-service="coleta-e-entrega"],.service-directory a[href="/servicos/coleta-e-entrega/"]{--service-image:url("/service-assets/coleta-e-entrega.webp")}
+
+.region-overview .hero{background:linear-gradient(90deg,#081524ed 0%,#081524b8 48%,#08152445 100%),url("/fundo-bancada-rafcell.webp") center/cover no-repeat;border:1px solid #28749a;box-shadow:0 0 22px #0875b329}
+.region-overview .city-card{border-color:#28516b}
