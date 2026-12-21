@@ -27,3 +27,31 @@
   .raf-site-footer { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 15px; }
   .raf-site-footer .raf-footer-nav { gap: 6px 12px; }
 }
+
+/* Endereço da loja no rodapé da página inicial. */
+.raf-footer-grid > .raf-visit-static {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 9px 5px;
+  border: 1px solid #30465f;
+  border-radius: 10px;
+  background: #102033;
+  color: #eaf7ff;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+.raf-footer-grid > .raf-visit-static small { margin-top: 3px; color: #b7cadd; }
+
+.raf-site-footer a {
+  display: inline;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

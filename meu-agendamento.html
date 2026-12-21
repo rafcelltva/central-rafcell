@@ -11,7 +11,7 @@ section{background:#13273b;border:1px solid #35536e;border-radius:16px;padding:2
 button:disabled{opacity:.5}#cancel{background:#49242d;border-color:#a75a65}small{color:#b8cde0}#status{font-weight:bold;color:#93e4b9}.hidden,[hidden]{display:none!important}
 label{display:grid;gap:5px;margin:12px 0}input,select{font:inherit;color:white;background:#0d1d2e;border:1px solid #45627c;border-radius:8px;padding:10px;width:100%}
 .check{display:flex;align-items:flex-start;gap:8px}.check input{width:auto;margin-top:4px}#msg{white-space:pre-wrap}
-</style></head>
+</style><link rel="stylesheet" href="/rafcell-site-footer.css?v=2"><script defer src="/rafcell-site-footer.js?v=1"></script></head>
 <body><main><small>RAFCELL CELULARES • CENTRAL DE ATENDIMENTO</small><h1>Meu agendamento</h1>
 <section><p id="msg" role="status">Consultando agendamento…</p>
 <div id="details" class="hidden"><h2 id="status"></h2><p id="service"></p><p id="date"></p><p id="request"></p>
@@ -41,7 +41,7 @@ label{display:grid;gap:5px;margin:12px 0}input,select{font:inherit;color:white;b
 <button id="cancel" type="button">Cancelar agendamento</button>
 </div></section>
 <a href="https://wa.me/5516993202332" rel="noreferrer">Falar com a Rafcell</a><a href="/">Voltar à página inicial</a>
-<small>Este link é individual. Não compartilhe com terceiros.</small></main>
+<small>Este link é individual. Não compartilhe com terceiros.</small><footer class="raf-site-footer"><div class="raf-footer-brand"><strong>Rafcell Celulares</strong><a href="/">rafcell.com.br</a></div><p class="raf-footer-copy">© <time data-raf-year datetime="2026">2026</time> Rafcell Celulares. Todos os direitos reservados.</p></footer></main>
 <script>
 const API=window.RAFCELL_CONFIG.agendaApi,$=id=>document.getElementById(id);
 let id='',key='',busy=false,slotSeq=0,info=null;
