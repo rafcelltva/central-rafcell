@@ -411,8 +411,8 @@ function liveModels(b,value){
   return [];
 }
 function lookupPending(value){
-  const q=norm(searchTerm(value));
-  return !!q&&[livePending,liveActive].some(key=>key.endsWith('|'+q));
+  const q=norm(value),short=norm(searchTerm(value));
+  return !!q&&[livePending,liveActive].some(key=>key.endsWith('|'+q)||key.endsWith('|'+short));
 }
 function searchModels(b,value){
   let q=norm(value);
@@ -459,23 +459,19 @@ function allDevices(){
 function autoSearch(value){
   const raw=String(value||'').trim(),q=norm(raw),short=simple(raw),hint=hintBrand(raw);
   if(q.length<2)return [];
+  if(raw.length>=3){
+    const shared=liveModels('auto',raw),cached=liveCache.get('auto|'+norm(raw));
+    if(cached&&!cached.failed)return shared.filter(d=>d&&typeof d.brand==='string'&&typeof d.label==='string')
+      .map(d=>({brand:d.brand,label:d.label,exact:norm(d.label)===q||!!short&&simple(d.label)===short}));
+  }
   const found=[],seen=new Set();
-  const add=(b,label,codes=[])=>{
-    const k=b+'|'+norm(label);if(seen.has(k))return;seen.add(k);
-    const exact=norm(label)===q||(short&&simple(label)===short)||codes.some(c=>norm(c)===q);
-    found.push({brand:b,label,exact});
-  };
   for(const row of allDevices()){
     if(hint&&row.brand!==hint)continue;
-    if(norm(row.label).includes(q)||(short&&simple(row.label).includes(short))||
-      (q.length>=4&&row.codes.some(c=>norm(c).includes(q))))add(row.brand,row.label,row.codes);
-  }
-  const likely=hint||([...new Set(found.map(r=>r.brand))].length===1?found[0]?.brand:'')||(/^G\d{2}(?:\s|$)/i.test(raw)?'Motorola':'');
-  if(likely&&raw.length>=3){
-    for(const label of searchModels(likely,searchTerm(raw)))add(likely,label);
-  }else if(raw.length>=3&&!hint){
-    for(const device of liveModels('auto',searchTerm(raw)))
-      if(device&&typeof device.brand==='string'&&typeof device.label==='string')add(device.brand,device.label);
+    if(!(norm(row.label).includes(q)||(short&&simple(row.label).includes(short))||
+      (q.length>=4&&row.codes.some(c=>norm(c).includes(q)))))continue;
+    const k=row.brand+'|'+norm(row.label);if(seen.has(k))continue;seen.add(k);
+    const exact=norm(row.label)===q||(short&&simple(row.label)===short)||row.codes.some(c=>norm(c)===q);
+    found.push({brand:row.brand,label:row.label,exact});
   }
   return found.sort((a,b)=>Number(b.exact)-Number(a.exact)||a.label.localeCompare(b.label,'pt-BR'));
 }

@@ -42,6 +42,7 @@ function modelCodes(brand,name,codes) {
   return [...new Set([...codes,...(verifiedModelCodes[brand]?.[baseModel(name)]||[])])];
 }
 function catalogModelLabel(brand,name) {
+  if(brand==='apple')return appleDeviceLabel(name)||name;
   const model=baseModel(name);
   if(explicit4GLabels.has(brand+':'+model))return name+' 4G';
   return brand==='motorola'&&/^[EG]\d{1,3}(?: |$)/.test(model)?displayModel(brand,model):name;
@@ -85,7 +86,7 @@ async function supplierPage(brand,term) {
   const url=new URL(SUPPLIER);url.searchParams.set('pesquisa',term);
   try{return await publicPage(url);}catch(error){
     if(error?.message!=='too large')throw error;
-    const prefix=brand==='motorola'?'MOTO':brand==='samsung'?'SAMSUNG':BRANDS[brand][0].toUpperCase();
+    const prefix=brand==='motorola'?'MOTO':brand==='samsung'?'SAMSUNG':brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase();
     url.searchParams.set('pesquisa',prefix+' '+term);
     return publicPage(url);
   }
@@ -183,7 +184,16 @@ export function supplierNames(description, brand, query,kind='screen') {
   }
   return [...found];
 }
+// O nome comercial é compartilhado pela busca e pela cotação.
+function appleDeviceLabel(value) {
+  let name=norm(value).replace(/^APPLE(?: |$)/,'').replace(/^IPHONE\s*/,'').trim();
+  name=name.replace(/^(\d{1,2}|XS|XR|X)(PROMAX|PRO|PLUS|MINI|MAX|E)$/,'$1 $2').replace(/\bPROMAX\b/g,'PRO MAX');
+  if(!/^(?:SE(?: (?:[123]|2016|2020|2022))?|[3-5](?:GS|S|C|G)?|[6-9]S?|X(?:R|S)?|AIR|DUO|(?:1[0-9]|[2-9][0-9])E?)(?: PLUS| MINI| PRO MAX| PRO| MAX)?$/.test(name))return null;
+  const words=name.split(' ').map(s=>({PRO:'Pro',PLUS:'Plus',MINI:'Mini',MAX:'Max',AIR:'Air',DUO:'Duo'}[s]||s.replace(/^(\d+)(GS|S|C|G|E)$/,(m,n,t)=>n+t.toLowerCase())));
+  return 'iPhone '+words.join(' ');
+}
 function displayModel(brand, name) {
+  if(brand==='apple')return appleDeviceLabel(name)||name;
   const prefix=brand==='samsung'?'Galaxy':brand==='motorola'?'Moto':brand==='apple'?'':BRANDS[brand][0];
   return !prefix||norm(name).startsWith(norm(prefix)+' ')?name:prefix+' '+name;
 }
@@ -213,10 +223,13 @@ async function catalogDevices(env,origin,brand,query) {
   for(const b of brands) {
     const keys=b==='xiaomi / redmi'?['redmi','xiaomi']:[BRANDS[b][0]];
     for(const key of keys)for(const [name,codes] of catalog[key]||[]) {
+      if(/\b(?:CHROMEBOOK|TABLET|WATCH|BUDS|TV|IPAD)\b/i.test(name))continue;
       const model=baseModel(chargeDeviceName(name));
       const exactCode=modelCodes(b,name,codes).some(c=>deviceCodeKey(c)===code);
-      const exactName=model===wanted;
-      if(exactCode||exactName||model.startsWith(wanted+' '))
+      const appleWanted=b==='apple'?wanted.replace(/^IPHONE\s*/,''):wanted;
+      const appleModel=b==='apple'?model.replace(/^IPHONE\s*/,''):model;
+      const exactName=model===wanted||(b==='apple'&&appleModel===appleWanted);
+      if(exactCode||exactName||model.startsWith(wanted)||b==='apple'&&appleModel.startsWith(appleWanted))
         matches.push({brand:brandLabels[b],label:catalogModelLabel(b,name),rank:exactCode?2:exactName?1:0});
     }
   }
@@ -230,10 +243,12 @@ async function searchSupplierModels(url,env) {
   if((brand!=='auto'&&!Object.hasOwn(BRANDS,brand))||q.length<3||q.length>48||!/^[\p{L}\p{N} .+()/-]+$/u.test(q))return json({models:[]},400);
   const term=baseModel(q);
   if(term.length<2||term.length>40)return json(brand==='auto'?{devices:[]}:{models:[]});
-  const [catalog,supplier]=await Promise.allSettled([
-    kind==='any'?catalogDevices(env,url.origin,brand,q):Promise.resolve([]),
-    (async()=>{
-      if(term.length<3)return [];
+  // O mesmo catálogo identifica o aparelho nos três serviços.
+  // A disponibilidade e o preço da peça são verificados separadamente.
+  const catalog=await Promise.allSettled([catalogDevices(env,url.origin,brand,q)]);
+  const saved=catalog[0].status==='fulfilled'?catalog[0].value:[];
+  const supplier=await Promise.allSettled([ (async()=>{
+      if(saved.length||term.length<3)return [];
       if(brand==='auto') {
         const target=new URL(SUPPLIER);target.searchParams.set('pesquisa',term);
         return supplierDevices(parseRows(await publicPage(target)),term,kind);
@@ -242,10 +257,8 @@ async function searchSupplierModels(url,env) {
       const names=[...new Set(rows.flatMap(r=>supplierNames(r.description,brand,term,kind)))];
       return names.filter(n=>!names.some(other=>other===n+' 4G'||other===n+' 5G'))
         .map(n=>({brand:brandLabels[brand],label:displayModel(brand,n)}));
-    })()
-  ]);
-  const saved=catalog.status==='fulfilled'?catalog.value:[];
-  const online=supplier.status==='fulfilled'?supplier.value:[];
+    })() ]);
+  const online=supplier[0].status==='fulfilled'?supplier[0].value:[];
   const results=new Map();
   for(const {brand,label} of [...saved,...online]) {
     const key=brand+':'+baseModel(chargeDeviceName(label));
@@ -255,7 +268,7 @@ async function searchSupplierModels(url,env) {
   const devices=all.filter(d=>!all.some(other=>other.brand===d.brand&&
     (baseModel(other.label)===baseModel(d.label)+' 4G'||baseModel(other.label)===baseModel(d.label)+' 5G'))).slice(0,30);
   const payload=brand==='auto'?{devices}:{models:devices.map(d=>d.label)};
-  return json({...payload,...(!devices.length&&supplier.status==='rejected'?{unavailable:true}:{})});
+  return json({...payload,...(!devices.length&&supplier[0].status==='rejected'?{unavailable:true}:{})});
 }
 export function suggestedPrice(cost, reference=null) {
   if(!Number.isFinite(cost)||cost<=0)return null;
@@ -302,7 +315,7 @@ function matchingReference(tier, offers) {
 async function canonicalModel(env, brand, entered, origin, context=null) {
   entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
   if(brand==='apple') {
-    const a=norm(entered);return /^IPHONE (?:SE(?: (?:[123]|2020|2022))?|[6-9]S?|X(?:R|S)?|AIR|(?:1[0-9]|[2-9][0-9])E?)(?: PLUS| MINI| PRO MAX| PRO| MAX| E)?$/.test(a)?{name:a,codes:[]}:null;
+    const label=appleDeviceLabel(entered);return label?{name:norm(label),codes:[]}:null;
   }
   const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!r.ok)return null;const catalog=await r.json();
