@@ -113,6 +113,12 @@
       'Tipo de conector de carga a confirmar na avaliação.';
     panel.append(port);
     const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
+    const parallel=data.options.filter(option=>option.kind==='subplaca-paralela');
+    if(parallel.length&&!parallel.some(option=>option.available)){
+      const availabilityNote=document.createElement('p');
+      availabilityNote.textContent='Se a avaliação identificar oxidação ou dano que exija trocar a subplaca, a Rafcell consulta a peça correta e passa o valor atualizado para sua aprovação antes do serviço.';
+      panel.append(availabilityNote);
+    }
     if(data.options.some(o=>o.marking)){
       const versionNote=document.createElement('p');
       versionNote.textContent='A subplaca pode ter versões com marcações e preços diferentes. A equipe confere a peça instalada antes de confirmar o orçamento. Você não precisa abrir o aparelho.';
@@ -141,7 +147,10 @@
         o.kind==='subplaca-paralela'?'Subplaca compatível. O desempenho de rede pode variar conforme a peça e a montagem.':
         'Peça anunciada como original. A procedência e a compatibilidade serão confirmadas pela equipe.';
       if(o.marking)detail.textContent+=' Marcação '+o.marking+' a confirmar na avaliação.';
-      if(!o.available)detail.textContent+=' Disponibilidade sob consulta.';
+      if(o.branches?.length)detail.textContent+=' Sem estoque em Bebedouro. A Maxcell indica estoque em '+o.branches.join(', ')+'. Confirme o prazo e o total com a Rafcell.';
+      else if(o.stockStatus==='out-of-stock')detail.textContent+=' Sem estoque na Maxcell Bebedouro.';
+      else if(o.stockStatus==='not-listed')detail.textContent+=' Peça não localizada no catálogo da Maxcell Bebedouro.';
+      else if(!o.available)detail.textContent+=' Disponibilidade sob consulta.';
       else if(o.shared)detail.textContent+=' Compatibilidade a confirmar.';
       b.append(detail);buttons.push(b);
       if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
