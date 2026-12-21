@@ -576,6 +576,17 @@ function chargeStartingPrice(tier,description) {
     /\b(?:V8|MICRO USB|MICROUSB|MICRO B)\b/.test(d)?100:null;
   return tier==='intermediario'||tier==='avancado'?200:null;
 }
+// A subplaca já contém o conector. O total usa o serviço da faixa e uma única peça.
+export function chargeBoardPrice(cost,tier,description='') {
+  const service=chargeStartingPrice(tier,description);
+  return Number.isFinite(cost)&&cost>0&&Number.isFinite(service)?
+    Math.round((service+cost)*100)/100:null;
+}
+export function isOriginalChargeBoard(description) {
+  const d=norm(description);
+  return isChargeBoard(d)&&/\b(?:ORIGINAL|ORIG)\b/.test(d)&&
+    !/\b(?:PARALEL[AO]|COMPATIVEL|TIPO ORIGINAL|QUALIDADE ORIGINAL|RECONDICIONAD[AO]|USAD[AO]|PREMIUM|WEFIX|SIMILAR)\b/.test(d);
+}
 export function chargePrice(cost, deviceTier, description='') {
   if(!Number.isFinite(cost)||cost<=0||!deviceTier)return null;
   const d=norm(description);
@@ -656,15 +667,18 @@ export async function handleChargeQuote(request,env) {
     }];
     const parallel=boards.find(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
     if(parallel) {
-      const price=chargePrice(parallel.cost,tier,parallel.description+hint);
+      const price=chargeBoardPrice(parallel.cost,tier,parallel.description+hint);
       options.push({tier:'Paralela',label:'Com subplaca paralela',price,available:parallel.stock>0,frame:false,
         shared:parallel.version.unconfirmed||parallel.version.shared,versionUnconfirmed:parallel.version.unconfirmed,
+        pending:!Number.isFinite(price),
         cost:parallel.cost,code:parallel.code,description:parallel.description,kind:'subplaca-paralela'});
     }
-    const original=market.offer;
+    const listedOriginal=boards.find(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
+    const original=listedOriginal?{price:listedOriginal.cost,id:listedOriginal.code,title:listedOriginal.description,
+      shared:listedOriginal.version.shared}:market.offer;
     if(original||boards.length) {
-      const originalPrice=original?chargePrice(original.price,tier,original.title+hint):null;
-      options.push(original?{tier:'Original informada',label:'Com subplaca original anunciada',price:originalPrice,
+      const originalPrice=original?chargeBoardPrice(original.price,tier,original.title+hint):null;
+      options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original'}:
         {tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
           code:'original-sob-consulta',description:'Original sob consulta',kind:'subplaca-original'});
@@ -677,4 +691,5 @@ export async function handleChargeQuote(request,env) {
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 function deviceTierForCharge(brand,model){return batteryDeviceTier(brand,model);}
+
 

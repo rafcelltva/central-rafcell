@@ -102,10 +102,12 @@
   }
   function renderCharge(data) {
     panel.replaceChildren();
-    const heading=document.createElement('h2');heading.textContent='Estimativa da troca do conector';panel.append(heading);
+    const heading=document.createElement('h2');heading.textContent='Troca do conector de carga';panel.append(heading);
     const intro=document.createElement('p');
-    intro.textContent='Se a subplaca do aparelho puder ser mantida, veja a estimativa do conector. Se precisar substituí-la, a avaliação técnica definirá a opção adequada.';
+    intro.textContent='Preservamos a subplaca do aparelho sempre que possível. Se houver trilhas rompidas, corrosão ou dano elétrico, a avaliação pode indicar a troca da subplaca.';
+    intro.style.cssText='padding:10px 12px;border-left:3px solid #49c88d;background:#16392f;border-radius:8px;color:#d6f6e5;line-height:1.45';
     panel.append(intro);
+    const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
     const same=(a,b)=>a&&b&&a.quoteId===b.quoteId&&a.tier===b.tier&&a.price===b.price;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
     const buttons=[];
@@ -116,15 +118,17 @@
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');title.textContent=o.label; b.append(title);
-      const amount=document.createElement('small');
+      const amount=document.createElement('strong');
+      amount.style.cssText='color:#a9e4ff;font-size:1.1rem;margin:3px 0';
       amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
         o.kind==='conector'&&Number.isFinite(o.startingPrice)?
           'A partir de '+money(o.startingPrice)+' · total a confirmar':
           'Total sob consulta';
       b.append(amount);
       const detail=document.createElement('small');
-      detail.textContent=o.kind==='conector'?'Mantém a subplaca do aparelho, quando aplicável e em condições de uso.':
-        'Se a substituição da subplaca for necessária, este total inclui a peça e o serviço.';
+      detail.textContent=o.kind==='conector'?'Troca apenas o conector, se a subplaca estiver recuperável.':
+        o.kind==='subplaca-paralela'?'Alternativa de menor custo. O desempenho de rede pode variar conforme a peça e a montagem.':
+        'Peça anunciada como original. A procedência e a compatibilidade serão confirmadas pela equipe.';
       if(o.shared||!o.available)detail.textContent+=' Compatibilidade e disponibilidade a confirmar.';
       b.append(detail);buttons.push(b);
       if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
@@ -135,7 +139,7 @@
     none.textContent='Decidir após a avaliação';none.setAttribute('aria-pressed',String(!chosen));buttons.push(none);
     none.onclick=()=>{chosen=null;select(none);alert('');summary();};panel.append(none);
     const note=document.createElement('small');
-    note.textContent='Os cenários são alternativos. A equipe confirma o defeito, a peça e o valor antes de qualquer troca. Se a subplaca precisar ser substituída, um novo orçamento será apresentado para aprovação.';
+    note.textContent='Usa o celular em sítio ou área de sinal fraco? Avise a equipe. Nesses casos, recomendamos avaliar a subplaca original e testar a rede após a montagem. A cobertura depende também da operadora e do local. A troca da subplaca exige sua aprovação.';
     panel.append(note);summary();
   }
   function render(data) {
@@ -283,5 +287,6 @@
   }catch{}
   summary();
 })();
+
 
 
