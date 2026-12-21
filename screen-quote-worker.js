@@ -46,10 +46,10 @@ async function readLimited(r, limit=1500000) {
   const all=new Uint8Array(n);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}
   return new TextDecoder().decode(all);
 }
-async function publicPage(url) {
+async function publicPage(url,timeout=6500) {
   let r;
   try {
-    r=await fetch(url,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
+    r=await fetch(url,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
   } catch(error) {
     throw Error(error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':'network');
   }
@@ -70,7 +70,7 @@ async function supplierPage(brand,term) {
 function plain(s) {
   return s.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(\d+);/g,(_,n)=>Number(n)<128?String.fromCharCode(Number(n)):' ').replace(/\s+/g,' ').trim();
 }
-export function parseRows(html) {
+export function parseRows(html,includeBranchLookup=false) {
   const rows=[];
   for(const tr of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const cells=[...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].slice(0,4).map(m=>plain(m[1]));
@@ -78,7 +78,10 @@ export function parseRows(html) {
     const price=cells[2].match(/^R\$\s*([\d.]+),(\d{2})$/);const qty=cells[3].match(/^\d+$/);
     if(!price||!qty)continue;
     const cost=Number(price[1].replace(/\./g,''))+Number(price[2])/100;
-    if(cost>0&&cost<10000) rows.push({code:cells[0],description:norm(cells[1]),cost,stock:Number(cells[3])});
+    if(cost>0&&cost<10000) {
+      const stockPath=includeBranchLookup?tr[1].match(/\bhx-get="(\/modalestoque\/[A-Z0-9-]+\?codfornecedor=[^"<>]+)"/i)?.[1]:null;
+      rows.push({code:cells[0],description:norm(cells[1]),cost,stock:Number(cells[3]),...(stockPath?{stockPath}:{})});
+    }
   }
   return rows;
 }
@@ -610,7 +613,7 @@ export function isLooseChargeConnector(description) {
 const usbCChargeModels={
   samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
     'A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
-  motorola:new Set(['G05','G15','G8 PLAY','G9 PLAY'])
+  motorola:new Set(['E22','G05','G15','G8 PLAY','G9 PLAY'])
 };
 function chargePortHint(brand,model) {
   const name=baseModel(model);
@@ -710,6 +713,19 @@ async function originalChargeMarket(env,brand,model,codes,rows) {
     return {state:group.length?'matched':'no-match',offer:group[0]||null};
   }catch{return {state:'unavailable',offer:null};}
 }
+async function supplierBranchStock(row) {
+  if(!row.stockPath)return [];
+  const url=new URL(row.stockPath,SUPPLIER);
+  if(url.pathname!=='/modalestoque/'+row.code)return [];
+  try {
+    const page=await publicPage(url,2400);
+    const available=[...page.matchAll(/<p\b[^>]*>(.*?)<\/p>/gis)]
+      .map(match=>plain(match[1]).match(/^([\p{L} ]+):\s*(\d+)$/u))
+      .filter(match=>match&&Number(match[2])>0&&!/^(?:BEBEDOURO|DEPOSITO)$/.test(norm(match[1])))
+      .map(match=>match[1]);
+    return available.sort((a,b)=>Number(norm(b)==='JABOTICABAL')-Number(norm(a)==='JABOTICABAL')).slice(0,3);
+  }catch{return [];}
+}
 export async function handleChargeQuote(request,env) {
   const u=new URL(request.url);
   if(request.method!=='GET')return json({state:'method-not-allowed'},405);
@@ -734,8 +750,7 @@ export async function handleChargeQuote(request,env) {
       brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
     ]);
     const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
-    if(!valid.length&&!market.offer)return json({state:'supplier-unavailable',options:[]});
-    const rows=[...new Map(valid.flatMap(s=>parseRows(s.value)).map(r=>[r.code,r])).values()];
+    const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
     function matches(isPart) {
       return rows.map(r=>({...r,version:matchBattery(chargeModelDescription(r.description),brand,model,deviceCodes,context.rows,isPart)}))
         .filter(r=>r.version).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||
@@ -747,26 +762,37 @@ export async function handleChargeQuote(request,env) {
       .map(r=>explicitChargePort(r.description)).filter(Boolean))];
     const hint=chargePortHint(brand,model)||(listedPorts.length===1?listedPorts[0]:'');
     const startingPrice=chargeStartingPrice(tier,hint);
+    if(!valid.length&&!market.offer&&!Number.isFinite(startingPrice))return json({state:'supplier-unavailable',options:[]});
     const connectorPrice=connector&&connector.stock>0&&!connector.version.unconfirmed?
       chargePrice(connector.cost,tier,hint):null;
     const options=[{
       tier:'Conector',label:'Troca do conector mantendo a subplaca',price:connectorPrice,
       available:!!connector&&connector.stock>0,frame:false,shared:!!connector?.version.shared,
       pending:!Number.isFinite(connectorPrice),kind:'conector',
+      stockStatus:connector?.stock===0?'out-of-stock':!connector&&valid.length?'not-listed':null,
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{})
     }];
     const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
+    const needBranchStock=!parallelRows.some(r=>r.stock>0&&!r.version.unconfirmed);
+    const alternatives=needBranchStock?await Promise.all(parallelRows.filter(r=>r.stock===0&&!r.version.unconfirmed&&r.stockPath)
+      .slice(0,3).map(async row=>({row,branches:await supplierBranchStock(row)}))):[];
+    const otherBranches=new Map(alternatives.filter(result=>result.branches.length)
+      .map(({row,branches})=>[row.code,branches]));
+    const rankedParallel=otherBranches.size?[...parallelRows].sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||
+      Number(otherBranches.has(b.code))-Number(otherBranches.has(a.code))):parallelRows;
     if(!parallelRows.length)options.push({
       tier:'Paralela',label:'Com subplaca paralela',price:null,available:false,frame:false,shared:false,
-      pending:true,kind:'subplaca-paralela',code:'paralela-sob-consulta',description:'Paralela sob consulta'
+      pending:true,kind:'subplaca-paralela',code:'paralela-sob-consulta',description:'Paralela sob consulta',
+      stockStatus:valid.length?'not-listed':null
     });
-    for(const {row,mark} of chargeBoardGroups(parallelRows,brand,model)) {
+    for(const {row,mark} of chargeBoardGroups(rankedParallel,brand,model)) {
       const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
         available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
-        kind:'subplaca-paralela',...(mark?{marking:mark}:{})});
+        kind:'subplaca-paralela',...(mark?{marking:mark}:{}),stockStatus:row.stock===0?'out-of-stock':null,
+        branches:otherBranches.get(row.code)});
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
     for(const {row,mark} of chargeBoardGroups(originals,brand,model)) {
@@ -785,7 +811,8 @@ export async function handleChargeQuote(request,env) {
     }
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
-      ...(o.marking?{marking:o.marking}:{})
+      ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
+      ...(o.branches?{branches:o.branches}:{})
     })));
     const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
     return json({state:'ok',options:publicOptions,portType,
