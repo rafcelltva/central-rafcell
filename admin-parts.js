@@ -110,13 +110,21 @@
     timer = setTimeout(async () => {
       searchController = new AbortController();
       try {
-        const params = new URLSearchParams({brand: 'auto', kind: 'any', q: query});
-        const response = await fetch('/api/device-search?' + params, {signal: searchController.signal});
-        const data = await response.json();
+        const appleSearch = window.RafcellAppleSearch;
+        let devices = appleSearch?.find(query) ?? null, data = {};
+        if (devices === null && appleSearch && appleSearch.query(query) !== null) {
+          try { await appleSearch.load(); devices = appleSearch.find(query); } catch {}
+        }
+        if (devices === null) {
+          const params = new URLSearchParams({brand: 'auto', kind: 'any', q: query});
+          const response = await fetch('/api/device-search?' + params, {cache: 'no-store', signal: searchController.signal});
+          data = await response.json();
+          if (!response.ok) throw Error();
+          devices = Array.isArray(data.devices) ? data.devices : [];
+        }
         if (current !== sequence) return;
-        if (!response.ok) throw Error();
-        const devices = Array.isArray(data.devices) ? data.devices : [];
-        searchStatus.textContent = devices.length ? 'Escolha a versão correta.' :
+        searchStatus.textContent = devices.length > 20 ? 'Role a lista ou digite a versão do iPhone.' :
+          devices.length ? 'Escolha a versão correta.' :
           data.unavailable ? 'Busca temporariamente indisponível. Use a opção manual.' : 'Nenhum modelo localizado. Use a opção manual.';
         const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
         const only = devices.length === 1 ? devices[0] : null;
@@ -126,7 +134,7 @@
         }
         for (const device of devices) {
           if (!device.brand || !device.label) continue;
-          const b = el('button', device.brand + ' · ' + device.label);
+          const b = el('button', device.brand === 'Apple' ? device.label : device.brand + ' · ' + device.label);
           b.type = 'button';
           b.addEventListener('click', () => selectDevice(device));
           suggestions.append(b);
@@ -268,6 +276,10 @@
       if (current === quoteSequence) { submit.disabled = false; actions.style.display = ''; }
     }
   }
+  document.addEventListener('rafcell-device-catalog-ready', () => {
+    if (model.value.trim() && !selected && window.RafcellAppleSearch?.query(model.value) !== null)
+      model.dispatchEvent(new Event('input'));
+  });
   document.getElementById('logout')?.addEventListener('click', () => {
     stopSearch(); clearQuote(); selected = null; model.value = ''; brand.value = ''; manual.open = false; searchStatus.textContent = '';
   });

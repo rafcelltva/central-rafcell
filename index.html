@@ -1,5 +1,7 @@
 <!doctype html><html lang="pt-BR">
 <head>
+<script src="/apple-device-search.js?v=1"></script>
+<style>#modelResults{max-height:320px;overflow-y:auto;overscroll-behavior:contain}</style>
 <link rel="stylesheet" href="/rafcell-interaction-pulse.css?v=1">
 <script defer src="/rafcell-interaction-pulse.js?v=1"></script>
 <script src="/rafcell-config.js?v=1"></script>
@@ -459,6 +461,8 @@ function allDevices(){
 function autoSearch(value){
   const raw=String(value||'').trim(),q=norm(raw),short=simple(raw),hint=hintBrand(raw);
   if(q.length<2)return [];
+  const apple=window.RafcellAppleSearch?.find(raw);
+  if(apple)return apple.map(d=>({...d,exact:norm(d.label)===q}));
   if(raw.length>=3){
     const shared=liveModels('auto',raw),cached=liveCache.get('auto|'+norm(raw));
     if(cached&&!cached.failed)return shared.filter(d=>d&&typeof d.brand==='string'&&typeof d.label==='string')
@@ -509,11 +513,11 @@ function mountPicker(fields){
     setBrand('');
     message.textContent=lookupPending(raw)?(matches.length?'Toque na versão correta. Buscando outras versões…':'Buscando modelos no catálogo…'):
       matches.length?'Toque no modelo e na versão correta para selecionar.':'Não encontrou? Digite a marca e o modelo juntos ou use a opção manual.';
-    for(const row of matches.slice(0,20)){
+    for(const row of matches.slice(0,window.RafcellAppleSearch?.query(raw)!==null&&window.RafcellAppleSearch?.find(raw)?100:20)){
       const button=document.createElement('button');button.type='button';
-      button.textContent=row.brand+' · '+row.label;button.onclick=()=>choose(row);list.append(button);
+      button.textContent=row.brand==='Apple'?row.label:row.brand+' · '+row.label;button.onclick=()=>choose(row);list.append(button);
     }
-    if(matches.length>20)message.textContent='Digite mais detalhes para refinar os resultados.';
+    if(matches.length>20)message.textContent='Role a lista ou digite o modelo completo para refinar.';
   }
   model.addEventListener('input',()=>{
     picked='';model.setCustomValidity('');setBrand('');refresh();if(onChange)onChange();

@@ -1,3 +1,4 @@
+import "./apple-device-search.js";
 // Server-side only. Supplier prices and margin calculations never go to public responses.
 const SUPPLIER = 'https://consultaestoque.app.br/pesquisabebedouro';
 const MARKET = 'https://www.consertomania.com.br/conserto-delivery/precos/';
@@ -188,7 +189,7 @@ export function supplierNames(description, brand, query,kind='screen') {
 function appleDeviceLabel(value) {
   let name=norm(value).replace(/^APPLE(?: |$)/,'').replace(/^IPHONE\s*/,'').trim();
   name=name.replace(/^(\d{1,2}|XS|XR|X)(PROMAX|PRO|PLUS|MINI|MAX|E)$/,'$1 $2').replace(/\bPROMAX\b/g,'PRO MAX');
-  if(!/^(?:SE(?: (?:[123]|2016|2020|2022))?|[3-5](?:GS|S|C|G)?|[6-9]S?|X(?:R|S)?|AIR|DUO|(?:1[0-9]|[2-9][0-9])E?)(?: PLUS| MINI| PRO MAX| PRO| MAX)?$/.test(name))return null;
+  if(!/^(?:SE(?: (?:[123]|2016|2020|2022))?|[3-5](?:GS|S|C|G)?|[6-9]S?|X(?:R|S)?|AIR|DUO|ORIGINAL|(?:1[0-9]|[2-9][0-9])E?)(?: PLUS| MINI| PRO MAX| PRO| MAX)?$/.test(name))return null;
   const words=name.split(' ').map(s=>({PRO:'Pro',PLUS:'Plus',MINI:'Mini',MAX:'Max',AIR:'Air',DUO:'Duo'}[s]||s.replace(/^(\d+)(GS|S|C|G|E)$/,(m,n,t)=>n+t.toLowerCase())));
   return 'iPhone '+words.join(' ');
 }
@@ -218,6 +219,10 @@ async function catalogDevices(env,origin,brand,query) {
   const response=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!response.ok)throw Error('catalog unavailable');
   const catalog=await response.json(), code=deviceCodeKey(query), wanted=baseModel(query);
+  if(brand==='auto'||brand==='apple') {
+    const apple=globalThis.RafcellAppleSearch.search(query,catalog.apple,brand==='apple');
+    if(apple&&(apple.length||brand==='apple'))return apple.map(d=>({...d,rank:0}));
+  }
   const brands=brand==='auto'?Object.keys(BRANDS):[brand];
   const matches=[];
   for(const b of brands) {
@@ -266,7 +271,7 @@ async function searchSupplierModels(url,env) {
   }
   const all=[...results.values()];
   const devices=all.filter(d=>!all.some(other=>other.brand===d.brand&&
-    (baseModel(other.label)===baseModel(d.label)+' 4G'||baseModel(other.label)===baseModel(d.label)+' 5G'))).slice(0,30);
+    (baseModel(other.label)===baseModel(d.label)+' 4G'||baseModel(other.label)===baseModel(d.label)+' 5G'))).slice(0,all.every(d=>d.brand==='Apple')?100:30);
   const payload=brand==='auto'?{devices}:{models:devices.map(d=>d.label)};
   return json({...payload,...(!devices.length&&supplier[0].status==='rejected'?{unavailable:true}:{})});
 }
@@ -315,7 +320,12 @@ function matchingReference(tier, offers) {
 async function canonicalModel(env, brand, entered, origin, context=null) {
   entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
   if(brand==='apple') {
-    const label=appleDeviceLabel(entered);return label?{name:norm(label),codes:[]}:null;
+    let label=appleDeviceLabel(entered);
+    if(!label) {
+      const response=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
+      if(response.ok)label=globalThis.RafcellAppleSearch.resolve(entered,(await response.json()).apple);
+    }
+    return label?{name:norm(label),codes:[]}:null;
   }
   const r=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
   if(!r.ok)return null;const catalog=await r.json();
