@@ -65,12 +65,12 @@ body.service-page{margin:0;min-height:100vh;background:radial-gradient(ellipse a
 
 /* A mesma imagem acompanha toda a página, com contraste para leitura. */
 body.service-page{isolation:isolate;position:relative}
-body.service-page::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:#071321;background-image:linear-gradient(135deg,rgba(5,13,25,.87),rgba(5,13,25,.63) 52%,rgba(5,13,25,.78)),var(--service-image);background-position:center;background-size:cover;background-repeat:no-repeat}
-.service-page section{background:linear-gradient(135deg,rgba(18,40,59,.94),rgba(9,23,38,.91))}
+body.service-page::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:#071321;background-image:linear-gradient(135deg,rgba(5,13,25,.67),rgba(5,13,25,.34) 52%,rgba(5,13,25,.55)),var(--service-image);background-position:center;background-size:cover;background-repeat:no-repeat}
+.service-page section{background:linear-gradient(135deg,rgba(18,40,59,.88),rgba(9,23,38,.83))}
 .service-page nav{padding:16px;background:rgba(9,23,38,.88);border:1px solid #28516b;border-radius:16px}
 .service-page .service-footer{background:rgba(6,14,25,.75)}
 /* Formulário de orçamento e agendamento. */
-body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{background-color:#071321!important;background-image:linear-gradient(135deg,rgba(5,13,25,.84),rgba(5,13,25,.60) 52%,rgba(5,13,25,.76)),var(--service-image)!important;background-position:center!important;background-size:cover!important;background-repeat:no-repeat!important}
+body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{background-color:#071321!important;background-image:linear-gradient(135deg,rgba(5,13,25,.65),rgba(5,13,25,.34) 52%,rgba(5,13,25,.55)),var(--service-image)!important;background-position:center!important;background-size:cover!important;background-repeat:no-repeat!important}
 body.service-page:has(.service-hero[data-service="troca-de-tela"]),body[data-rafcell-service-art="troca-de-tela"]{--service-image:url("/service-assets/troca-de-tela.webp")}
 body.service-page:has(.service-hero[data-service="troca-de-bateria"]),body[data-rafcell-service-art="troca-de-bateria"]{--service-image:url("/service-assets/troca-de-bateria.webp")}
 body.service-page:has(.service-hero[data-service="conector-de-carga"]),body[data-rafcell-service-art="conector-de-carga"]{--service-image:url("/service-assets/conector-de-carga.webp")}
@@ -82,3 +82,8 @@ body.service-page:has(.service-hero[data-service="coleta-e-entrega"]),body[data-
 @media(max-width:600px){
  body.service-page::before,body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{background-position:55% center!important}
 }
+
+/* Mais cor nas fotografias sem alterar os controles. */
+body.service-page::before,
+body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art]::before{filter:saturate(1.18) brightness(1.05)}
+body:has(#two:not(.hidden),#three:not(.hidden),#schedule:not(.hidden),#screenPrices:not(.hidden))[data-rafcell-service-art] :is(h1,h2,p,label,small){text-shadow:0 1px 4px #04101c,0 0 9px #04101c}
