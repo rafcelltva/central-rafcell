@@ -3,14 +3,14 @@
   const panel=el('screenQuote'), page=el('screenPrices');
   if(!panel||!page)return;
   const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
-  let seq=0, chosen=null, signature='', timer, controller, flexInfo=null, flexMode='standard', flexAck=false;
+  let seq=0, chosen=null, noPreference=false, signature='', timer, controller, flexInfo=null, flexMode='standard', flexAck=false;
   const battery=()=>typeof service!=='undefined'&&service==='Troca de bateria';
   const charge=()=>typeof service!=='undefined'&&service==='Troca de conector';
   const eligible=()=>typeof service!=='undefined'&&(service==='Troca de tela'||battery()||charge());
   const key=()=>String(service)+'|'+el('brand').value+'|'+el('model').value.trim();
   const visible=()=>!page.classList.contains('hidden');
   const alert=message=>{el('screenPriceAlert').textContent=message;};
-  function clearChoice(){chosen=null;signature='';flexInfo=null;flexMode='standard';flexAck=false;
+  function clearChoice(){chosen=null;noPreference=false;signature='';flexInfo=null;flexMode='standard';flexAck=false;
     try{sessionStorage.removeItem('rafcellBatteryFlex');}catch{}
     panel.replaceChildren();el('screenSelected').textContent='';}
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
@@ -100,6 +100,37 @@
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     return note;
   }
+  const canSelectPart=option=>!!option.quoteId&&(option.pending===true||Number.isFinite(option.price)&&option.price>0);
+  const hasAvailablePrice=option=>canSelectPart(option)&&option.available&&!option.pending&&option.price>0;
+  function recommendedPart(options) {
+    const tiers=battery()?['Original informada','Premium','Compatível']:['Super Premium','Premium','Compatível','Econômica'];
+    return options.filter(option=>tiers.includes(option.tier)&&hasAvailablePrice(option)).sort((a,b)=>
+      tiers.indexOf(a.tier)-tiers.indexOf(b.tier)||Number(a.shared)-Number(b.shared)||a.price-b.price)[0];
+  }
+  function addRecommendation(button,label='Melhor opção') {
+    button.classList.add('is-recommended');
+    const badge=document.createElement('span');
+    badge.className='screen-recommended-badge';
+    badge.textContent=label;
+    button.append(badge);
+  }
+  function markSelected(choices,target){
+    for(const choice of choices){
+      const active=choice===target;
+      choice.setAttribute('aria-pressed',String(active));
+      if(choice.selectionBadge)choice.selectionBadge.hidden=!active;
+    }
+  }
+  function addNoPreference(choices,label,recommendEvaluation) {
+    const button=document.createElement('button');
+    button.type='button';button.className='screen-choice';
+    button.textContent=label;
+    button.setAttribute('aria-pressed',String(noPreference));
+    if(recommendEvaluation)addRecommendation(button,'Avaliação recomendada');
+    choices.push(button);
+    button.onclick=()=>{chosen=null;noPreference=true;markSelected(choices,button);alert('');summary();};
+    panel.append(button);
+  }
   function renderCharge(data) {
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent='Troca do conector de carga';panel.append(heading);
@@ -128,13 +159,13 @@
     const same=(a,b)=>a&&b&&a.quoteId===b.quoteId&&a.tier===b.tier&&a.price===b.price;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
     const buttons=[];
-    function select(target) {
-      for(const button of buttons)button.setAttribute('aria-pressed',String(button===target));
-    }
+    const recommended=data.options.find(option=>option.kind==='conector'&&canSelectPart(option)&&
+      (hasAvailablePrice(option)||Number.isFinite(option.startingPrice)));
     for(const o of data.options) {
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');title.textContent=o.label; b.append(title);
+      if(o===recommended)addRecommendation(b);
       const amount=document.createElement('strong');
       amount.style.cssText='color:#a9e4ff;font-size:1.1rem;margin:3px 0';
       amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
@@ -153,13 +184,11 @@
       else if(!o.available)detail.textContent+=' Disponibilidade sob consulta.';
       else if(o.shared)detail.textContent+=' Compatibilidade a confirmar.';
       b.append(detail);buttons.push(b);
-      if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
+      if(o.quoteId){b.onclick=()=>{chosen={...o};noPreference=false;markSelected(buttons,b);alert('');summary();};}
       else b.disabled=true;
       panel.append(b);
     }
-    const none=document.createElement('button');none.type='button';none.className='screen-choice';
-    none.textContent='Decidir após a avaliação';none.setAttribute('aria-pressed',String(!chosen));buttons.push(none);
-    none.onclick=()=>{chosen=null;select(none);alert('');summary();};panel.append(none);
+    addNoPreference(buttons,'Decidir após a avaliação',!recommended);
     const note=document.createElement('small');
     note.textContent='Se a subplaca precisar ser trocada, recomendamos a original nova, de procedência confirmada, para preservar as características de fábrica, especialmente em sítios e áreas de sinal fraco. A cobertura depende também da operadora e do local. A troca exige sua aprovação.';
     panel.append(note);summary();
@@ -171,17 +200,8 @@
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
     const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame&&a.quoteId===b.quoteId;
     if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
-    const eligibleOption=o=>!!o.quoteId&&(o.pending===true||Number.isFinite(o.price)&&o.price>0);
-    const best=(charge()?['Original informada']:battery()?['Original informada','Premium']:['Super Premium','Premium']).map(tier=>data.options.filter(o=>o.tier===tier&&o.available&&eligibleOption(o))).find(group=>group.length);
-    const recommended=best?.length===1?best[0]:null;
+    const recommended=recommendedPart(data.options);
     const choices=[];
-    function markSelected(target){
-      for(const choice of choices){
-        const active=choice===target;
-        choice.setAttribute('aria-pressed',String(active));
-        if(choice.selectionBadge)choice.selectionBadge.hidden=!active;
-      }
-    }
     function selectedBadge(){
       const badge=document.createElement('span');
       badge.className='screen-selected-badge';badge.textContent='Selecionada';
@@ -192,35 +212,28 @@
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');
       title.style.display='flex';title.style.alignItems='center';title.style.gap='8px';title.style.flexWrap='wrap';
-      const isRecommended=o===recommended;
-      if(isRecommended)b.classList.add('is-recommended');
       title.append(lineIcon(o.tier),document.createTextNode(o.label||o.tier));
-      if(isRecommended){
-        const badge=document.createElement('span');badge.className='screen-recommended-badge';
-        badge.textContent='Recomendada';title.append(badge);
-      }
       b.selectionBadge=selectedBadge();b.selectionBadge.hidden=!same(o,chosen);
       title.append(b.selectionBadge);
+      b.append(title);
+      if(o===recommended)addRecommendation(b);
       const detail=document.createElement('small');
-      detail.textContent=(o.frame?'Com aro · ':'')+(eligibleOption(o)&&!o.pending?money(o.price):'Valor a confirmar')+
+      detail.textContent=(o.frame?'Com aro · ':'')+(canSelectPart(o)&&!o.pending?money(o.price):'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
-      b.append(title,detail,qualityNote(o.tier));choices.push(b);
-      if(eligibleOption(o))b.onclick=()=>{chosen={...o};markSelected(b);alert('');summary();};
+      b.append(detail,qualityNote(o.tier));choices.push(b);
+      if(canSelectPart(o))b.onclick=()=>{chosen={...o};noPreference=false;markSelected(choices,b);alert('');summary();};
       else b.disabled=true;
       panel.append(b);
     }
-    const none=document.createElement('button');none.type='button';none.className='screen-choice';
-    none.textContent='Sem preferência';none.setAttribute('aria-pressed',String(!chosen));choices.push(none);
-    none.onclick=()=>{chosen=null;markSelected(none);alert('');summary();};
-    panel.append(none);
+    addNoPreference(choices,'Sem preferência',!recommended);
     renderFlex(panel);
     const note=document.createElement('small');note.textContent=charge()?'Valores estimados com a troca. A equipe confirma a causa da falha, a peça e o valor antes do serviço. O frete da peça pode variar.':battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
     summary();
   }
   async function query() {
     if(!eligible()||!el('brand').value||!el('model').value.trim())return false;
-    const k=key(), n=++seq;if(signature!==k){chosen=null;signature=k;flexMode='standard';flexAck=false;flexInfo=null;rememberFlex();}
+    const k=key(), n=++seq;if(signature!==k){chosen=null;noPreference=false;signature=k;flexMode='standard';flexAck=false;flexInfo=null;rememberFlex();}
     if(controller)controller.abort();controller=new AbortController();
     const timeout=setTimeout(()=>controller?.abort(),12000);
     busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
