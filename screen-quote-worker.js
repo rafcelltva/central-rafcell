@@ -509,12 +509,23 @@ export function batteryAddonFor(brand,model) {
   if(!/^IPHONE (?:XR|XS(?: MAX)?|SE (?:2|3|2020|2022)|AIR|(?:1[1-9]|[2-9][0-9])E?(?: PLUS| MINI| PRO MAX| PRO| MAX| E)?)$/.test(m))return null;
   return {id:'transferencia-flex',price:150,label:'Transferência do flex da bateria'};
 }
-async function reviewBattery(env,brand,entered,origin) {
+// Só referências com compatibilidade documentada podem ampliar a descrição do fornecedor.
+const verifiedBatteryReferences={
+  BASS830:{brand:'samsung',title:/\bDEJI\b/,models:new Set(['A14','A14 4G','A14 5G']),excludedCodes:new Set(['A146P'])}
+};
+function batteryReferenceMatch(row,brand,model,selectedCode) {
+  if(!row.stockPath||!isBatteryPart(row.description))return undefined;
+  const ref=new URL(row.stockPath,SUPPLIER).searchParams.get('codfornecedor')?.toUpperCase();
+  const fit=Object.hasOwn(verifiedBatteryReferences,ref)?verifiedBatteryReferences[ref]:null;
+  if(!fit||fit.brand!==brand||!fit.title.test(row.description)||!fit.models.has(baseModel(model)))return undefined;
+  return fit.excludedCodes.has(selectedCode)?null:{unconfirmed:false,shared:true};
+}
+async function reviewBattery(env,brand,entered,origin,selectedCode='') {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
   const model=device.name,batteryAddon=batteryAddonFor(brand,model),base=networkStem(model)||matchModel(brand,model);
-  const codeSearch=device.codes.map(hardwareStem).find(Boolean);
-  const terms=[...new Set([base,codeSearch].filter(Boolean).map(term=>'BATERIA '+term))];
+  const codeSearch=[...new Set([selectedCode,...device.codes.map(hardwareStem)].filter(Boolean))].slice(0,4);
+  const terms=[...new Set([base,...codeSearch].map(term=>'BATERIA '+term))];
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const [suppliers,market]=await Promise.all([
     Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
@@ -525,21 +536,24 @@ async function reviewBattery(env,brand,entered,origin) {
     const reason=String(suppliers.find(s=>s.status==='rejected')?.reason?.message||'format');
     return {state:'supplier-unavailable',batteryAddon,detail:/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network',options:[]};
   }
-  const rows=[...new Map(valid.flatMap(s=>parseRows(s.value)).map(r=>[r.code,r])).values()];
+  const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model,'bateria'):[];
   // Uma oferta pública de serviço pode não identificar a linha da bateria.
   // Serve como referência inicial do modelo, com essa limitação no painel.
   const reference=offers.length?Math.min(...offers.map(o=>o.price)):null;
-  const matches=rows.map(r=>({...r,version:matchBattery(r.description,brand,model,device.codes,context.rows)}))
-    .filter(r=>r.version).map(r=>({...r,shared:r.version.shared}));
+  const matches=rows.map(r=>{
+    const byReference=batteryReferenceMatch(r,brand,model,selectedCode);
+    const version=byReference===undefined?matchBattery(r.description,brand,model,device.codes,context.rows):byReference;
+    return {...r,version,shared:!!version?.shared};
+  }).filter(r=>r.version);
   const deviceTier=batteryDeviceTier(brand,model);
   const options=[];
   for(const tier of ['Original informada','Premium','Compatível']) {
     const group=matches.filter(r=>batteryTier(r.description)===tier).sort((a,b)=>
-      Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(b.stock>0)-Number(a.stock>0)||
+      Number(b.stock>0)-Number(a.stock>0)||Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||
       Number(a.shared)-Number(b.shared)||a.cost-b.cost);
     if(!group.length)continue;
-    const row=group[0],price=suggestedBatteryPrice(row.cost,reference,deviceTier);
+    const row=group[0],price=row.stock>0&&!row.version.unconfirmed?suggestedBatteryPrice(row.cost,reference,deviceTier):null;
     options.push({tier,price,available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.shared,
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
   }
@@ -583,12 +597,17 @@ export async function handleScreenQuote(request,env) {
     try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
     if(!await adminAuthorized(env,p.token,u.origin))return json({state:'unauthorized'},401);
   }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
-  const brand=String(p.brand||'').toLowerCase().trim(),model=String(p.model||'').trim()
+  const brand=String(p.brand||'').toLowerCase().trim(),requestedModel=String(p.model||'').trim();
+  const codePattern=brand==='samsung'?/(?:^|\()((?:SM[- ]?)?[A-Z]\d{3}[A-Z0-9]{0,3})\)?$/i:
+    /(?:^|\()(XT[0-9-]+)\)?$/i;
+  const rawCode=requestedModel.match(codePattern)?.[1];
+  const selectedCode=rawCode?deviceCodeKey(rawCode):'';
+  const model=requestedModel
     .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
-    const result=await (battery?reviewBattery:review)(env,brand,model,u.origin);
+    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode):await review(env,brand,model,u.origin);
     if(admin)return json(result);
     return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
