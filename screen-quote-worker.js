@@ -318,13 +318,13 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
   return {name:catalogModelLabel(brand,hits[0][0]),codes:modelCodes(brand,hits[0][0],hits.flatMap(([,codes])=>codes))};
 }
-async function review(env, brand, entered, origin) {
+async function review(env, brand, entered, origin, x3Check=null) {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);if(!device)return {state:'model-unverified',options:[]};
   const model=device.name;
   const stem=networkStem(model), base=stem||matchModel(brand,model);
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
-  const [supplier,market,original]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl),x3Original('screen',brand,model,device.codes,context.rows)]);
+  const [supplier,market,original]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl),x3Original('screen',brand,model,device.codes,context.rows,x3Check)]);
   const x3=original.status==='fulfilled'?original.value:null;
   if(supplier.status!=='fulfilled'&&!x3){
     const reason=String(supplier.reason?.message||'network');
@@ -664,7 +664,7 @@ async function intermediateReleaseYear(brand,device){
   releaseYearCache.set(key,{year,expiry:Date.now()+(year?86400000:1800000)});
   return year;
 }
-async function reviewBattery(env,brand,entered,origin,selectedCode='') {
+async function reviewBattery(env,brand,entered,origin,selectedCode='',x3Check=null) {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
   const model=device.name,batteryAddon=batteryAddonFor(brand,model),base=networkStem(model)||matchModel(brand,model);
@@ -679,7 +679,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     Promise.all(terms.map(batteryCatalogRows)),
     publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
     deviceTier==='intermediario'?intermediateReleaseYear(brand,device):null,
-    x3Original('battery',brand,model,device.codes,context.rows).catch(()=>null)
+    x3Original('battery',brand,model,device.codes,context.rows,x3Check).catch(()=>null)
   ]);
   const isOlderIntermediate=deviceTier==='intermediario'&&Number.isInteger(releaseYear)&&
     releaseYear<=new Date().getUTCFullYear()-olderBatteryModelYears;
@@ -815,9 +815,10 @@ export async function handleScreenQuote(request,env) {
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
-    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode):await review(env,brand,model,u.origin);
+    const x3Check=!admin&&u.searchParams.get('checkX3')==='1'?{}:null;
+    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode,x3Check):await review(env,brand,model,u.origin,x3Check);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(x3Check?{x3Check:x3Check.state||'not-run'}:{}),...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 
@@ -1161,7 +1162,8 @@ function x3Match(title,kind,brand,model,codes,rows) {
   const match=matchBattery(kind==='charge'?chargeModelDescription(d):d,brand,model,codes,rows||[],part);
   return !!match&&!match.unconfirmed;
 }
-async function x3Original(kind,brand,model,codes=[],rows=[]) {
+async function x3Original(kind,brand,model,codes=[],rows=[],trace=null) {
+  const mark=state=>{if(trace)trace.state=state;};
   const label=brand==='apple'?'':brand==='motorola'?'Moto':brandLabels[brand]?.split(' / ')[0]||'';
   const stem=networkStem(model)||baseModel(model);
   const q=[kind==='screen'?'frontal':kind==='charge'?'placa carga':'bateria',label,stem,'original'].filter(Boolean).join(' ');
@@ -1170,12 +1172,15 @@ async function x3Original(kind,brand,model,codes=[],rows=[]) {
   const signal=AbortSignal.timeout(8500);
   async function get(url) {
     const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal,headers:{Accept:'text/html'}});
+    if(!r.ok)throw Error('http-'+r.status);
     const html=await readLimited(r);
     if(/(?:cf-chl-|challenge-platform|access denied)/i.test(html))throw Error('blocked');
     return html;
   }
   try {
-    const cards=parseX3Search(await get(search.href)).filter(x=>x3Match(x.title,kind,brand,model,codes,rows)).slice(0,3);
+    const found=parseX3Search(await get(search.href));
+    const cards=found.filter(x=>x3Match(x.title,kind,brand,model,codes,rows)).slice(0,3);
+    if(!cards.length){mark(found.length?'no-compatible-original':'no-search-results');return null;}
     const checked=await Promise.all(cards.map(async card=>{
       try {
         const product=parseX3Product(await get(card.url));
@@ -1185,6 +1190,7 @@ async function x3Original(kind,brand,model,codes=[],rows=[]) {
           source:'X3 Distribuidora',sourceUrl:card.url};
       }catch{return null;}
     }));
-    return checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
-  }catch{return null;}
+    const best=checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
+    mark(best?'matched':'product-unconfirmed');return best;
+  }catch(e){mark(/^http-\d{3}$/.test(String(e?.message))?String(e.message):'connection-unavailable');return null;}
 }
