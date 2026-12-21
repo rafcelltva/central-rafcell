@@ -15,6 +15,7 @@
     panel.replaceChildren();el('screenSelected').textContent='';}
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
   const total=o=>o.price+flexExtra();
+  const quoteAmount=o=>o.pending?(Number.isFinite(o.startingPrice)?'a partir de '+money(o.startingPrice)+', total a confirmar':'a confirmar'):money(total(o));
   const historyText=()=>battery()&&!el('rafcell-iphone-guide').hidden?el('iphoneBatteryHistory')?.value||'':'';
   const healthText=()=>{
     const field=el('iphoneBatteryHealth');
@@ -59,9 +60,9 @@
   function summary(){
     el('screenPriceDevice').textContent=el('brand').value+' · '+el('model').value.trim();
     const extra=flexExtra(), suffix=extra?' · transferência do flex + '+money(extra):'';
-    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+(chosen.pending?'valor a confirmar':money(total(chosen)))+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):(extra?'Transferência do flex · adicional estimado '+money(extra):'');
+    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):(extra?'Transferência do flex · adicional estimado '+money(extra):'');
     el('screenContactEstimate').textContent=eligible()&&chosen&&signature===key()?
-      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+(chosen.pending?'valor a confirmar':money(total(chosen)))+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':extra?'Transferência do flex · adicional estimado '+money(extra)+'.':'';
+      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':extra?'Transferência do flex · adicional estimado '+money(extra)+'.':'';
     el('screenContactLink').hidden=!eligible();
   }
   function busy(on){
@@ -99,7 +100,46 @@
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     return note;
   }
+  function renderCharge(data) {
+    panel.replaceChildren();
+    const heading=document.createElement('h2');heading.textContent='Estimativa da troca do conector';panel.append(heading);
+    const intro=document.createElement('p');
+    intro.textContent='Se a subplaca do aparelho puder ser mantida, veja a estimativa do conector. Se precisar substituí-la, a avaliação técnica definirá a opção adequada.';
+    panel.append(intro);
+    const same=(a,b)=>a&&b&&a.quoteId===b.quoteId&&a.tier===b.tier&&a.price===b.price;
+    if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
+    const buttons=[];
+    function select(target) {
+      for(const button of buttons)button.setAttribute('aria-pressed',String(button===target));
+    }
+    for(const o of data.options) {
+      const b=document.createElement('button');b.type='button';b.className='screen-choice';
+      b.setAttribute('aria-pressed',String(!!same(o,chosen)));
+      const title=document.createElement('strong');title.textContent=o.label; b.append(title);
+      const amount=document.createElement('small');
+      amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
+        o.kind==='conector'&&Number.isFinite(o.startingPrice)?
+          'A partir de '+money(o.startingPrice)+' · total a confirmar':
+          'Total sob consulta';
+      b.append(amount);
+      const detail=document.createElement('small');
+      detail.textContent=o.kind==='conector'?'Mantém a subplaca do aparelho, quando aplicável e em condições de uso.':
+        'Se a substituição da subplaca for necessária, este total inclui a peça e o serviço.';
+      if(o.shared||!o.available)detail.textContent+=' Compatibilidade e disponibilidade a confirmar.';
+      b.append(detail);buttons.push(b);
+      if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
+      else b.disabled=true;
+      panel.append(b);
+    }
+    const none=document.createElement('button');none.type='button';none.className='screen-choice';
+    none.textContent='Decidir após a avaliação';none.setAttribute('aria-pressed',String(!chosen));buttons.push(none);
+    none.onclick=()=>{chosen=null;select(none);alert('');summary();};panel.append(none);
+    const note=document.createElement('small');
+    note.textContent='Os cenários são alternativos. A equipe confirma o defeito, a peça e o valor antes de qualquer troca. Se a subplaca precisar ser substituída, um novo orçamento será apresentado para aprovação.';
+    panel.append(note);summary();
+  }
   function render(data) {
+    if(charge()){renderCharge(data);return;}
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent=charge()?'Opções de subplaca':battery()?'Opções de bateria':'Opções de tela';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
@@ -175,9 +215,9 @@
   }
   function onPage(){
     const heading=page.querySelector('h1');
-    if(heading)heading.textContent=charge()?'Valores da troca de conector':battery()?'Valores da troca de bateria':'Valores da troca de tela';
-    page.setAttribute('aria-label',charge()?'Valores da troca de conector':battery()?'Valores da troca de bateria':'Valores da troca de tela');
-    panel.setAttribute('aria-label',charge()?'Estimativas de subplaca':battery()?'Estimativas de troca de bateria':'Estimativas de troca de tela');
+    if(heading)heading.textContent=charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela';
+    page.setAttribute('aria-label',charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela');
+    panel.setAttribute('aria-label',charge()?'Estimativas da troca do conector de carga':battery()?'Estimativas de troca de bateria':'Estimativas de troca de tela');
     if(!eligible()||signature&&signature!==key())clearChoice();
     summary();
     if(eligible()&&visible()){
@@ -208,7 +248,7 @@
     if(hist)message+='\n🔋 *Bateria já trocada:* '+hist;
     const health=healthText();if(health)message+='\n🔋 *Saúde informada:* '+health;
     if(chosen&&signature===key())message+='\n'+(charge()?'🔌':battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
-      '\n💰 *Estimativa:* '+(chosen.pending?'a confirmar':money(total(chosen)))+(chosen.available?'':' (disponibilidade a confirmar)')+
+      '\n💰 *Estimativa:* '+quoteAmount(chosen)+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
     if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; o aviso pode permanecer).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
     return message;
@@ -218,7 +258,7 @@
     const parts=[issue],hist=historyText();
     if(hist)parts.push('Bateria já trocada: '+hist);
     const health=healthText();if(health)parts.push('Saúde informada: '+health);
-    if(chosen&&signature===key())parts.push((charge()?'Opção de subplaca: ':battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+(chosen.pending?'a confirmar':money(total(chosen)))+
+    if(chosen&&signature===key())parts.push((charge()?'Cenário do conector: ':battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+quoteAmount(chosen)+
       (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar'));
     if(flexExtra())parts.push('Transferência do flex: + '+money(flexExtra())+'; backup e apagamento informados');
     return parts.join('\n');
@@ -243,4 +283,5 @@
   }catch{}
   summary();
 })();
+
 
