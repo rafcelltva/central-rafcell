@@ -98,7 +98,7 @@
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
-    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):info
+    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?'O fornecedor descreve a peça como original de fábrica. A Rafcell confirmará a procedência e a compatibilidade antes do serviço.':info
       ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     return note;
@@ -106,7 +106,7 @@
   const canSelectPart=option=>!!option.quoteId&&(option.pending===true||Number.isFinite(option.price)&&option.price>0);
   const hasAvailablePrice=option=>canSelectPart(option)&&option.available&&!option.pending&&option.price>0;
   function recommendedPart(options) {
-    const tiers=battery()?['Original informada','Premium','Compatível']:['Super Premium','Premium','Compatível','Econômica'];
+    const tiers=battery()?['Original informada','Premium','Compatível']:['Original informada','Super Premium','Premium','Compatível','Econômica'];
     return options.filter(option=>tiers.includes(option.tier)&&hasAvailablePrice(option)).sort((a,b)=>
       tiers.indexOf(a.tier)-tiers.indexOf(b.tier)||Number(a.shared)-Number(b.shared)||a.price-b.price)[0];
   }
