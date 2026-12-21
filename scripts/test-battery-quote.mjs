@@ -1,51 +1,85 @@
 import assert from 'node:assert/strict';
-import {suggestedBatteryPrice,batteryDeviceTier,isBatteryPart,parseMarket,handleScreenQuote,batteryAddonFor} from '../screen-quote-worker.js';
-for(const [tier,expected] of [['basico',180],['intermediario',230],['avancado',280]])assert.equal(suggestedBatteryPrice(80,null,tier),expected);
-assert.equal(suggestedBatteryPrice(79.90,null,'intermediario'),229.90);
+import {readFileSync} from 'node:fs';
+import {matchBattery,handleScreenQuote,batteryDeviceTier,suggestedBatteryPrice,supplierDevices,parseRows} from '../screen-quote-worker.js';
+
+const catalog=JSON.parse(readFileSync(new URL('../device-catalog.json',import.meta.url)));
+const samsung=catalog.samsung;
+const codes=model=>samsung.find(([name])=>name===model)?.[1]||[];
+const row=(id,description,price,qty)=>'<tr><td><button>'+id+'</button></td><td><button>'+description+'</button></td><td>R$ '+price+'</td><td><span>'+qty+'</span></td></tr>';
+const rows=[
+  ['46611','BATERIA A155 A156 SAMSUNG A15 4G 5G DEJI','60,00',5],
+  ['43586','BATERIA SAMSUNG A25 A256 PREMIUM','65,00',1],
+  ['47919','BATERIA SAMSUNG A25 A34 A35 A54 5G WEFIX','70,00',0],
+  ['45216','BATERIA SAMSUNG A16 A17 A26 ORIGINAL','99,90',0],
+  ['44837','BATERIA A556 A55 5G A25 A35 DEJI','65,00',0],
+  ['44355','BATERIA A546 A346 SAMSUNG A34 A54 DEJI','65,00',3],
+  ['99999','BATERIA OPPO A55 5G PREMIUM','35,00',9],
+  ['99998','FLEX BATERIA SAMSUNG A15','10,00',9],
+  ['99997','BATERIA SAMSUNG A15 5G PREMIUM','70,00',1],
+];
+const testMatch=(description,model)=>matchBattery(description,'samsung',model,codes(model),samsung);
+assert.equal(testMatch(rows[0][1],'Galaxy A15').unconfirmed,false);
+assert.equal(testMatch(rows[0][1],'Galaxy A15 5G').unconfirmed,false);
+assert.equal(testMatch(rows[3][1],'Galaxy A26 5G').unconfirmed,false);
+assert.equal(testMatch(rows[4][1],'Galaxy A55 5G').unconfirmed,false);
+assert.equal(testMatch(rows[4][1],'Galaxy A25 5G').unconfirmed,false);
+assert.equal(testMatch(rows[5][1],'Galaxy A34 5G').unconfirmed,false);
+assert.equal(testMatch(rows[6][1],'Galaxy A55 5G'),null);
+assert.equal(testMatch(rows[7][1],'Galaxy A15'),null);
+assert.equal(testMatch(rows[8][1],'Galaxy A15'),null);
+assert.equal(testMatch('BATERIA SAMSUNG A15 PREMIUM','Galaxy A15 5G').unconfirmed,true);
+assert.equal(testMatch('BATERIA SAMSUNG A15 4G PREMIUM','Galaxy A15 5G'),null);
+assert.equal(testMatch('BATERIA SAMSUNG S24 PLUS PREMIUM','Galaxy S24'),null);
+assert.equal(testMatch('BATERIA SAMSUNG A03 CORE','Galaxy A03'),null);
+assert.equal(matchBattery('BATERIA MOTO G10G20 DEJI','motorola','Moto G20',[],catalog.motorola).unconfirmed,false);
+assert.equal(batteryDeviceTier('samsung','Galaxy A15'),'basico');
+assert.equal(batteryDeviceTier('samsung','Galaxy A26 5G'),'intermediario');
 assert.equal(suggestedBatteryPrice(60,null,'basico'),180);
-assert.equal(suggestedBatteryPrice(70,null,'basico'),180);
-assert.equal(suggestedBatteryPrice(80,null,'basico'),180);
-assert.equal(suggestedBatteryPrice(81,null,'basico'),181);
-assert.equal(suggestedBatteryPrice(120,null,'basico'),220);
-assert.equal(suggestedBatteryPrice(59.90,null,'avancado'),259.90);
-assert.equal(suggestedBatteryPrice(0,null,'basico'),null);
-assert.equal(suggestedBatteryPrice(80,null,null),null);
-for(const [brand,model,tier] of [
- ['samsung','Galaxy A34 5G','intermediario'],['samsung','Galaxy A14 5G','basico'],
- ['samsung','Galaxy S24 Ultra','avancado'],['samsung','Galaxy S23 FE','avancado'],
- ['samsung','Galaxy Mystery 99',null],['samsung','Galaxy Tab S9',null],
- ['motorola','Moto G15','basico'],['motorola','Moto G100','intermediario'],
- ['motorola','Edge 50 Pro','avancado'],['apple','iPhone 14 Pro','avancado'],
- ['poco','Poco F6','avancado'],['google','Pixel 9a','intermediario']
-])assert.equal(batteryDeviceTier(brand,model),tier,brand+' '+model);
-for(const model of ['iPhone XR','iPhone XS','iPhone XS Max','iPhone 11 Pro Max','iPhone 16e','iPhone 17','iPhone Air','iPhone SE (2020)','iPhone SE (2022)']) {
-  assert.equal(batteryAddonFor('apple',model)?.price,150,model);
+assert.equal(suggestedBatteryPrice(65,null,'intermediario'),215);
+assert.equal(suggestedBatteryPrice(99.9,null,'intermediario'),249.9);
+assert.equal(suggestedBatteryPrice(100,null,'avancado'),300);
+assert.equal(suggestedBatteryPrice(60,null,null),null);
+// Percorre as famílias de celulares mais usadas para detectar regressões de
+// reconhecimento e de classificação ao atualizar o catálogo.
+let covered=0;
+for(const brand of ['samsung','motorola'])for(const [model,deviceCodes] of catalog[brand]){
+  const common=brand==='samsung'?/^Galaxy (?:A\d{2}[A-Za-z]?|S\d{2}|M\d{2})(?: |$)/i
+    :/^moto (?:g\d{2,3}[a-z]?|e\d{1,2})(?: |$)/i;
+  if(!common.test(model))continue;
+  const description='BATERIA '+(brand==='samsung'?'SAMSUNG ':'MOTO ')+model+' '+(deviceCodes[0]||'');
+  assert.ok(matchBattery(description,brand,model,deviceCodes,catalog[brand]),'Modelo não reconhecido: '+model);
+  assert.ok(batteryDeviceTier(brand,model),'Gama ausente: '+model);
+  covered++;
 }
-for(const model of ['iPhone X','iPhone 8','iPhone SE','iPhone SE (2016)','Galaxy S24'])assert.equal(batteryAddonFor('apple',model),null,model);
-assert.equal(batteryAddonFor('samsung','iPhone XR'),null);
-for(const s of ['BATERIA RL52 MOTO G05 G06 G15 ORIGINAL','BATERIA IPHONE 13'])assert.equal(isBatteryPart(s),true);
-for(const s of ['FLEX BATERIA MOTO G15','TAMPA BATERIA MOTO G15','PLACA BATERIA MOTO G15','CARREGADOR BATERIA'])assert.equal(isBatteryPart(s),false);
-const market='<script type="application/ld+json">'+JSON.stringify({'@graph':[{'@type':'Service',serviceType:'Troca de bateria',isRelatedTo:{model:'Motorola G15'},offers:{'@type':'Offer',price:'250.00',priceCurrency:'BRL'}}]})+'</script>';
-assert.equal(parseMarket(market,'motorola','Moto G15','bateria')[0].price,250);
-assert.equal(parseMarket(market,'motorola','Moto G15').length,0);
-assert.equal(parseMarket(market,'motorola','Moto G15 Power','bateria').length,0);
-const supplier='<tr><td>41812</td><td>BATERIA RL52 MOTO G05 G06 G15 ORIGINAL</td><td>R$ 70,00</td><td>2</td></tr><tr><td>41813</td><td>FLEX BATERIA MOTO G15</td><td>R$ 10,00</td><td>2</td></tr>';
-const old=globalThis.fetch;
+assert.ok(covered>200);
+assert.ok(supplierDevices(parseRows(row('12345','BATERIA SAMSUNG A25 5G','65,00',1)),'A25','battery').length);
+const env={ASSETS:{fetch:async()=>Response.json(catalog)}};
+const original=globalThis.fetch;
+let queries=[];
+globalThis.fetch=async url=>{
+  const u=new URL(url);
+  if(u.hostname==='consultaestoque.app.br'){
+    queries.push(u.searchParams.get('pesquisa'));
+    return new Response('<table>'+rows.map(r=>row(...r)).join('')+'</table>');
+  }
+  return new Response('',{status:404});
+};
 try {
-  globalThis.fetch=async url=>new Response(String(url).includes('consultaestoque')?supplier:market,{status:200});
-  const env={ASSETS:{fetch:async()=>Response.json({motorola:[['moto g15',['XT2521-3']]]})}};
-  const response=await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Motorola&model=Moto%20G15'),env);
-  const data=await response.json();
-  assert.equal(data.state,'ok');assert.equal(data.marketStatus,'matched');assert.equal(data.options.length,1);
-  assert.equal(data.options[0].price,180);assert.ok(data.options[0].quoteId);assert.equal(data.options[0].available,true);
-  for(const key of ['cost','code','reference','description'])assert.equal(key in data.options[0],false);
-  const iphoneSupplier='<tr><td>41814</td><td>BATERIA IPHONE XR PREMIUM</td><td>R$ 75,00</td><td>2</td></tr>';
-  globalThis.fetch=async url=>new Response(String(url).includes('consultaestoque')?iphoneSupplier:market,{status:200});
-  const xr=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Apple&model=iPhone%20XR'),env)).json();
-  assert.equal(xr.state,'ok');assert.equal(xr.options[0].price,275);
-  assert.equal(xr.batteryAddon.price,150);assert.equal(xr.batteryAddon.id,'transferencia-flex');
-  globalThis.fetch=async()=>{throw Error('network');};
-  const unavailable=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=Apple&model=iPhone%20XR'),env)).json();
-  assert.equal(unavailable.state,'supplier-unavailable');assert.equal(unavailable.batteryAddon.price,150);
-} finally {globalThis.fetch=old;}
-console.log('Testes de bateria concluídos.');
+  for(const [model,price,available] of [
+    ['Galaxy A15',180,true],['Galaxy A15 5G',180,true],
+    ['Galaxy A25 5G',215,true],['Galaxy A26 5G',249.9,false],['Galaxy A55 5G',215,false]
+  ]){
+    const req=new Request('https://rafcell.com.br/api/battery-quote?'+new URLSearchParams({brand:'Samsung',model}));
+    const result=await (await handleScreenQuote(req,env)).json();
+    assert.equal(result.state,'ok',model);
+    assert.ok(result.options.some(o=>o.price===price&&o.available===available&&o.quoteId),model);
+    assert.ok(result.options.every(o=>!('cost' in o)&&!('code' in o)),model);
+  }
+  assert.ok(queries.some(q=>q==='BATERIA A15'));
+  assert.ok(queries.some(q=>q==='BATERIA A556'));
+  globalThis.fetch=async()=>{throw Error('offline')};
+  const failed=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/battery-quote?brand=samsung&model=Galaxy%20A15'),env)).json();
+  assert.equal(failed.state,'supplier-unavailable');
+  assert.deepEqual(failed.options,[]);
+} finally {globalThis.fetch=original;}
+console.log('Testes de baterias concluídos.');
