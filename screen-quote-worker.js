@@ -32,7 +32,7 @@ const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPL
 const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
 // Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
 const verified5GNames=new Set(['motorola:G35','samsung:A56']);
-const explicit4GLabels=new Set(['samsung:A06','samsung:A16','samsung:A17']);
+const explicit4GLabels=new Set(['A06','A13','A14','A15','A16','A17','A22','A23','A32','A52'].map(n=>'samsung:'+n));
 const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
 const networkStem = model => networkModel(model)?.[1] || null;
 const verifiedModelCodes={motorola:{
@@ -224,7 +224,7 @@ async function catalogDevices(env,origin,brand,query) {
     const keys=b==='xiaomi / redmi'?['redmi','xiaomi']:[BRANDS[b][0]];
     for(const key of keys)for(const [name,codes] of catalog[key]||[]) {
       if(/\b(?:CHROMEBOOK|TABLET|WATCH|BUDS|TV|IPAD)\b/i.test(name))continue;
-      const model=baseModel(chargeDeviceName(name));
+      const model=baseModel(chargeDeviceName(catalogModelLabel(b,name)));
       const exactCode=modelCodes(b,name,codes).some(c=>deviceCodeKey(c)===code);
       const appleWanted=b==='apple'?wanted.replace(/^IPHONE\s*/,''):wanted;
       const appleModel=b==='apple'?model.replace(/^IPHONE\s*/,''):model;
