@@ -13,6 +13,7 @@
       "/api/screen-review",
       "/api/battery-quote",
       "/api/battery-review",
+      "/api/charge-quote",
       "/api/device-search"
     ]
   }

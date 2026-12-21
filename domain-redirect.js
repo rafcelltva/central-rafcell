@@ -1,7 +1,8 @@
-import { handleScreenQuote } from "./screen-quote-worker.js";
+import { handleScreenQuote, handleChargeQuote } from "./screen-quote-worker.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/charge-quote") return handleChargeQuote(request, env);
     if (["/api/screen-quote", "/api/screen-review", "/api/battery-quote", "/api/battery-review", "/api/device-search"].includes(url.pathname)) {
       return handleScreenQuote(request, env);
     }
