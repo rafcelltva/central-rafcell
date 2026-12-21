@@ -3,6 +3,7 @@
   const app = document.getElementById('app');
   const anchor = document.getElementById('durationPanel');
   if (!app || !anchor) return;
+  document.getElementById('adminAgendaJump')?.addEventListener('click', () => document.getElementById('agendaTab')?.click());
 
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -22,8 +23,12 @@
   let service = 'screen', selected = null, timer, searchController, quoteController, sequence = 0, quoteSequence = 0;
   const buttons = new Map();
   for (const [value, label] of choices) {
-    const button = el('button', label);
+    const button = el('button');
     button.type = 'button';
+    button.dataset.service = value;
+    const art = el('span', null, 'ap-service-art');
+    art.setAttribute('aria-hidden', 'true');
+    button.append(art, el('span', label, 'ap-service-name'));
     button.setAttribute('aria-pressed', String(value === service));
     button.addEventListener('click', () => {
       service = value;

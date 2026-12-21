@@ -1,0 +1,197 @@
+/* Identidade visual da central administrativa. */
+body {
+  background-color: #08111e;
+  background-image: linear-gradient(135deg, rgba(5,13,24,.89), rgba(6,15,27,.95)),
+    url("/fundo-placa-android-rafcell.webp");
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+main { max-width: 1200px; padding: 20px clamp(14px, 2.5vw, 30px) 36px; }
+.admin-logo-filters { position: absolute; pointer-events: none; }
+.admin-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: clamp(115px, 17vw, 205px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(10px, 2.5vw, 30px);
+  min-height: 215px;
+  padding: clamp(18px, 3vw, 34px);
+  border: 1px solid #31769e;
+  border-radius: 21px;
+  background: radial-gradient(ellipse at 15% 15%, #193955, transparent 55%),
+    linear-gradient(125deg, #10263a, #0b1727 68%);
+  box-shadow: 0 8px 30px #0005, inset 0 0 20px #268fca19;
+}
+.admin-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 53%;
+  background: linear-gradient(90deg, #0c1b2b 0%, transparent 37%),
+    url("/snapdragon.png") center 48% / cover no-repeat;
+}
+.admin-hero::after {
+  content: "";
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  left: 4%;
+  right: 4%;
+  background: linear-gradient(90deg, transparent, #3abfff 28%, #3abfff 55%, #ec4551 80%, transparent);
+  pointer-events: none;
+}
+.admin-hero-brand, .admin-login-brand {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.4;
+}
+.admin-hero-brand img, #login .admin-login-brand .login-brand {
+  position: absolute;
+  left: -22.5%;
+  top: 46%;
+  transform: translateY(-50%);
+  width: 145%;
+  max-width: none;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: block;
+  filter: url("#admin-logo-matte");
+  object-fit: contain;
+}
+.admin-hero-copy { position: relative; max-width: 510px; text-shadow: 0 1px 8px #07131e; }
+.admin-hero-copy > small {
+  display: block;
+  color: #86d8ff;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .14em;
+}
+.admin-hero h1 { color: #f3f8ff; font-size: clamp(25px, 3.3vw, 42px); line-height: 1.12; margin: 6px 0; }
+.admin-hero p { color: #d4e4f3; margin: 4px 0 12px; }
+.admin-hero nav { display: flex; flex-wrap: wrap; gap: 7px; }
+.admin-hero nav a {
+  color: #dcf2ff;
+  background: #15344bde;
+  border: 1px solid #38799e;
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.admin-hero nav a:hover { background: #205578; }
+.admin-hero nav a:focus-visible { outline: 2px solid #6ac9ff; outline-offset: 3px; }
+#login {
+  background: linear-gradient(180deg, #10213535 0%, #112134e8 38%, #101e30 75%),
+    url("/snapdragon.png") center top / auto 210px no-repeat, #101e30;
+}
+#login .admin-login-brand { width: min(225px, 78%); margin: 0 auto 16px; }
+#liveAlert {
+  background: linear-gradient(90deg, #10283df7 0%, #10283de8 56%, #10283d60 100%),
+    url("/fundo-bancada-rafcell.webp") right center / auto 100% no-repeat, #10283d;
+  min-height: 92px;
+}
+#liveAlert.has-new { border-color: #54c7ff; }
+#adminParts {
+  background: linear-gradient(135deg, #162d43f5, #101d2bf7),
+    url("/fundo-placa-android-rafcell.webp") center / cover;
+  border-color: #326384;
+}
+#adminParts .ap-services {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+#adminParts .ap-services button {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0;
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  background: #142a3d;
+  border: 1px solid #416785;
+  border-radius: 13px;
+}
+#adminParts .ap-service-art {
+  display: block;
+  width: 100%;
+  height: clamp(76px, 10vw, 128px);
+  background-color: #101f30;
+  background-size: cover;
+  background-position: center;
+}
+#adminParts button[data-service="screen"] .ap-service-art { background-image: url("/service-assets/troca-de-tela.webp"); }
+#adminParts button[data-service="battery"] .ap-service-art { background-image: url("/service-assets/troca-de-bateria.webp"); }
+#adminParts button[data-service="charge"] .ap-service-art { background-image: url("/service-assets/conector-de-carga.webp"); }
+#adminParts .ap-service-name { display: block; padding: 10px 12px; font-weight: 700; }
+#adminParts .ap-services button[aria-pressed="true"] {
+  border-color: #65c7ff;
+  background: #16476a;
+  box-shadow: 0 0 0 2px #249ae45c, 0 0 17px #149dff36;
+}
+#adminParts .ap-services button:focus-visible { outline-offset: 3px; }
+#monthPanel, #blockPanel, #reportContent, #durationPanel {
+  background: linear-gradient(145deg, #14283bf5, #0d1b2cf7);
+  border-color: #31536e;
+}
+#list article {
+  display: flow-root;
+  background: linear-gradient(135deg, #14293d, #0d1b2b);
+  border-color: #31536e;
+}
+#list article[data-service-art]::before {
+  content: "";
+  float: right;
+  display: block;
+  width: clamp(68px, 12vw, 130px);
+  aspect-ratio: 16 / 9;
+  margin: 0 0 8px 12px;
+  background-color: #0d1b2b;
+  background-position: center;
+  background-size: cover;
+  border: 1px solid #3c627c;
+  border-radius: 8px;
+}
+#list article[data-service-art="troca-de-tela"]::before { background-image: url("/service-assets/troca-de-tela.webp"); }
+#list article[data-service-art="troca-de-bateria"]::before { background-image: url("/service-assets/troca-de-bateria.webp"); }
+#list article[data-service-art="conector-de-carga"]::before { background-image: url("/service-assets/conector-de-carga.webp"); }
+#list article[data-service-art="reparo-de-placa"]::before { background-image: url("/service-assets/reparo-de-placa.webp"); }
+#list article[data-service-art="reparo-de-software"]::before { background-image: url("/service-assets/reparo-de-software.webp"); }
+#list article[data-service-art="celular-molhado"]::before { background-image: url("/service-assets/celular-molhado.webp"); }
+#list article[data-service-art="celular-que-nao-liga"]::before { background-image: url("/service-assets/celular-que-nao-liga.webp"); }
+#list article[data-service-art="coleta-e-entrega"]::before { background-image: url("/service-assets/coleta-e-entrega.webp"); }
+@media (min-width: 900px) {
+  .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  body { background-attachment: scroll; }
+  main { padding-top: 12px; }
+  .admin-hero {
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+    padding: 15px 14px 108px;
+    min-height: 0;
+    border-radius: 16px;
+  }
+  .admin-hero::before {
+    inset: auto 0 0;
+    width: 100%;
+    height: 100px;
+    background: linear-gradient(180deg, #0c1b2b 0%, transparent 30%),
+      url("/snapdragon.png") center 48% / cover no-repeat;
+  }
+  .admin-hero-copy > small { font-size: 9px; letter-spacing: .08em; }
+  .admin-hero h1 { font-size: clamp(21px, 5.5vw, 30px); }
+  .admin-hero p { font-size: 13px; }
+  .admin-hero nav a { padding: 5px 8px; font-size: 12px; }
+  #adminParts .ap-services { gap: 6px; }
+  #adminParts .ap-service-art { height: 58px; }
+  #adminParts .ap-service-name { padding: 7px 5px; font-size: 12px; overflow-wrap: anywhere; }
+}
