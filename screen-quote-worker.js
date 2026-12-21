@@ -1171,7 +1171,14 @@ async function x3Original(kind,brand,model,codes=[],rows=[],trace=null) {
   search.searchParams.set('q',q);
   const signal=AbortSignal.timeout(8500);
   async function get(url) {
-    const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal,headers:{Accept:'text/html'}});
+    let r, target=new URL(url);
+    for(let i=0;i<3;i++){
+      if(target.origin!==search.origin)throw Error('redirect');
+      r=await fetch(target.href,{method:'GET',redirect:'manual',cache:'no-store',signal,headers:{Accept:'text/html'}});
+      if(![301,302,303,307,308].includes(r.status))break;
+      const location=r.headers.get('location');if(!location)throw Error('redirect');
+      target=new URL(location,target);
+    }
     if(!r.ok)throw Error('http-'+r.status);
     const html=await readLimited(r);
     if(/(?:cf-chl-|challenge-platform|access denied)/i.test(html))throw Error('blocked');
