@@ -568,6 +568,7 @@ export function isLooseChargeConnector(description) {
 }
 function chargePortHint(brand,model) {
   const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G']);
+  if(brand==='motorola'&&baseModel(model)==='G8 POWER LITE')return ' MICRO USB';
   return usbCModels.has(brand+':'+baseModel(model))?' USB C':'';
 }
 function chargeStartingPrice(tier,description) {
