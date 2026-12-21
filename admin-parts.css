@@ -1,0 +1,23 @@
+#adminParts{border:1px solid #315a78;border-radius:16px;background:linear-gradient(145deg,#142b40,#101d2c);padding:clamp(16px,3vw,26px);margin:16px 0;color:#edf5ff}
+#adminParts h2{margin:0 0 6px;font-size:1.45rem}
+#adminParts p{line-height:1.5;margin:6px 0;color:#c1d3e4}
+#adminParts .ap-services,#adminParts .ap-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+#adminParts button,#adminParts input,#adminParts select{font:inherit;border-radius:10px;border:1px solid #41617c;color:#eff7ff}
+#adminParts button{background:#203b52;padding:10px 14px;cursor:pointer}
+#adminParts button:hover:not(:disabled){background:#294c68}
+#adminParts button:focus-visible,#adminParts input:focus-visible,#adminParts select:focus-visible{outline:2px solid #65bcff;outline-offset:2px}
+#adminParts button[aria-pressed="true"],#adminParts .ap-primary{background:#1467ab;border-color:#61b5f0;color:white}
+#adminParts button:disabled{opacity:.55;cursor:default}
+#adminParts label{display:block;font-weight:600;margin:12px 0 5px}
+#adminParts input,#adminParts select{background:#101f30;padding:11px 12px;width:100%;max-width:580px}
+#adminParts .ap-suggestions{display:grid;gap:5px;max-width:580px;margin-top:6px}
+#adminParts .ap-suggestions button{text-align:left}
+#adminParts .ap-manual{margin:8px 0;color:#b8d1e5}
+#adminParts .ap-results{margin-top:16px}
+#adminParts .ap-card{background:#102234;border:1px solid #38556e;border-radius:12px;padding:14px;margin:10px 0}
+#adminParts .ap-card h3{font-size:1.1rem;margin:0 0 7px;color:#f1f7ff}
+#adminParts .ap-price{font-size:1.3rem;font-weight:700;color:#8bd2ff}
+#adminParts .ap-muted{font-size:.9rem;color:#b4c6d7}
+#adminParts .ap-status{min-height:1.4em;color:#b9d9f1}
+#adminParts a{color:#8bd2ff;text-decoration:underline}
+#adminParts [hidden]{display:none!important}

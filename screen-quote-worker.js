@@ -907,11 +907,26 @@ async function supplierBranchStock(row) {
     return available.sort((a,b)=>Number(norm(b)==='JABOTICABAL')-Number(norm(a)==='JABOTICABAL')).slice(0,3);
   }catch{return [];}
 }
-export async function handleChargeQuote(request,env) {
+export async function handleChargeQuote(request,env,admin=false) {
   const u=new URL(request.url);
-  if(request.method!=='GET')return json({state:'method-not-allowed'},405);
-  const brand=String(u.searchParams.get('brand')||'').toLowerCase().trim();
-  const entered=stripModelQuotes(u.searchParams.get('model'))
+  let input;
+  if(admin) {
+    if(request.method!=='POST')return json({state:'method-not-allowed'},405);
+    if(request.headers.get('Origin')!==u.origin)return json({state:'forbidden'},403);
+    if(Number(request.headers.get('Content-Length')||0)>2048)return json({state:'invalid'},413);
+    try {
+      const body=await request.text();
+      if(new TextEncoder().encode(body).byteLength>2048)return json({state:'invalid'},413);
+      input=JSON.parse(body);
+      if(!input||typeof input!=='object')return json({state:'invalid'},400);
+    }catch{return json({state:'invalid'},400);}
+    if(!await adminAuthorized(env,input.token,u.origin))return json({state:'unauthorized'},401);
+  }else {
+    if(request.method!=='GET')return json({state:'method-not-allowed'},405);
+    input={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
+  }
+  const brand=String(input.brand||'').toLowerCase().trim();
+  const entered=stripModelQuotes(input.model)
     .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
@@ -990,17 +1005,19 @@ export async function handleChargeQuote(request,env) {
         {tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
           code:'original-sob-consulta',description:'Original sob consulta',kind:'subplaca-original'});
     }
+    const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
+    if(admin)return json({state:'ok',model,options,portType,marketStatus:market.state,checkedAt:new Date().toISOString()});
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
       ...(o.branches?{branches:o.branches}:{})
     })));
-    const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
     return json({state:'ok',options:publicOptions,portType,
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 function deviceTierForCharge(brand,model){return batteryDeviceTier(brand,model);}
+
 
 
 

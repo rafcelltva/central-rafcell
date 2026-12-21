@@ -3,6 +3,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/charge-quote") return handleChargeQuote(request, env);
+    if (url.pathname === "/api/charge-review") return handleChargeQuote(request, env, true);
     if (["/api/screen-quote", "/api/screen-review", "/api/battery-quote", "/api/battery-review", "/api/device-search"].includes(url.pathname)) {
       return handleScreenQuote(request, env);
     }
@@ -18,3 +19,4 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+
