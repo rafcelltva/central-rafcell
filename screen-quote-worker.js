@@ -109,7 +109,8 @@ export function parseRows(html,includeBranchLookup=false) {
   return rows;
 }
 export function matchesModel(description, model, codes=[], allowShared=false) {
-  const d=norm(description), m=baseModel(model);
+  // A Maxcell escreve iPhone 8G, 7G e 6G para a geração do aparelho.
+  const d=norm(description).replace(/\b(IPHONE [6789])\s?G(?= |$)/g,'$1'), m=baseModel(model);
   if(!m)return false;
   const re=new RegExp('(?:^| )'+esc(m)+'(?= |$)','g');let hit;
   while((hit=re.exec(d))) {
