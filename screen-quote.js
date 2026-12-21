@@ -107,6 +107,11 @@
     intro.textContent='Para preservar a integridade do aparelho, priorizamos trocar apenas o conector e manter a subplaca, quando tecnicamente viável. Trilhas rompidas, corrosão ou dano elétrico podem exigir uma nova subplaca.';
     intro.style.cssText='padding:10px 12px;border-left:3px solid #49c88d;background:#16392f;border-radius:8px;color:#d6f6e5;line-height:1.45';
     panel.append(intro);
+    const portNames={'usb-c':'USB-C (Type-C)','micro-usb':'Micro USB (V8)'};
+    const port=document.createElement('p');
+    port.textContent=portNames[data.portType]?'Entrada de carga do aparelho · '+portNames[data.portType]:
+      'Tipo de entrada de carga a confirmar na avaliação.';
+    panel.append(port);
     const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
     if(data.options.some(o=>o.marking)){
       const versionNote=document.createElement('p');
@@ -136,7 +141,8 @@
         o.kind==='subplaca-paralela'?'Subplaca compatível. O desempenho de rede pode variar conforme a peça e a montagem.':
         'Peça anunciada como original. A procedência e a compatibilidade serão confirmadas pela equipe.';
       if(o.marking)detail.textContent+=' Marcação '+o.marking+' a confirmar na avaliação.';
-      if(o.shared||!o.available)detail.textContent+=' Compatibilidade e disponibilidade a confirmar.';
+      if(!o.available)detail.textContent+=' Disponibilidade sob consulta.';
+      else if(o.shared)detail.textContent+=' Compatibilidade a confirmar.';
       b.append(detail);buttons.push(b);
       if(o.quoteId){b.onclick=()=>{chosen={...o};select(b);alert('');summary();};}
       else b.disabled=true;
