@@ -386,7 +386,7 @@ function rows(b){
 const liveCache=new Map();let liveTimer=0,livePending='',liveActive='',liveController=null;
 function liveModels(b,value){
   const raw=String(value||'').trim(),key=b+'|'+norm(raw);
-  if(!b||raw.length<3||raw.length>48||/[()]/.test(raw))return [];
+  if(!b||raw.length<3||raw.length>48)return [];
   const cached=liveCache.get(key);
   if(cached&&Date.now()-cached.at<(cached.failed?20000:120000))return cached.data;
   if(livePending!==key&&liveActive!==key){
