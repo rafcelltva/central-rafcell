@@ -318,13 +318,13 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
   return {name:catalogModelLabel(brand,hits[0][0]),codes:modelCodes(brand,hits[0][0],hits.flatMap(([,codes])=>codes))};
 }
-async function review(env, brand, entered, origin, x3Check=null) {
+async function review(env, brand, entered, origin) {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);if(!device)return {state:'model-unverified',options:[]};
   const model=device.name;
   const stem=networkStem(model), base=stem||matchModel(brand,model);
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
-  const [supplier,market,original]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl),x3Original('screen',brand,model,device.codes,context.rows,x3Check)]);
+  const [supplier,market,original]=await Promise.allSettled([supplierPage(brand,search),publicPage(marketUrl),x3Original('screen',brand,model,device.codes,context.rows)]);
   const x3=original.status==='fulfilled'?original.value:null;
   if(supplier.status!=='fulfilled'&&!x3){
     const reason=String(supplier.reason?.message||'network');
@@ -340,7 +340,7 @@ async function review(env, brand, entered, origin, x3Check=null) {
   const frontals=matches.filter(r=>/\bFRONTAL\b/.test(r.description));
   const candidates=frontals.length?frontals:matches;
   const options=[];
-  if(x3){const price=suggestedPrice(x3.cost);if(Number.isFinite(price))options.push({...x3,tier:'Original informada',label:'Original informada',price,available:true,shared:false,versionUnconfirmed:false,reference:null,kind:'tela'});}
+  if(x3){const price=suggestedPrice(x3.cost);if(Number.isFinite(price))options.push({...x3,tier:'Original informada',label:'Original informada',price,available:true,shared:!!x3.shared,versionUnconfirmed:false,reference:null,kind:'tela'});}
   const variants=['Super Premium','Premium OLED','Premium','Econômica','Compatível'];
   const present=variants.filter(v=>candidates.some(r=>variantFor(r)===v));
   const category=v=>v.startsWith('Premium')?'Premium':v;
@@ -664,7 +664,7 @@ async function intermediateReleaseYear(brand,device){
   releaseYearCache.set(key,{year,expiry:Date.now()+(year?86400000:1800000)});
   return year;
 }
-async function reviewBattery(env,brand,entered,origin,selectedCode='',x3Check=null) {
+async function reviewBattery(env,brand,entered,origin,selectedCode='') {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
   const model=device.name,batteryAddon=batteryAddonFor(brand,model),base=networkStem(model)||matchModel(brand,model);
@@ -679,7 +679,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',x3Check=nu
     Promise.all(terms.map(batteryCatalogRows)),
     publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
     deviceTier==='intermediario'?intermediateReleaseYear(brand,device):null,
-    x3Original('battery',brand,model,device.codes,context.rows,x3Check).catch(()=>null)
+    x3Original('battery',brand,model,device.codes,context.rows).catch(()=>null)
   ]);
   const isOlderIntermediate=deviceTier==='intermediario'&&Number.isInteger(releaseYear)&&
     releaseYear<=new Date().getUTCFullYear()-olderBatteryModelYears;
@@ -719,7 +719,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',x3Check=nu
     return {...row,version,shared:!!version?.shared};
   }).filter(row=>row.version);
   const options=[];
-  if(x3){const price=suggestedBatteryPrice(x3.cost,reference,pricingTier);if(Number.isFinite(price))options.push({...x3,tier:'Original informada',label:'Original informada',price,available:true,shared:false,versionUnconfirmed:false,reference,kind:'bateria'});}
+  if(x3){const price=suggestedBatteryPrice(x3.cost,reference,pricingTier);if(Number.isFinite(price))options.push({...x3,tier:'Original informada',label:'Original informada',price,available:true,shared:!!x3.shared,versionUnconfirmed:false,reference,kind:'bateria'});}
   for(const tier of ['Original informada','Premium','Compatível']) {
     if(tier==='Original informada'&&options.length)continue;
     const group=matches.filter(r=>batteryTier(r.description)===tier).sort((a,b)=>
@@ -815,10 +815,9 @@ export async function handleScreenQuote(request,env) {
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
-    const x3Check=!admin&&u.searchParams.get('checkX3')==='1'?{}:null;
-    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode,x3Check):await review(env,brand,model,u.origin,x3Check);
+    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode):await review(env,brand,model,u.origin);
     if(admin)return json(result);
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(x3Check?{x3Check:x3Check.state||'not-run'}:{}),...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 
@@ -1087,7 +1086,7 @@ export async function handleChargeQuote(request,env,admin=false) {
         cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',...(mark?{marking:mark}:{})});
     }
     if(!originals.length) {
-      const original=x3?{price:x3.cost,shared:false,id:x3.code,title:x3.description,source:x3.source,sourceUrl:x3.sourceUrl}:market.offer;
+      const original=x3?{price:x3.cost,shared:!!x3.shared,id:x3.code,title:x3.description,source:x3.source,sourceUrl:x3.sourceUrl}:market.offer;
       const originalPrice=original?chargeBoardPrice(original.price,tier,hint||explicitChargePort(original.title)):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original',...(original.source?{source:original.source,sourceUrl:original.sourceUrl}:{})}:
@@ -1162,8 +1161,7 @@ function x3Match(title,kind,brand,model,codes,rows) {
   const match=matchBattery(kind==='charge'?chargeModelDescription(d):d,brand,model,codes,rows||[],part);
   return !!match&&!match.unconfirmed;
 }
-async function x3Original(kind,brand,model,codes=[],rows=[],trace=null) {
-  const mark=state=>{if(trace)trace.state=state;};
+async function x3Original(kind,brand,model,codes=[],rows=[]) {
   const label=brand==='apple'?'':brand==='motorola'?'Moto':brandLabels[brand]?.split(' / ')[0]||'';
   const stem=networkStem(model)||baseModel(model);
   const q=[kind==='screen'?'frontal':kind==='charge'?'placa carga':'bateria',label,stem,'original'].filter(Boolean).join(' ');
@@ -1179,28 +1177,23 @@ async function x3Original(kind,brand,model,codes=[],rows=[],trace=null) {
       const location=r.headers.get('location');if(!location)throw Error('redirect');
       target=new URL(location,target);
     }
-    if(!r.ok)throw Error('http-'+r.status);
+    if(!r.ok)throw Error('unavailable');
     const html=await readLimited(r);
     if(/(?:cf-chl-|challenge-platform|access denied)/i.test(html))throw Error('blocked');
     return html;
   }
   try {
-    const found=parseX3Search(await get(search.href));
-    const cards=found.filter(x=>x3Match(x.title,kind,brand,model,codes,rows)).slice(0,3);
-    if(!cards.length){mark(found.length?'no-compatible-original':'no-search-results');return null;}
+    const cards=parseX3Search(await get(search.href)).filter(x=>x3Match(x.title,kind,brand,model,codes,rows)).slice(0,3);
     const checked=await Promise.all(cards.map(async card=>{
       try {
         const product=parseX3Product(await get(card.url));
         if(!product||!x3Match(product.title,kind,brand,model,codes,rows))return null;
         return {cost:product.cost,code:'x3:'+(product.sku||new URL(card.url).pathname),description:product.title,
+          shared:/\b4G\b/.test(norm(product.title))&&/\b5G\b/.test(norm(product.title))||sharedModels(product.title,networkStem(model)||baseModel(model)),
           frame:kind==='screen'&&/\b(?:COM ARO|CA|C A)\b/.test(norm(product.title))&&!/\bSEM ARO\b/.test(norm(product.title)),
           source:'X3 Distribuidora',sourceUrl:card.url};
       }catch{return null;}
     }));
-    const best=checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
-    mark(best?'matched':'product-unconfirmed');return best;
-  }catch(e){
-    const detail=String(e?.message||'').replace(/https?:\/\/\S+/gi,'url').replace(/[^a-zA-Z0-9 _.,:;()'"-]/g,'').slice(0,150);
-    mark('connection-unavailable: '+String(e?.name||'Error')+' '+detail);return null;
-  }
+    return checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
+  }catch{return null;}
 }
