@@ -567,7 +567,7 @@ export function isLooseChargeConnector(description) {
   return /\bCONECTOR\b/.test(d)&&/\b(?:CARGA|USB|TYPEC|USBC|MICROUSB|V8|LIGHTNING|DOCK)\b/.test(d);
 }
 function chargePortHint(brand,model) {
-  const usbCModels=new Set(['motorola:G05','motorola:G15','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G']);
+  const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G']);
   return usbCModels.has(brand+':'+baseModel(model))?' USB C':'';
 }
 function chargeStartingPrice(tier,description) {

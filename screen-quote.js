@@ -104,7 +104,7 @@
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent='Troca do conector de carga';panel.append(heading);
     const intro=document.createElement('p');
-    intro.textContent='Preservamos a subplaca do aparelho sempre que possível. Se houver trilhas rompidas, corrosão ou dano elétrico, a avaliação pode indicar a troca da subplaca.';
+    intro.textContent='Para preservar a integridade do aparelho, priorizamos trocar apenas o conector e manter a subplaca, quando tecnicamente viável. Trilhas rompidas, corrosão ou dano elétrico podem exigir uma nova subplaca.';
     intro.style.cssText='padding:10px 12px;border-left:3px solid #49c88d;background:#16392f;border-radius:8px;color:#d6f6e5;line-height:1.45';
     panel.append(intro);
     const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
@@ -139,7 +139,7 @@
     none.textContent='Decidir após a avaliação';none.setAttribute('aria-pressed',String(!chosen));buttons.push(none);
     none.onclick=()=>{chosen=null;select(none);alert('');summary();};panel.append(none);
     const note=document.createElement('small');
-    note.textContent='Usa o celular em sítio ou área de sinal fraco? Avise a equipe. Nesses casos, recomendamos avaliar a subplaca original e testar a rede após a montagem. A cobertura depende também da operadora e do local. A troca da subplaca exige sua aprovação.';
+    note.textContent='Se a subplaca precisar ser trocada, recomendamos a original nova, de procedência confirmada, para preservar as características de fábrica, especialmente em sítios e áreas de sinal fraco. A cobertura depende também da operadora e do local. A troca exige sua aprovação.';
     panel.append(note);summary();
   }
   function render(data) {
