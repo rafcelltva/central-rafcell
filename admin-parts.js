@@ -162,6 +162,9 @@
       if (confirmed) {
         card.append(el('div', money(o.price), 'ap-price'), el('p', 'Estimativa total com o serviço.'));
         copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + money(o.price));
+      } else if (positive(o.referencePrice)) {
+        card.append(el('div', money(o.referencePrice), 'ap-price'),
+          el('p', 'Referência com o serviço. Versão ou disponibilidade a confirmar.'));
       } else if (positive(o.startingPrice)) {
         card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
         copyLines.push(label + ' — a partir de ' + money(o.startingPrice));

@@ -169,6 +169,7 @@
       const amount=document.createElement('strong');
       amount.style.cssText='color:#a9e4ff;font-size:1.1rem;margin:3px 0';
       amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
+        Number.isFinite(o.referencePrice)?'Referência · '+money(o.referencePrice)+' · versão ou estoque a confirmar':
         o.kind==='conector'&&Number.isFinite(o.startingPrice)?
           'A partir de '+money(o.startingPrice)+' · total a confirmar':
           'Total sob consulta';

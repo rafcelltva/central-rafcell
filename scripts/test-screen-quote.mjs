@@ -47,7 +47,8 @@ globalThis.fetch=async (url,opts)=>{
   const u=new URL(url);calls++;
   if(u.hostname==='consultaestoque.app.br')return new Response(supplier);
   if(u.hostname==='www.consertomania.com.br')return new Response(market('Motorola G34','Troca de tela Motorola G34 — Nacional','320.00'));
-  if(u.hostname==='script.google.com')return Response.json({ok:true,duracoes:{}});
+  if(u.hostname==='script.google.com')return Response.json(u.searchParams.get('action')==='adminList'
+    ?{ok:true,eventos:[]}:{ok:true,duracoes:{}});
   throw Error('unexpected');
 };
 try {

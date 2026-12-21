@@ -32,7 +32,7 @@ const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPL
 const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
 // Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
 const verified5GNames=new Set(['motorola:G35','samsung:A56']);
-const verified4GNames=new Set(['samsung:A17']);
+const explicit4GLabels=new Set(['samsung:A06','samsung:A16','samsung:A17']);
 const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
 const networkStem = model => networkModel(model)?.[1] || null;
 const verifiedModelCodes={motorola:{
@@ -43,6 +43,7 @@ function modelCodes(brand,name,codes) {
 }
 function catalogModelLabel(brand,name) {
   const model=baseModel(name);
+  if(explicit4GLabels.has(brand+':'+model))return name+' 4G';
   return brand==='motorola'&&/^[EG]\d{1,3}(?: |$)/.test(model)?displayModel(brand,model):name;
 }
 function supplierMatch(brand, model, description) {
@@ -236,7 +237,9 @@ async function searchSupplierModels(url,env) {
     const key=brand+':'+baseModel(chargeDeviceName(label));
     if(!results.has(key))results.set(key,{brand,label});
   }
-  const devices=[...results.values()].slice(0,30);
+  const all=[...results.values()];
+  const devices=all.filter(d=>!all.some(other=>other.brand===d.brand&&
+    (baseModel(other.label)===baseModel(d.label)+' 4G'||baseModel(other.label)===baseModel(d.label)+' 5G'))).slice(0,30);
   const payload=brand==='auto'?{devices}:{models:devices.map(d=>d.label)};
   return json({...payload,...(!devices.length&&supplier.status==='rejected'?{unavailable:true}:{})});
 }
@@ -293,6 +296,9 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   const entries=context&&brand==='xiaomi / redmi'?[...catalog[key],...(catalog.xiaomi||[])]:catalog[key];
   if(context)context.rows=entries;
   const input=norm(entered);
+  // Em subplacas, versões 4G e 5G não podem ser escolhidas automaticamente.
+  if(context?.charge&&!networkModel(entered)&&entries.some(([name])=>
+    baseModel(name)===baseModel(entered)+' 5G')&&entries.some(([name])=>baseModel(name)===baseModel(entered)))return null;
   // Um nome exato tem precedência sobre apelidos usados em outro modelo.
   let hits=entries.filter(([name])=>norm(name)===input);
   if(!hits.length)hits=entries.filter(([name])=>baseModel(name)===baseModel(entered));
@@ -310,7 +316,6 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   if(!hits.length&&/\d/.test(baseModel(entered))&&/^[A-Z0-9]+(?: [A-Z0-9]+){0,6}$/.test(baseModel(entered))&&baseModel(entered).length<=48)
     return {name:entered,codes:[],unverified:true};
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
-  if(verified4GNames.has(brand+':'+baseModel(hits[0][0])))return {name:hits[0][0]+' 4G',codes:hits[0][1]};
   return {name:catalogModelLabel(brand,hits[0][0]),codes:modelCodes(brand,hits[0][0],hits.flatMap(([,codes])=>codes))};
 }
 async function review(env, brand, entered, origin) {
@@ -828,7 +833,7 @@ export function isLooseChargeConnector(description) {
 }
 const usbCChargeModels={
   samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
-    'A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
+    'A06','A06 4G','A06 5G','A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A17','A17 4G','A17 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
   motorola:new Set(['E22','G05','G10','G15','G20','G8 PLAY','G9 PLAY'])
 };
 function chargePortHint(brand,model) {
@@ -889,7 +894,8 @@ function chargeBoardGroups(rows,brand,model) {
   const groups=new Map();
   for(const row of rows) {
     const mark=chargeBoardMark(row.description,brand,model);
-    if(!groups.has(mark))groups.set(mark,{row,mark});
+    const key=String(mark||'')+'|'+String(!!row.version?.unconfirmed);
+    if(!groups.has(key))groups.set(key,{row,mark});
   }
   return [...groups.values()];
 }
@@ -975,8 +981,12 @@ export async function handleChargeQuote(request,env,admin=false) {
     const stem=networkStem(model)||matchModel(brand,model),tier=deviceTierForCharge(brand,model);
     const codes=[...new Set(deviceCodes.map(hardwareStem).filter(Boolean))].slice(0,4);
     const supplierBrand=brand==='motorola'?'MOTO':brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase();
-    const terms=[...new Set(['PLACA CARGA '+stem,'PLACA DE CARGA '+stem,'SUBPLACA '+stem,
-      'CONECTOR CARGA '+stem,supplierBrand+' '+stem,...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
+    // O fornecedor costuma inserir a marca entre "PLACA CARGA" e o modelo.
+    // A busca pelo modelo também encontra placas compartilhadas e códigos abreviados.
+    const terms=[...new Set(['PLACA CARGA '+supplierBrand+' '+stem,
+      'PLACA DE CARGA '+supplierBrand+' '+stem,supplierBrand+' '+stem,stem,
+      'PLACA CARGA '+stem,'SUBPLACA '+stem,'CONECTOR CARGA '+stem,
+      ...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
       brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
@@ -985,8 +995,8 @@ export async function handleChargeQuote(request,env,admin=false) {
     const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
     function matches(isPart) {
       return rows.map(r=>({...r,version:matchBattery(chargeModelDescription(r.description),brand,model,deviceCodes,context.rows,isPart)}))
-        .filter(r=>r.version).sort((a,b)=>Number(b.stock>0)-Number(a.stock>0)||
-          Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
+        .filter(r=>r.version).sort((a,b)=>Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||
+          Number(b.stock>0)-Number(a.stock>0)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
     }
     const connectors=matches(isLooseChargeConnector),boards=matches(isChargeBoard);
     const connector=connectors[0];
@@ -1020,8 +1030,11 @@ export async function handleChargeQuote(request,env,admin=false) {
     });
     for(const {row,mark} of chargeBoardGroups(rankedParallel,brand,model)) {
       const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
-      options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
-        available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
+      const referencePrice=chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
+      options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:'')+
+        (row.version.unconfirmed?' · versão a confirmar':''),price,
+        available:row.stock>0&&!row.version.unconfirmed,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
+        ...(!Number.isFinite(price)&&Number.isFinite(referencePrice)?{referencePrice,versionUnconfirmed:row.version.unconfirmed}:{}),
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
         kind:'subplaca-paralela',...(mark?{marking:mark}:{}),stockStatus:row.stock===0?'out-of-stock':null,
         branches:otherBranches.get(row.code)});
@@ -1045,6 +1058,7 @@ export async function handleChargeQuote(request,env,admin=false) {
     if(admin)return json({state:'ok',model,options,portType,marketStatus:market.state,checkedAt:new Date().toISOString()});
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
+      ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
       ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
       ...(o.branches?{branches:o.branches}:{})
     })));
