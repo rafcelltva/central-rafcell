@@ -165,23 +165,60 @@ export function supplierDevices(rows,term,kind='screen'){
   const devices=[...found.values()];
   return devices.filter(d=>!devices.some(o=>o.brand===d.brand&&(norm(o.label)===norm(d.label)+' 4G'||norm(o.label)===norm(d.label)+' 5G'))).slice(0,30);
 }
-async function searchSupplierModels(url) {
+// Consulte os nomes e códigos mesmo quando a loja de peças estiver indisponível.
+function deviceCodeKey(value) {
+  return norm(value).replace(/^SM /,'').replace(/ /g,'').replace(/^SM(?=[A-Z]\d{3})/,'');
+}
+async function catalogDevices(env,origin,brand,query) {
+  const response=await env.ASSETS.fetch(new Request(new URL('/device-catalog.json',origin)));
+  if(!response.ok)throw Error('catalog unavailable');
+  const catalog=await response.json(), code=deviceCodeKey(query), wanted=baseModel(query);
+  const brands=brand==='auto'?Object.keys(BRANDS):[brand];
+  const matches=[];
+  for(const b of brands) {
+    const keys=b==='xiaomi / redmi'?['redmi','xiaomi']:[BRANDS[b][0]];
+    for(const key of keys)for(const [name,codes] of catalog[key]||[]) {
+      const model=baseModel(chargeDeviceName(name));
+      const exactCode=codes.some(c=>deviceCodeKey(c)===code);
+      const exactName=model===wanted;
+      if(exactCode||exactName||model.startsWith(wanted+' '))
+        matches.push({brand:brandLabels[b],label:name,rank:exactCode?2:exactName?1:0});
+    }
+  }
+  return matches.sort((a,b)=>b.rank-a.rank||a.label.localeCompare(b.label,'pt-BR'));
+}
+async function searchSupplierModels(url,env) {
   const brand=String(url.searchParams.get('brand')||'').toLowerCase().trim();
   const q=String(url.searchParams.get('q')||'').trim();
-  // A busca de aparelhos também deve localizar modelos encontrados apenas em baterias.
-  const kind=url.searchParams.get('kind')==='battery'?'battery':url.searchParams.get('kind')==='screen'?'screen':'any';
+  const filter=url.searchParams.get('kind');
+  const kind=['battery','screen'].includes(filter)?filter:'any';
   if((brand!=='auto'&&!Object.hasOwn(BRANDS,brand))||q.length<3||q.length>48||!/^[\p{L}\p{N} .+/-]+$/u.test(q))return json({models:[]},400);
-  const term=baseModel(q);if(term.length<3||term.length>40)return json({models:[]});
-  try {
-    if(brand==='auto'){
-      const target=new URL(SUPPLIER);target.searchParams.set('pesquisa',term);
-      return json({devices:supplierDevices(parseRows(await publicPage(target)),term,kind)});
-    }
-    const rows=parseRows(await supplierPage(brand,term));
-    const names=[...new Set(rows.flatMap(r=>supplierNames(r.description,brand,term,kind)))];
-    const filtered=names.filter(n=>!names.some(other=>other===n+' 4G'||other===n+' 5G'));
-    return json({models:filtered.slice(0,30).map(n=>displayModel(brand,n))});
-  } catch {return json({models:[],unavailable:true});}
+  const term=baseModel(q);
+  if(term.length<2||term.length>40)return json(brand==='auto'?{devices:[]}:{models:[]});
+  const [catalog,supplier]=await Promise.allSettled([
+    kind==='any'?catalogDevices(env,url.origin,brand,q):Promise.resolve([]),
+    (async()=>{
+      if(term.length<3)return [];
+      if(brand==='auto') {
+        const target=new URL(SUPPLIER);target.searchParams.set('pesquisa',term);
+        return supplierDevices(parseRows(await publicPage(target)),term,kind);
+      }
+      const rows=parseRows(await supplierPage(brand,term));
+      const names=[...new Set(rows.flatMap(r=>supplierNames(r.description,brand,term,kind)))];
+      return names.filter(n=>!names.some(other=>other===n+' 4G'||other===n+' 5G'))
+        .map(n=>({brand:brandLabels[brand],label:displayModel(brand,n)}));
+    })()
+  ]);
+  const saved=catalog.status==='fulfilled'?catalog.value:[];
+  const online=supplier.status==='fulfilled'?supplier.value:[];
+  const results=new Map();
+  for(const {brand,label} of [...saved,...online]) {
+    const key=brand+':'+baseModel(chargeDeviceName(label));
+    if(!results.has(key))results.set(key,{brand,label});
+  }
+  const devices=[...results.values()].slice(0,30);
+  const payload=brand==='auto'?{devices}:{models:devices.map(d=>d.label)};
+  return json({...payload,...(!devices.length&&supplier.status==='rejected'?{unavailable:true}:{})});
 }
 export function suggestedPrice(cost, reference=null) {
   if(!Number.isFinite(cost)||cost<=0)return null;
@@ -239,7 +276,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   // Um nome exato tem precedência sobre apelidos usados em outro modelo.
   let hits=entries.filter(([name])=>norm(name)===input);
   if(!hits.length)hits=entries.filter(([name])=>baseModel(name)===baseModel(entered));
-  if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>norm(c).replace(/ /g,'')===input.replace(/ /g,'')));
+  if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>deviceCodeKey(c)===deviceCodeKey(entered)));
   if(!hits.length&&context?.charge)hits=entries.filter(([name])=>baseModel(chargeDeviceName(name))===baseModel(entered));
   if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
     hits=entries.filter(([name])=>baseModel(name)==='G35 5G');
@@ -533,7 +570,7 @@ async function publicScreenOption(brand, model, option) {
 export async function handleScreenQuote(request,env) {
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
     admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
-  if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u):json({state:'method-not-allowed'},405);
+  if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u,env):json({state:'method-not-allowed'},405);
   if(!['/api/screen-quote','/api/screen-review','/api/battery-quote','/api/battery-review'].includes(u.pathname))return null;
   if((admin&&request.method!=='POST')||(!admin&&request.method!=='GET'))return json({state:'method-not-allowed'},405);
   let p;
@@ -570,11 +607,22 @@ export function isLooseChargeConnector(description) {
   if(/\b(?:SUB ?PLACA|PLACA|FPC|FLEX|CABO|CARREGADOR|TESTADOR|KIT|TAMPA|ADESIVO|AUDIO|FONE|CIRCUITO|ISOLADO)\b/.test(d))return false;
   return /\bCONECTOR\b/.test(d)&&/\b(?:CARGA|USB|TYPEC|USBC|MICROUSB|V8|LIGHTNING|DOCK)\b/.test(d);
 }
+const usbCChargeModels={
+  samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
+    'A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
+  motorola:new Set(['G05','G15','G8 PLAY','G9 PLAY'])
+};
 function chargePortHint(brand,model) {
-  const usbCModels=new Set(['motorola:G05','motorola:G15','motorola:G8 PLAY','motorola:G9 PLAY','samsung:A14','samsung:A15','samsung:A14 5G','samsung:A15 5G','samsung:A14 4G','samsung:A15 4G','samsung:A16','samsung:A16 4G','samsung:A16 5G']);
-  if(brand==='motorola'&&baseModel(model)==='G8 POWER LITE')return ' MICRO USB';
-  if(brand==='samsung'&&baseModel(model)==='A10S')return ' MICRO USB';
-  return usbCModels.has(brand+':'+baseModel(model))?' USB C':'';
+  const name=baseModel(model);
+  if((brand==='motorola'&&name==='G8 POWER LITE')||(brand==='samsung'&&name==='A10S'))return ' MICRO USB';
+  return usbCChargeModels[brand]?.has(name)?' USB C':'';
+}
+function explicitChargePort(description) {
+  const value=norm(description);
+  const usbC=/\b(?:TYPE C|TIPO C|USB C|TYPEC|USBC)\b/.test(value);
+  const microUsb=/\b(?:V8|MICRO USB|MICROUSB|MICRO B)\b/.test(value);
+  if(usbC===microUsb)return '';
+  return usbC?' USB C':' MICRO USB';
 }
 function chargeStartingPrice(tier,description) {
   const d=norm(description);
@@ -697,10 +745,12 @@ export async function handleChargeQuote(request,env) {
           Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||Number(a.version.shared)-Number(b.version.shared)||a.cost-b.cost);
     }
     const connectors=matches(isLooseChargeConnector),boards=matches(isChargeBoard);
-    const connector=connectors[0],hint=chargePortHint(brand,model);
-    const startingPrice=chargeStartingPrice(tier,(connector?.description||'')+hint);
+    const connector=connectors[0];
+    const hint=chargePortHint(brand,model)||
+      (connector?.stock>0&&!connector.version.unconfirmed?explicitChargePort(connector.description):'');
+    const startingPrice=chargeStartingPrice(tier,hint);
     const connectorPrice=connector&&connector.stock>0&&!connector.version.unconfirmed?
-      chargePrice(connector.cost,tier,connector.description+hint):null;
+      chargePrice(connector.cost,tier,hint):null;
     const options=[{
       tier:'Conector',label:'Troca do conector mantendo a subplaca',price:connectorPrice,
       available:!!connector&&connector.stock>0,frame:false,shared:!!connector?.version.shared,
@@ -710,7 +760,7 @@ export async function handleChargeQuote(request,env) {
     }];
     const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
     for(const {row,mark} of chargeBoardGroups(parallelRows,brand,model)) {
-      const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,row.description+hint);
+      const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,explicitChargePort(row.description)||hint);
       options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
         available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
@@ -718,14 +768,14 @@ export async function handleChargeQuote(request,env) {
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
     for(const {row,mark} of chargeBoardGroups(originals,brand,model)) {
-      const price=chargeBoardPrice(row.cost,tier,row.description+hint);
+      const price=chargeBoardPrice(row.cost,tier,explicitChargePort(row.description)||hint);
       options.push({tier:'Original informada',label:'Com subplaca original informada'+(mark?' · marcação '+mark:''),
         price,available:true,frame:false,shared:row.version.shared||!!mark,pending:!Number.isFinite(price),
         cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',...(mark?{marking:mark}:{})});
     }
     if(!originals.length&&(market.offer||boards.length)) {
       const original=market.offer;
-      const originalPrice=original?chargeBoardPrice(original.price,tier,original.title+hint):null;
+      const originalPrice=original?chargeBoardPrice(original.price,tier,explicitChargePort(original.title)||hint):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original'}:
         {tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
