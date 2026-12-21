@@ -1199,5 +1199,8 @@ async function x3Original(kind,brand,model,codes=[],rows=[],trace=null) {
     }));
     const best=checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
     mark(best?'matched':'product-unconfirmed');return best;
-  }catch(e){mark(/^http-\d{3}$/.test(String(e?.message))?String(e.message):'connection-unavailable');return null;}
+  }catch(e){
+    const detail=String(e?.message||'').replace(/https?:\/\/\S+/gi,'url').replace(/[^a-zA-Z0-9 _.,:;()'"-]/g,'').slice(0,150);
+    mark('connection-unavailable: '+String(e?.name||'Error')+' '+detail);return null;
+  }
 }
