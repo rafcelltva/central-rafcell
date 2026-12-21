@@ -159,5 +159,20 @@ footer a{color:#94d8ff;text-decoration:none}
 </section>
 <nav class="raf-footer-nav" aria-label="Atendimento regional"><a href="/assistencia-celular-taquaral/">Atendimento em Taquaral</a></nav></main>
 <footer class="raf-site-footer"><div class="raf-footer-brand"><strong>Rafcell Celulares</strong><a href="/">rafcell.com.br</a></div><p class="raf-footer-copy">© <time data-raf-year datetime="2026">2026</time> Rafcell Celulares. Todos os direitos reservados.</p></footer>
-</div><script id="city-service-choice">(()=>{const city="Taiaçu";const select=document.getElementById("service-select");const panel=document.getElementById("service-actions");const note=document.getElementById("service-choice-note");const book=document.getElementById("book-service");const contact=document.getElementById("contact-service");function update(){const option=select.options[select.selectedIndex];if(!option.value){panel.hidden=true;return}panel.hidden=false;const service=option.textContent;note.textContent="Você escolheu: "+service+". Agora escolha como quer ser atendido.";if(option.dataset.kind==="accessory"){book.hidden=true;contact.textContent="Consultar entrega pelo WhatsApp";const message="Olá, Rafcell! Moro em "+city+" e quero consultar a entrega de carregador, cabo ou outro acessório. Podem confirmar estoque, valor, disponibilidade e frete?";contact.href="https://wa.me/5516993202332?text="+encodeURIComponent(message)}else{book.hidden=false;book.textContent="Agendar na loja em Taiúva";book.href="/?agendar="+encodeURIComponent(option.value);contact.textContent="Combinar busca e devolução pelo WhatsApp";const message="Olá, Rafcell! Moro em "+city+" e preciso de atendimento para: "+service+". Não consigo ir até a loja; gostaria de combinar a busca do aparelho no meu endereço e a devolução após o reparo. Podem me informar a disponibilidade, o orçamento e o frete?";contact.href="https://wa.me/5516993202332?text="+encodeURIComponent(message)}}select.addEventListener("change",update)})();</script>
+</div><script id="city-service-choice">(()=>{
+const city="Taiaçu",select=document.getElementById("service-select"),panel=document.getElementById("service-actions"),note=document.getElementById("service-choice-note"),book=document.getElementById("book-service"),contact=document.getElementById("contact-service");
+contact.removeAttribute("target");contact.removeAttribute("rel");
+function update(){
+ const option=select.options[select.selectedIndex];if(!option.value){panel.hidden=true;return;}
+ panel.hidden=false;note.textContent="Você escolheu: "+option.textContent+". Agora escolha como quer ser atendido.";
+ const base="/?entrega=1&cidade="+encodeURIComponent(city);
+ if(option.dataset.kind==="accessory"){
+  book.hidden=true;contact.textContent="Solicitar entrega de acessórios";contact.href=base+"&tipo=acessorio";
+ }else{
+  book.hidden=false;book.textContent="Agendar na loja em Taiúva";book.href="/?agendar="+encodeURIComponent(option.value);
+  contact.textContent="Solicitar busca e devolução";contact.href=base+"&servico="+encodeURIComponent(option.value);
+ }
+}
+select.addEventListener("change",update);
+})();</script>
 </body></html>

@@ -774,6 +774,10 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   const sections = {reparo:byId('rd-repair'),acessorio:byId('rd-accessory'),outro:byId('rd-other')};
   const titles = {reparo:'Buscar aparelho para reparo',acessorio:'Receber carregador ou cabo',outro:'Consultar outra entrega'};
   let kind = '';
+  const pickupParams=new URLSearchParams(location.search);
+  const pickupCity=['Taiaçu','Taquaral'].includes(pickupParams.get('cidade'))?pickupParams.get('cidade'):'';
+  const pickupNames={'troca-de-tela':'Troca de tela','troca-de-bateria':'Troca de bateria','conector-de-carga':'Conector de carga','reparo-de-placa':'Reparo de placa','celular-molhado':'Celular molhado','celular-que-nao-liga':'Celular que não liga','reparo-de-software':'Reparo de software'};
+  const pickupService=Object.prototype.hasOwnProperty.call(pickupNames,pickupParams.get('servico'))?pickupNames[pickupParams.get('servico')]:'';
   const catalog=window.RafcellDeviceCatalog,deviceBrand=byId('rd-brand'),deviceModel=byId('rd-model');
   for(const name of (catalog?.brands||[])){
     const option=document.createElement('option');option.value=name;option.textContent=name;deviceBrand.append(option);
@@ -830,7 +834,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
       field.required = !field.disabled;
     });
     if(value==='reparo'){renderDeviceModels();catalog?.load();}
-    byId('rd-intro').textContent = 'Preencha os dados para solicitar atendimento.';
+    byId('rd-intro').textContent = 'Preencha os dados para solicitar atendimento.' + (value==='reparo'&&pickupService?' Serviço solicitado: '+pickupService+'.':'') + (pickupCity?' Atendimento em '+pickupCity+'.':'');
     view('form');
   }
   entry.addEventListener('click', () => {form.reset();resetDevice();kind='';view('choices');dialog.showModal();byId('rd-title').focus();});
@@ -852,6 +856,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
     }
     const requests = {reparo:'Gostaria de solicitar a coleta do meu aparelho para reparo.',acessorio:'Gostaria de solicitar a entrega de um carregador ou cabo.',outro:'Gostaria de consultar outra entrega.'};
     const lines = ['Olá, Rafcell! ' + requests[kind], 'Nome: ' + val('nome'), 'Endereço: ' + val('rua') + ', ' + val('numero'), 'Bairro e cidade: ' + val('bairro')];
+    if (kind==='reparo'&&pickupService) lines.push('Serviço solicitado: '+pickupService);
     if (val('complemento')) lines.push('Complemento ou referência: ' + val('complemento'));
     if (locationPoint) lines.push('Localização informada: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(locationPoint.latitude + ',' + locationPoint.longitude));
     if (kind === 'reparo') lines.push('Fabricante: ' + val('fabricante'), 'Modelo: ' + val('modelo'), 'Problema: ' + val('problema'));
@@ -867,7 +872,11 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
     byId('rd-whatsapp').href = 'https://wa.me/5516993202332?text=' + encodeURIComponent(message);
     view('confirm');
   });
-  if(new URLSearchParams(location.search).get('entrega')==='1') entry.click();
+  if(pickupParams.get('entrega')==='1'){
+    entry.click();
+    if(pickupParams.get('tipo')==='acessorio')setKind('acessorio');
+    else if(pickupService)setKind('reparo');
+  }
 })();
 </script>
 <style id="rafcell-native-pulses">
@@ -877,7 +886,12 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
 @media(prefers-reduced-motion:reduce){#home .hero>canvas.raf-native-light{display:none!important}}
 </style>
 <script id="rafcell-service-entry">
-(()=>{const slug=new URLSearchParams(location.search).get('agendar');const choices={"troca-de-tela":"Troca de tela","troca-de-bateria":"Troca de bateria","conector-de-carga":"Troca de conector","reparo-de-placa":"Reparo de placa","celular-molhado":"Recuperação de oxidados","celular-que-nao-liga":"Diagnóstico técnico","reparo-de-software":"Reparo de software"};if(!slug||!Object.prototype.hasOwnProperty.call(choices,slug))return;startMode('book');service=choices[slug];refreshService();show(isQuotedService()?2:4);})();
+(()=>{
+ const params=new URLSearchParams(location.search),quote=params.get('orcamento'),slug=quote||params.get('agendar');
+ const choices={"troca-de-tela":"Troca de tela","troca-de-bateria":"Troca de bateria","conector-de-carga":"Troca de conector","reparo-de-placa":"Reparo de placa","celular-molhado":"Recuperação de oxidados","celular-que-nao-liga":"Diagnóstico técnico","reparo-de-software":"Reparo de software"};
+ if(!slug||!Object.prototype.hasOwnProperty.call(choices,slug))return;
+ startMode(quote?'quote':'book');service=choices[slug];refreshService();show(quote||isQuotedService()?2:4);
+})();
 </script>
 <style id="raf-routes-style">
 .raf-footer-grid > :is(a,details){box-sizing:border-box!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;height:auto!important}
