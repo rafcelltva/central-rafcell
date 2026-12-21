@@ -603,7 +603,9 @@ export async function handleChargeQuote(request,env) {
   const u=new URL(request.url);
   if(request.method!=='GET')return json({state:'method-not-allowed'},405);
   const brand=String(u.searchParams.get('brand')||'').toLowerCase().trim();
-  const entered=String(u.searchParams.get('model')||'').trim();
+  const entered=String(u.searchParams.get('model')||'').trim()
+    .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
+    .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||!/^[\p{L}\p{N} .+/-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
   try {
     const context={rows:[]},device=await canonicalModel(env,brand,entered,u.origin,context);
