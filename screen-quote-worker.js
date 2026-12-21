@@ -625,9 +625,9 @@ function explicitChargePort(description) {
   return usbC?' USB C':' MICRO USB';
 }
 function chargeStartingPrice(tier,description) {
-  const d=norm(description);
-  if(tier==='basico')return /\b(?:TYPE C|TIPO C|USB C|TYPEC|USBC)\b/.test(d)?150:
-    /\b(?:V8|MICRO USB|MICROUSB|MICRO B)\b/.test(d)?100:null;
+  const port=explicitChargePort(description);
+  if(port===' MICRO USB')return 100;
+  if(tier==='basico')return port===' USB C'?150:null;
   return tier==='intermediario'||tier==='avancado'?200:null;
 }
 // A subplaca já contém o conector. O total usa o serviço da faixa e uma única peça.
@@ -675,13 +675,10 @@ function chargeBoardGroups(rows,brand,model) {
   return [...groups.values()];
 }
 export function chargePrice(cost, deviceTier, description='') {
-  if(!Number.isFinite(cost)||cost<=0||!deviceTier)return null;
-  const d=norm(description);
-  if(deviceTier==='basico') {
-    if(/\b(?:V8|MICRO USB|MICROUSB|MICRO B)\b/.test(d))return Math.round((cost+100)*100)/100;
-    if(/\b(?:TYPE C|TIPO C|USB C|TYPEC|USBC)\b/.test(d))return Math.max(150,Math.round((cost+100)*100)/100);
-    return null;
-  }
+  if(!Number.isFinite(cost)||cost<=0)return null;
+  const port=explicitChargePort(description);
+  if(port===' MICRO USB')return Math.round((cost+100)*100)/100;
+  if(deviceTier==='basico')return port===' USB C'?Math.max(150,Math.round((cost+100)*100)/100):null;
   if(deviceTier==='intermediario')return Math.max(200,Math.round((cost+150)*100)/100);
   if(deviceTier==='avancado')return Math.round((cost+200)*100)/100;
   return null;
@@ -746,8 +743,9 @@ export async function handleChargeQuote(request,env) {
     }
     const connectors=matches(isLooseChargeConnector),boards=matches(isChargeBoard);
     const connector=connectors[0];
-    const hint=chargePortHint(brand,model)||
-      (connector?.stock>0&&!connector.version.unconfirmed?explicitChargePort(connector.description):'');
+    const listedPorts=[...new Set(connectors.filter(r=>r.stock>0&&!r.version.unconfirmed)
+      .map(r=>explicitChargePort(r.description)).filter(Boolean))];
+    const hint=chargePortHint(brand,model)||(listedPorts.length===1?listedPorts[0]:'');
     const startingPrice=chargeStartingPrice(tier,hint);
     const connectorPrice=connector&&connector.stock>0&&!connector.version.unconfirmed?
       chargePrice(connector.cost,tier,hint):null;
@@ -759,8 +757,12 @@ export async function handleChargeQuote(request,env) {
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{})
     }];
     const parallelRows=boards.filter(r=>!/\b(?:ORIGINAL|ORIG)\b/.test(r.description));
+    if(!parallelRows.length)options.push({
+      tier:'Paralela',label:'Com subplaca paralela',price:null,available:false,frame:false,shared:false,
+      pending:true,kind:'subplaca-paralela',code:'paralela-sob-consulta',description:'Paralela sob consulta'
+    });
     for(const {row,mark} of chargeBoardGroups(parallelRows,brand,model)) {
-      const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,explicitChargePort(row.description)||hint);
+      const price=row.version.unconfirmed||row.stock===0?null:chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       options.push({tier:'Paralela',label:'Com subplaca paralela'+(mark?' · marcação '+mark:''),price,
         available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
@@ -768,14 +770,14 @@ export async function handleChargeQuote(request,env) {
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
     for(const {row,mark} of chargeBoardGroups(originals,brand,model)) {
-      const price=chargeBoardPrice(row.cost,tier,explicitChargePort(row.description)||hint);
+      const price=chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       options.push({tier:'Original informada',label:'Com subplaca original informada'+(mark?' · marcação '+mark:''),
         price,available:true,frame:false,shared:row.version.shared||!!mark,pending:!Number.isFinite(price),
         cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',...(mark?{marking:mark}:{})});
     }
-    if(!originals.length&&(market.offer||boards.length)) {
+    if(!originals.length) {
       const original=market.offer;
-      const originalPrice=original?chargeBoardPrice(original.price,tier,explicitChargePort(original.title)||hint):null;
+      const originalPrice=original?chargeBoardPrice(original.price,tier,hint||explicitChargePort(original.title)):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original'}:
         {tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
@@ -785,7 +787,8 @@ export async function handleChargeQuote(request,env) {
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.marking?{marking:o.marking}:{})
     })));
-    return json({state:'ok',options:publicOptions,
+    const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
+    return json({state:'ok',options:publicOptions,portType,
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
