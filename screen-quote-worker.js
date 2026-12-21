@@ -17,7 +17,12 @@ const BRANDS = {
   hotwav: ['hotwav', /\bHOTWAV\b/],
   'multilaser / multi': ['multi', /\b(MULTILASER|MULTI)\b/], positivo: ['positivo', /\bPOSITIVO\b/]
 };
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+const stripModelQuotes=value=>String(value||'').replace(/["'“”‘’`´]/g,'').trim();
+const norm = s => stripModelQuotes(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+  .replace(/\b([AEGMS])\s*\(\s*(\d{1,3}[IS]?)\s*\)/g,'$1$2')
+  .replace(/\b([AEGMS])(?:\s+|\s*-\s*)(\d{1,3}[IS]?)\b/g,'$1$2')
+  .replace(/([EG]\d{1,3})(?=[EG]\d{1,3}(?:[EG]\d|\b))/g,'$1 ')
+  .replace(/\b(XT\d{4})\s*-\s*(\d{1,2}[A-Z]?)\b/g,'$1$2')
   .replace(/\+/g,' PLUS ').replace(/\b([A-Z]{1,2}\d{2})(PLUS|FE|ULTRA|PRO)\b/g,'$1 $2')
   .replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -30,6 +35,16 @@ const verified5GNames=new Set(['motorola:G35','samsung:A56']);
 const verified4GNames=new Set(['samsung:A17']);
 const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
 const networkStem = model => networkModel(model)?.[1] || null;
+const verifiedModelCodes={motorola:{
+  G10:['XT2127-1','XT2127-2'],'G10 POWER':['XT2127-4'],G20:['XT2128','XT2128-1']
+}};
+function modelCodes(brand,name,codes) {
+  return [...new Set([...codes,...(verifiedModelCodes[brand]?.[baseModel(name)]||[])])];
+}
+function catalogModelLabel(brand,name) {
+  const model=baseModel(name);
+  return brand==='motorola'&&/^[EG]\d{1,3}(?: |$)/.test(model)?displayModel(brand,model):name;
+}
 function supplierMatch(brand, model, description) {
   const network=networkModel(model), stem=network?.[1], d=norm(description);
   if(!stem)return {description:d,unconfirmed:false};
@@ -46,7 +61,7 @@ async function readLimited(r, limit=1500000) {
   const all=new Uint8Array(n);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.length;}
   return new TextDecoder().decode(all);
 }
-async function publicPage(url,timeout=6500) {
+async function publicPage(url,timeout=6500,limit=1500000) {
   let r;
   try {
     r=await fetch(url,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(timeout),headers:{'Accept':'text/html','Cache-Control':'no-cache'}});
@@ -54,7 +69,7 @@ async function publicPage(url,timeout=6500) {
     throw Error(error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':'network');
   }
   if(!r.ok)throw Error('http-'+r.status);
-  const html=await readLimited(r);
+  const html=await readLimited(r,limit);
   if(/(?:cf-chl-|challenge-platform|captcha|access denied)/i.test(html))throw Error('blocked');
   return html;
 }
@@ -136,7 +151,7 @@ export function isScreenPart(description) {
 const modelSuffixes=new Set(['PRO','PLUS','ULTRA','FE','MINI','MAX','LITE','POWER','PLAY','NEO','SE','CORE','PRIME','EDGE','S','T','X']);
 export function supplierNames(description, brand, query,kind='screen') {
   const chargePart=isChargeBoard(description)||isLooseChargeConnector(description);
-  const d=chargePart?chargeModelDescription(description):norm(description);
+  const d=chargePart?chargeModelDescription(description):batteryDescription(description);
   const q=baseModel(query), words=d.split(' '), terms=q.split(' '), found=new Set();
   const part=kind==='battery'?isBatteryPart(d):kind==='any'?(isScreenPart(d)||isBatteryPart(d)||chargePart):isScreenPart(d);
   if(!BRANDS[brand]?.[1].test(d)||!part||!q)return [];
@@ -146,6 +161,8 @@ export function supplierNames(description, brand, query,kind='screen') {
     if(!last?.startsWith(requested)||/^\d/.test(last.slice(requested.length)))continue;
     let name=[...terms.slice(0,-1),last].join(' '), j=i+terms.length;
     while(j<words.length&&modelSuffixes.has(words[j]))name+=' '+words[j++];
+    // A frontal que cita XT2117 é cadastrada pelo fabricante para o Moto G Power.
+    if(brand==='motorola'&&name==='G10 PLAY'&&words.some(word=>/^XT2117(?:\d)?$/.test(word)))continue;
     const versions=[];while(j<words.length&&/^(4G|5G)$/.test(words[j]))versions.push(words[j++]);
     if(versions.length)for(const v of new Set(versions))found.add(name+' '+v);else found.add(name);
   }
@@ -182,20 +199,20 @@ async function catalogDevices(env,origin,brand,query) {
     const keys=b==='xiaomi / redmi'?['redmi','xiaomi']:[BRANDS[b][0]];
     for(const key of keys)for(const [name,codes] of catalog[key]||[]) {
       const model=baseModel(chargeDeviceName(name));
-      const exactCode=codes.some(c=>deviceCodeKey(c)===code);
+      const exactCode=modelCodes(b,name,codes).some(c=>deviceCodeKey(c)===code);
       const exactName=model===wanted;
       if(exactCode||exactName||model.startsWith(wanted+' '))
-        matches.push({brand:brandLabels[b],label:name,rank:exactCode?2:exactName?1:0});
+        matches.push({brand:brandLabels[b],label:catalogModelLabel(b,name),rank:exactCode?2:exactName?1:0});
     }
   }
   return matches.sort((a,b)=>b.rank-a.rank||a.label.localeCompare(b.label,'pt-BR'));
 }
 async function searchSupplierModels(url,env) {
   const brand=String(url.searchParams.get('brand')||'').toLowerCase().trim();
-  const q=String(url.searchParams.get('q')||'').trim();
+  const q=stripModelQuotes(url.searchParams.get('q'));
   const filter=url.searchParams.get('kind');
   const kind=['battery','screen'].includes(filter)?filter:'any';
-  if((brand!=='auto'&&!Object.hasOwn(BRANDS,brand))||q.length<3||q.length>48||!/^[\p{L}\p{N} .+/-]+$/u.test(q))return json({models:[]},400);
+  if((brand!=='auto'&&!Object.hasOwn(BRANDS,brand))||q.length<3||q.length>48||!/^[\p{L}\p{N} .+()/-]+$/u.test(q))return json({models:[]},400);
   const term=baseModel(q);
   if(term.length<2||term.length>40)return json(brand==='auto'?{devices:[]}:{models:[]});
   const [catalog,supplier]=await Promise.allSettled([
@@ -279,7 +296,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
   // Um nome exato tem precedência sobre apelidos usados em outro modelo.
   let hits=entries.filter(([name])=>norm(name)===input);
   if(!hits.length)hits=entries.filter(([name])=>baseModel(name)===baseModel(entered));
-  if(!hits.length)hits=entries.filter(([,codes])=>codes.some(c=>deviceCodeKey(c)===deviceCodeKey(entered)));
+  if(!hits.length)hits=entries.filter(([name,codes])=>modelCodes(brand,name,codes).some(c=>deviceCodeKey(c)===deviceCodeKey(entered)));
   if(!hits.length&&context?.charge)hits=entries.filter(([name])=>baseModel(chargeDeviceName(name))===baseModel(entered));
   if(!hits.length&&brand==='motorola'&&baseModel(entered)==='G35')
     hits=entries.filter(([name])=>baseModel(name)==='G35 5G');
@@ -294,7 +311,7 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
     return {name:entered,codes:[]};
   if(!hits.length||new Set(hits.map(([name])=>norm(name))).size!==1)return null;
   if(verified4GNames.has(brand+':'+baseModel(hits[0][0])))return {name:hits[0][0]+' 4G',codes:hits[0][1]};
-  return {name:hits[0][0],codes:[...new Set(hits.flatMap(([,codes])=>codes))]};
+  return {name:catalogModelLabel(brand,hits[0][0]),codes:modelCodes(brand,hits[0][0],hits.flatMap(([,codes])=>codes))};
 }
 async function review(env, brand, entered, origin) {
   const device=await canonicalModel(env,brand,entered,origin);if(!device)return {state:'model-unverified',options:[]};
@@ -348,7 +365,7 @@ export function batteryDeviceTier(brand,model) {
     'samsung:A05':'basico','samsung:A05S':'basico','samsung:A14':'basico','samsung:A15':'basico','samsung:A16':'basico','samsung:A17':'basico',
     'samsung:A24':'intermediario','samsung:A25':'intermediario','samsung:A34':'intermediario','samsung:A35':'intermediario','samsung:A54':'intermediario','samsung:A55':'intermediario','samsung:A56':'intermediario',
     'samsung:S23 FE':'avancado','samsung:S24':'avancado','samsung:S24 PLUS':'avancado','samsung:S24 ULTRA':'avancado',
-    'motorola:G15':'basico','motorola:G34':'intermediario','motorola:G54':'intermediario','motorola:G84':'intermediario',
+    'motorola:G15':'basico','motorola:G20':'basico','motorola:G34':'intermediario','motorola:ONE FUSION':'intermediario','motorola:G54':'intermediario','motorola:G84':'intermediario',
     'apple:IPHONE 13':'avancado','apple:IPHONE 14':'avancado','apple:IPHONE 15':'avancado'
   };
   const key=brand+':'+stem;
@@ -520,32 +537,72 @@ function batteryReferenceMatch(row,brand,model,selectedCode) {
   if(!fit||fit.brand!==brand||!fit.title.test(row.description)||!fit.models.has(baseModel(model)))return undefined;
   return fit.excludedCodes.has(selectedCode)?null:{unconfirmed:false,shared:true};
 }
+// Referências conferidas pelo código impresso na bateria e pelos modelos compatíveis.
+const verifiedBatteryModels={
+  JK50:{brand:'motorola',models:new Set(['E7 PLUS','E7 POWER','E40','G7 POWER','G8 POWER LITE','G9 PLAY','G10','G20','G30','G31','ONE FUSION'])}
+};
+function batteryModelCodes(description) {
+  return [...new Set((norm(description).match(/\b(?:EB\s+BA\d+[A-Z0-9]*|(?:JK|BN|BP|BLP|HB|BA)\s*\d{2,6}[A-Z0-9]{0,5}|WT\s*S\s*W\d+)\b/g)||[])
+    .map(code=>code.replace(/ /g,'')))];
+}
+async function batteryCatalogRows(term,limit=1500000) {
+  const url=new URL(SUPPLIER);
+  url.searchParams.set('pesquisa',term);
+  try{return parseRows(await publicPage(url,2600,limit),true);}catch{return [];}
+}
 async function reviewBattery(env,brand,entered,origin,selectedCode='') {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
   const model=device.name,batteryAddon=batteryAddonFor(brand,model),base=networkStem(model)||matchModel(brand,model);
   const codeSearch=[...new Set([selectedCode,...device.codes.map(hardwareStem)].filter(Boolean))].slice(0,4);
-  const terms=[...new Set([base,...codeSearch].map(term=>'BATERIA '+term))];
+  const modelStem=baseModel(model);
+  const knownCodes=Object.entries(verifiedBatteryModels).filter(([,fit])=>fit.brand===brand&&fit.models.has(modelStem))
+    .map(([code])=>code);
+  const terms=[...new Set([base,...codeSearch,...knownCodes].map(term=>'BATERIA '+term))];
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const [suppliers,market]=await Promise.all([
     Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
     publicPage(marketUrl).then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
   ]);
   const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
-  if(!valid.length) {
+  const rows=new Map(valid.flatMap(s=>parseRows(s.value,true)).map(row=>[row.code,row]));
+  function matchNamed(row) {
+    const byReference=batteryReferenceMatch(row,brand,model,selectedCode);
+    return byReference===undefined?matchBattery(row.description,brand,model,device.codes,context.rows):byReference;
+  }
+  const confirmedByName=[...rows.values()].filter(row=>{
+    const match=matchNamed(row);
+    return match&&!match.unconfirmed;
+  });
+  const extraCodes=[...new Set(confirmedByName.flatMap(row=>batteryModelCodes(row.description)))]
+    .filter(code=>!knownCodes.includes(code)).slice(0,3);
+  const batteryCodes=new Set([...knownCodes,...extraCodes]);
+  if(extraCodes.length) {
+    const hits=await Promise.all(extraCodes.map(code=>batteryCatalogRows('BATERIA '+code)));
+    for(const row of hits.flat())rows.set(row.code,row);
+  }else if(!knownCodes.length&&!confirmedByName.some(row=>row.stock>0)){
+    // A busca por texto pode omitir peças com nomes concatenados no estoque geral.
+    for(const row of await batteryCatalogRows('BATERIA',2600000)) {
+      const match=matchNamed(row);
+      if(match&&!match.unconfirmed)rows.set(row.code,row);
+    }
+  }
+  if(!valid.length&&!rows.size) {
     const reason=String(suppliers.find(s=>s.status==='rejected')?.reason?.message||'format');
     return {state:'supplier-unavailable',batteryAddon,detail:/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network',options:[]};
   }
-  const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model,'bateria'):[];
   // Uma oferta pública de serviço pode não identificar a linha da bateria.
   // Serve como referência inicial do modelo, com essa limitação no painel.
   const reference=offers.length?Math.min(...offers.map(o=>o.price)):null;
-  const matches=rows.map(r=>{
-    const byReference=batteryReferenceMatch(r,brand,model,selectedCode);
-    const version=byReference===undefined?matchBattery(r.description,brand,model,device.codes,context.rows):byReference;
-    return {...r,version,shared:!!version?.shared};
-  }).filter(r=>r.version);
+  const matches=[...rows.values()].filter(row=>isBatteryPart(row.description)).map(row=>{
+    if(batteryReferenceMatch(row,brand,model,selectedCode)===null)return {...row,version:null};
+    const named=matchNamed(row);
+    const foreignBrand=Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(row.description));
+    const sameCode=!foreignBrand&&batteryModelCodes(row.description).some(code=>batteryCodes.has(code));
+    const version=named||(sameCode?{unconfirmed:false,shared:true}:null);
+    return {...row,version,shared:!!version?.shared};
+  }).filter(row=>row.version);
   const deviceTier=batteryDeviceTier(brand,model);
   const options=[];
   for(const tier of ['Original informada','Premium','Compatível']) {
@@ -597,7 +654,7 @@ export async function handleScreenQuote(request,env) {
     try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
     if(!await adminAuthorized(env,p.token,u.origin))return json({state:'unauthorized'},401);
   }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
-  const brand=String(p.brand||'').toLowerCase().trim(),requestedModel=String(p.model||'').trim();
+  const brand=String(p.brand||'').toLowerCase().trim(),requestedModel=stripModelQuotes(p.model);
   const codePattern=brand==='samsung'?/(?:^|\()((?:SM[- ]?)?[A-Z]\d{3}[A-Z0-9]{0,3})\)?$/i:
     /(?:^|\()(XT[0-9-]+)\)?$/i;
   const rawCode=requestedModel.match(codePattern)?.[1];
@@ -605,7 +662,7 @@ export async function handleScreenQuote(request,env) {
   const model=requestedModel
     .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
-  if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+/-]+$/u.test(model))return json({state:'invalid',options:[]},400);
+  if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
     const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode):await review(env,brand,model,u.origin);
     if(admin)return json(result);
@@ -632,7 +689,7 @@ export function isLooseChargeConnector(description) {
 const usbCChargeModels={
   samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
     'A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
-  motorola:new Set(['E22','G05','G15','G8 PLAY','G9 PLAY'])
+  motorola:new Set(['E22','G05','G10','G15','G20','G8 PLAY','G9 PLAY'])
 };
 function chargePortHint(brand,model) {
   const name=baseModel(model);
@@ -749,7 +806,7 @@ export async function handleChargeQuote(request,env) {
   const u=new URL(request.url);
   if(request.method!=='GET')return json({state:'method-not-allowed'},405);
   const brand=String(u.searchParams.get('brand')||'').toLowerCase().trim();
-  const entered=String(u.searchParams.get('model')||'').trim()
+  const entered=stripModelQuotes(u.searchParams.get('model'))
     .replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'')
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
