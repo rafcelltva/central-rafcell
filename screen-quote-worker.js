@@ -118,7 +118,7 @@ function appleScreenModels(description) {
   const start=d.match(/\bIPHONE\s+/);if(!start)return [];
   const words=d.slice(start.index+start[0].length).split(' '),models=[];
   for(let i=0;i<words.length&&models.length<10;) {
-    const stem=words[i];
+    const stem=words[i].replace(/^([6-9])G$/,'$1');
     if(!/^(?:[3-9](?:GS|S|C|G)?|[12]\dE?|XS|XR|X|SE|AIR)$/.test(stem))break;
     let name=stem;i++;
     if(stem==='SE'&&/^(?:2016|2020|2022|[123])$/.test(words[i]||''))name+=' '+words[i++];
