@@ -3,7 +3,6 @@
   const app = document.getElementById('app');
   const anchor = document.getElementById('durationPanel');
   if (!app || !anchor) return;
-  document.getElementById('adminAgendaJump')?.addEventListener('click', () => document.getElementById('agendaTab')?.click());
 
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -76,7 +75,8 @@
   const result = el('div', null, 'ap-results');
   result.setAttribute('aria-live', 'polite');
   panel.append(result);
-  anchor.before(panel);
+  panel.hidden = true;
+  app.append(panel);
 
   function clearQuote() {
     quoteSequence++;
