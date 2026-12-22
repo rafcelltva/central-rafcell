@@ -110,7 +110,30 @@ export function parseRows(html,includeBranchLookup=false) {
   }
   return rows;
 }
+// A Maxcell frequentemente lista gerações compartilhadas como
+// "FRONTAL IPHONE 12 12 PRO" sem repetir a palavra IPHONE.
+function appleScreenModels(description) {
+  const d=norm(description).replace(/\b(\d{1,2}|XS|XR|X)(PROMAX|PRO|PLUS|MINI)\b/g,'$1 $2')
+    .replace(/\bPROMAX\b/g,'PRO MAX');
+  const start=d.match(/\bIPHONE\s+/);if(!start)return [];
+  const words=d.slice(start.index+start[0].length).split(' '),models=[];
+  for(let i=0;i<words.length&&models.length<10;) {
+    const stem=words[i];
+    if(!/^(?:[3-9](?:GS|S|C|G)?|[12]\dE?|XS|XR|X|SE|AIR)$/.test(stem))break;
+    let name=stem;i++;
+    if(stem==='SE'&&/^(?:2016|2020|2022|[123])$/.test(words[i]||''))name+=' '+words[i++];
+    else if(words[i]==='PRO'&&words[i+1]==='MAX'){name+=' PRO MAX';i+=2;}
+    else if(/^(?:PRO|PLUS|MINI|MAX)$/.test(words[i]||''))name+=' '+words[i++];
+    const label=appleDeviceLabel('IPHONE '+name);if(!label)break;
+    models.push(norm(label));
+  }
+  return [...new Set(models)];
+}
 export function matchesModel(description, model, codes=[], allowShared=false) {
+  if(/^IPHONE\s/.test(norm(model))) {
+    const models=appleScreenModels(description), target=norm(model);
+    if(models.length)return (allowShared?models:models.slice(0,1)).includes(target);
+  }
   // A Maxcell escreve iPhone 8G, 7G e 6G para a geração do aparelho.
   const d=norm(description).replace(/\b(IPHONE [6789])\s?G(?= |$)/g,'$1'), m=baseModel(model);
   if(!m)return false;
@@ -137,6 +160,7 @@ export function matchesModel(description, model, codes=[], allowShared=false) {
   return false;
 }
 function sharedModels(description, model) {
+  if(/^IPHONE\s/.test(norm(model)))return appleScreenModels(description).length>1;
   const selected=new Set(baseModel(model).split(' '));
   const d=norm(description);
   return (d.match(/\b[A-Z]{1,2}\d{2}[A-Z]?\b/g)||[]).some(m=>!selected.has(m)) ||
@@ -1250,3 +1274,4 @@ async function x3Original(kind,brand,model,codes=[],rows=[]) {
     return checked.filter(Boolean).sort((a,b)=>Number(b.frame)-Number(a.frame)||a.cost-b.cost)[0]||null;
   }catch{return null;}
 }
+
