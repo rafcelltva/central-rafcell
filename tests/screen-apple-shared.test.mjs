@@ -14,6 +14,7 @@ test('frontais iPhone compartilhadas reconhecem cada versão explícita',()=>{
   assert(matchesModel('FRONTAL IPHONE 11 / 11 PRO / 11 PRO MAX','iPhone 11 Pro Max',[],true));
   assert(matchesModel('FRONTAL IPHONE 13 PRO MAX OLED','iPhone 13 Pro Max',[],true));
   assert(matchesModel('FRONTAL IPHONE SE 2020','iPhone SE 2020',[],true));
+  assert(matchesModel('FRONTAL IPHONE 8G 8G PLUS','iPhone 8 Plus',[],true));
 });
 
 test('cotação retorna frontal compartilhada do iPhone 12 e sinaliza confirmação',async t=>{
