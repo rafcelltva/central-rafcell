@@ -94,7 +94,7 @@ export default {
   async fetch(req,env,ctx){
     const url=new URL(req.url), origin=req.headers.get('Origin');
     if(!url.pathname.startsWith('/api/push/')||!origin)return core.fetch(req,env,ctx);
-    const allowed=['https://central-rafcell.rafcelltva.workers.dev','https://rafcell-push-teste.rafcelltva.workers.dev'];
+    const allowed=['https://rafcell.com.br','https://central-rafcell.rafcelltva.workers.dev','https://rafcell-push-teste.rafcelltva.workers.dev'];
     if(!allowed.includes(origin))return json({ok:false},403);
     const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
