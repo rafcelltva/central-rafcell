@@ -54,3 +54,19 @@ test('modified links retain browser behavior', () => {
   assert.equal(click('adminPartsJump',{ctrlKey:true}),false);
   assert.equal(ids.adminParts.hidden,true);
 });
+
+test('notification controls belong to the agenda section', () => {
+  const html=readFileSync(new URL('../admin.html', import.meta.url),'utf8');
+  const start=html.indexOf("(()=>{const panel=document.createElement('details');panel.id='pushPanel'");
+  assert.notEqual(start,-1);
+  const code=html.slice(start,html.indexOf('</script>',start));
+  const mounted=[];
+  const agenda={prepend(panel){mounted.push(['agenda',panel.id]);}};
+  const app={append(panel){mounted.push(['app',panel.id]);}};
+  const document={
+    createElement(){return {};},
+    getElementById(id){return id==='adminAgendaView'?agenda:id==='app'?app:{};}
+  };
+  vm.runInNewContext(code,{document,window:{addEventListener(){}},navigator:{},token:''});
+  assert.deepEqual(mounted,[['agenda','pushPanel']]);
+});
