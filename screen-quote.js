@@ -100,11 +100,20 @@
   const comparison=document.createElement('details');
   comparison.className='screen-comparison';
   comparison.hidden=true;
+  const deviceStep=el('two'), contactStep=el('three');
+  const deviceForm=el('model').closest('form'), contactForm=el('send');
+  const comparisonImage='/service-assets/comparativo-telas-rafcell.webp';
   const comparisonStyle=document.createElement('style');
   comparisonStyle.textContent=`
     .screen-comparison{margin:14px 0;border:1px solid #397794;border-radius:14px;background:#102335;color:#eaf6ff}
-    .screen-comparison summary{padding:12px 14px;color:#a9e4ff;font-weight:700;cursor:pointer;border-radius:13px}
+    .screen-comparison[hidden]{display:none}
+    .screen-comparison summary{display:flex;align-items:center;gap:10px;padding:10px 12px;color:#a9e4ff;font-weight:700;cursor:pointer;border-radius:13px;list-style:none}
+    .screen-comparison summary::-webkit-details-marker{display:none}
+    .screen-comparison summary::after{content:"";width:.45em;height:.45em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline-start:auto;flex:none}
+    .screen-comparison[open] summary::after{transform:rotate(225deg)}
     .screen-comparison summary:focus-visible{outline:2px solid #8cdbff;outline-offset:2px}
+    .screen-comparison summary img{width:72px;height:48px;flex:none;border-radius:6px}
+    .screen-comparison[open] summary img{display:none}
     .screen-comparison>div{padding:0 14px 14px}
     .screen-comparison img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:9px}
     .screen-comparison h2{margin:14px 0 10px;font-size:1.1rem}
@@ -116,7 +125,14 @@
   `;
   document.head.append(comparisonStyle);
   const comparisonToggle=document.createElement('summary');
-  comparisonToggle.textContent='Veja aqui a diferença das telas';
+  const comparisonThumbnail=document.createElement('img');
+  comparisonThumbnail.alt='';
+  comparisonThumbnail.width=72;
+  comparisonThumbnail.height=48;
+  comparisonThumbnail.decoding='async';
+  const comparisonLabel=document.createElement('span');
+  comparisonLabel.textContent='Veja aqui a diferença das telas';
+  comparisonToggle.append(comparisonThumbnail,comparisonLabel);
   const comparisonBody=document.createElement('div');
   const comparisonArt=document.createElement('img');
   comparisonArt.alt='';
@@ -131,8 +147,19 @@
   comparison.append(comparisonToggle,comparisonBody);
   panel.before(comparison);
   comparison.addEventListener('toggle',()=>{
-    if(comparison.open&&!comparisonArt.hasAttribute('src'))comparisonArt.src='/service-assets/comparativo-telas-rafcell.webp';
+    if(comparison.open&&!comparisonArt.hasAttribute('src'))comparisonArt.src=comparisonImage;
   });
+  function placeComparison(){
+    const anchor=!screen()?null:visible()?panel:
+      !deviceStep.classList.contains('hidden')?deviceForm:
+      !contactStep.classList.contains('hidden')?contactForm:null;
+    comparison.hidden=!anchor;
+    if(!anchor||comparison.nextElementSibling!==anchor){
+      comparison.open=false;
+      if(anchor)anchor.before(comparison);
+    }
+    if(anchor&&!comparisonThumbnail.hasAttribute('src'))comparisonThumbnail.src=comparisonImage;
+  }
   function updateComparison(options=[]) {
     const lines=new Map();
     for(const option of options){
@@ -321,8 +348,7 @@
     }finally{clearTimeout(timeout);if(n===seq)busy(false);}
   }
   function onPage(){
-    comparison.hidden=!screen();
-    if(comparison.hidden||!visible()||signature!==key())comparison.open=false;
+    placeComparison();
     const heading=page.querySelector('h1');
     if(heading)heading.textContent=charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela';
     page.setAttribute('aria-label',charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela');
@@ -338,7 +364,7 @@
   for(const id of ['brand','model'])for(const ev of ['input','change'])el(id).addEventListener(ev,()=>{if(signature!==key()){clearChoice();summary();}});
   el('modelResults').addEventListener('click',()=>setTimeout(()=>{if(signature!==key()){clearChoice();summary();}},0));
   const observer=new MutationObserver(onPage);
-  observer.observe(page,{attributes:true,attributeFilter:['class']});
+  for(const step of [deviceStep,page,contactStep])observer.observe(step,{attributes:true,attributeFilter:['class']});
   observer.observe(el('chosen'),{childList:true,subtree:true,characterData:true});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&eligible()&&visible())onPage();});
   el('screenRetry').onclick=()=>{alert('');query();};
@@ -390,6 +416,8 @@
       flexMode='transferencia';signature=key();
     }
   }catch{}
+  updateComparison();
+  placeComparison();
   summary();
 })();
 
