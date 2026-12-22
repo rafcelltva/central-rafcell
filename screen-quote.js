@@ -4,14 +4,17 @@
   if(!panel||!page)return;
   const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
   let seq=0, chosen=null, noPreference=false, signature='', timer, controller, flexInfo=null, flexMode='standard', flexAck=false;
+  const screen=()=>typeof service!=='undefined'&&service==='Troca de tela';
   const battery=()=>typeof service!=='undefined'&&service==='Troca de bateria';
   const charge=()=>typeof service!=='undefined'&&service==='Troca de conector';
-  const eligible=()=>typeof service!=='undefined'&&(service==='Troca de tela'||battery()||charge());
+  const eligible=()=>screen()||battery()||charge();
   const key=()=>String(service)+'|'+el('brand').value+'|'+el('model').value.trim();
   const visible=()=>!page.classList.contains('hidden');
   const alert=message=>{el('screenPriceAlert').textContent=message;};
   function clearChoice(){chosen=null;noPreference=false;signature='';flexInfo=null;flexMode='standard';flexAck=false;
     try{sessionStorage.removeItem('rafcellBatteryFlex');}catch{}
+    comparison.open=false;
+    if(screen())updateComparison();
     panel.replaceChildren();el('screenSelected').textContent='';}
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
   const total=o=>o.price+flexExtra();
@@ -94,6 +97,63 @@
     'Premium':{range:'80% a 85%',use:'Pode haver diferenças de brilho, cores e resposta ao toque.'},
     'Econômica':{range:'até 75%',use:'Pode ter diferenças maiores de brilho, cores e toque. Indicada para uso temporário ou tentativa de acesso aos dados, conforme avaliação.'}
   };
+  const comparison=document.createElement('details');
+  comparison.className='screen-comparison';
+  comparison.hidden=true;
+  const comparisonStyle=document.createElement('style');
+  comparisonStyle.textContent=`
+    .screen-comparison{margin:14px 0;border:1px solid #397794;border-radius:14px;background:#102335;color:#eaf6ff}
+    .screen-comparison summary{padding:12px 14px;color:#a9e4ff;font-weight:700;cursor:pointer;border-radius:13px}
+    .screen-comparison summary:focus-visible{outline:2px solid #8cdbff;outline-offset:2px}
+    .screen-comparison>div{padding:0 14px 14px}
+    .screen-comparison img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:9px}
+    .screen-comparison h2{margin:14px 0 10px;font-size:1.1rem}
+    .screen-comparison dl{display:grid;gap:8px;margin:0}
+    .screen-comparison dl>div{border:1px solid #426783;border-radius:9px;padding:9px 11px;background:#172d40}
+    .screen-comparison dt{font-weight:700}
+    .screen-comparison dd,.screen-comparison p{margin:4px 0 0;color:#bed5e5;line-height:1.45}
+    .screen-comparison p{margin-top:12px;font-size:.9rem}
+  `;
+  document.head.append(comparisonStyle);
+  const comparisonToggle=document.createElement('summary');
+  comparisonToggle.textContent='Veja aqui a diferença das telas';
+  const comparisonBody=document.createElement('div');
+  const comparisonArt=document.createElement('img');
+  comparisonArt.alt='';
+  comparisonArt.width=900;
+  comparisonArt.height=600;
+  comparisonArt.decoding='async';
+  const comparisonHeading=document.createElement('h2');
+  const comparisonList=document.createElement('dl');
+  const comparisonNote=document.createElement('p');
+  comparisonNote.textContent='Brilho, cores e toque variam conforme a peça e o aparelho. A Rafcell verifica áudio, microfone e sensores conforme o modelo após a montagem.';
+  comparisonBody.append(comparisonArt,comparisonHeading,comparisonList,comparisonNote);
+  comparison.append(comparisonToggle,comparisonBody);
+  panel.before(comparison);
+  comparison.addEventListener('toggle',()=>{
+    if(comparison.open&&!comparisonArt.hasAttribute('src'))comparisonArt.src='/service-assets/comparativo-telas-rafcell.webp';
+  });
+  function updateComparison(options=[]) {
+    const lines=new Map();
+    for(const option of options){
+      const label=option.label||option.tier;
+      if(!lines.has(label))lines.set(label,option.tier);
+    }
+    comparisonHeading.textContent=lines.size?'Opções para '+el('model').value.trim():'Linhas de tela da Rafcell';
+    if(!lines.size)for(const tier of Object.keys(lineInfo))lines.set(tier,tier);
+    comparisonList.replaceChildren();
+    for(const [label,tier] of lines){
+      const row=document.createElement('div');
+      const title=document.createElement('dt');
+      const description=document.createElement('dd');
+      title.textContent=label;
+      description.textContent=tier==='Original informada'
+        ? 'Informada como original pelo fornecedor. A Rafcell confirma a procedência e a compatibilidade antes da troca.'
+        : lineInfo[tier]?.use||'Peça de reposição. A Rafcell confirma a tecnologia e as características da tela antes da troca.';
+      row.append(title,description);
+      comparisonList.append(row);
+    }
+  }
   function qualityNote(tier) {
     const info=lineInfo[tier];
     const note=document.createElement('small');
@@ -201,6 +261,7 @@
   }
   function render(data) {
     if(charge()){renderCharge(data);return;}
+    if(screen())updateComparison(data.options);
     panel.replaceChildren();
     const heading=document.createElement('h2');heading.textContent=charge()?'Opções de subplaca':battery()?'Opções de bateria':'Opções de tela';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
@@ -242,6 +303,7 @@
     const k=key(), n=++seq;if(signature!==k){chosen=null;noPreference=false;signature=k;flexMode='standard';flexAck=false;flexInfo=null;rememberFlex();}
     if(controller)controller.abort();controller=new AbortController();
     const timeout=setTimeout(()=>controller?.abort(),12000);
+    if(screen())updateComparison();
     busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
     try{
       const q=new URLSearchParams({brand:el('brand').value,model:el('model').value.trim()});
@@ -259,6 +321,8 @@
     }finally{clearTimeout(timeout);if(n===seq)busy(false);}
   }
   function onPage(){
+    comparison.hidden=!screen();
+    if(comparison.hidden||!visible()||signature!==key())comparison.open=false;
     const heading=page.querySelector('h1');
     if(heading)heading.textContent=charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela';
     page.setAttribute('aria-label',charge()?'Valores da troca do conector de carga':battery()?'Valores da troca de bateria':'Valores da troca de tela');
