@@ -79,29 +79,158 @@ $('blockAllDay').onclick=()=>{$('dayBlockForm').reset();$('dayBlockMsg').textCon
 $('dayBlockForm').onsubmit=async e=>{e.preventDefault();if(!confirm('Bloquear o dia inteiro?'))return;const b=$('dayBlockSave');b.disabled=true;try{const j=await post({action:'adminBlockDay',token,date:$('dayBlockDate').value,reason:$('dayBlockReason').value});if(!j.ok)throw Error(j.mensagem);$('dayBlockDlg').close();await load();$('msg').textContent=j.mensagem;}catch(e){$('dayBlockMsg').textContent=e.message||'Erro ao bloquear.'}finally{b.disabled=false}};
 token=sessionStorage.getItem('rafcellAdminToken')||'';if(token){$('login').classList.add('hidden');$('app').classList.remove('hidden');load()}
 </script><script>
-(()=>{const panel=document.createElement('details');panel.id='pushPanel';panel.className='panel';panel.innerHTML='<summary>Notificações no celular</summary><div class="actions"><button id="pushEnable">Ativar notificações</button> <button id="pushTest">Testar</button> <button id="pushDisable">Desativar</button> <button id="pushCheck">Verificar automático</button></div><p id="pushMsg" role="status"></p>';document.getElementById('adminAgendaView').prepend(panel);
-const msg=t=>document.getElementById('pushMsg').textContent=t;
-async function api(action,endpoint,subscription){const r=await fetch(window.RAFCELL_CONFIG.pushApi+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,endpoint,subscription})});const j=await r.json();if(!j.ok)throw Error(j.error||'Operação não concluída');return j}
-async function reg(){if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('Abra o painel instalado na tela inicial do iPhone.');await navigator.serviceWorker.register('/sw.js');return navigator.serviceWorker.ready}
-function run(id,fn){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){msg(e.message)}}}
-run('pushEnable',async()=>{if(!('Notification'in window))throw Error('Abra o painel pela tela inicial.');if(await Notification.requestPermission()!=='granted')throw Error('Permissão não concedida.');const r=await reg(),j=await api('key'),s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(j.key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(j.key.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('subscribe',s.endpoint,s.toJSON());msg('Dispositivo cadastrado. Faça um teste.')});
-run('pushTest',async()=>{const s=await (await reg()).pushManager.getSubscription();if(!s)throw Error('Ative primeiro.');await api('subscribe',s.endpoint,s.toJSON());await api('test',s.endpoint);msg('Teste aceito pelo serviço push; confira o aviso.')});
-run('pushCheck',async()=>{
-  msg('Verificando configuração…');
-  const j=await post({action:'adminPushStatus',token});
-  if(!j.ok)throw Error(j.mensagem||'Entre novamente no painel.');
-  const h=j.push||{};
-  if(h.ok){msg(h.hasSubscribers?'Configuração conectada e dispositivo cadastrado. O envio automático ainda precisa ser confirmado em um agendamento.':'Configuração conectada, sem dispositivo cadastrado. Ative as notificações.');return}
-  const reasons={missing_secret:'Segredo ausente no Apps Script.',unauthorized:'As credenciais do servidor não coincidem.',configuration:'Configuração do serviço push indisponível.',request_failed:'Não foi possível consultar o serviço push.'};
-  msg(reasons[h.reason]||'Não foi possível verificar. Confira a publicação do servidor.');
-});
-run('pushDisable',async()=>{const s=await (await reg()).pushManager.getSubscription();if(s){await api('unsubscribe',s.endpoint);await s.unsubscribe()}msg('Notificações desativadas neste dispositivo.')});
-async function syncSubscription(){
- if(!token||!('serviceWorker'in navigator)||!('PushManager'in window))return;
- try{const s=await (await reg()).pushManager.getSubscription();if(s)await api('subscribe',s.endpoint,s.toJSON());}catch{}
+(()=>{
+const panel=document.createElement('details');
+panel.id='pushPanel';
+panel.className='panel';
+panel.innerHTML='<summary>Notificações no celular</summary><p>Ative neste dispositivo e use Testar para conferir a entrega.</p><div class="actions"><button type="button" id="pushEnable">Ativar notificações</button> <button type="button" id="pushTest">Testar</button> <button type="button" id="pushDisable">Desativar</button> <button type="button" id="pushCheck">Verificar automático</button></div><p id="pushMsg" role="status" aria-live="polite"></p><p id="pushHealthMsg" role="status" aria-live="polite"></p>';
+document.getElementById('adminAgendaView').prepend(panel);
+const el=id=>document.getElementById(id);
+const msg=t=>el('pushMsg').textContent=t;
+const health=t=>el('pushHealthMsg').textContent=t;
+let prepared=null,preparing=false,busy=false,generation=0;
+const ios=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches;
+function controls(){
+  el('pushEnable').disabled=!token||preparing||busy;
+  for(const id of ['pushTest','pushDisable','pushCheck'])el(id).disabled=!token||preparing||busy;
 }
-window.addEventListener('rafcell-admin-ready',syncSubscription);
-syncSubscription();
+function friendly(e){
+  const errors={
+    NotAllowedError:'Permissão de notificações bloqueada. Confira Ajustes > Notificações > Rafcell Agenda e tente novamente.',
+    InvalidStateError:'A inscrição de notificações não está pronta. Feche e abra o painel e tente novamente.',
+    AbortError:'O serviço de notificações não respondeu. Tente novamente.',
+    NotSupportedError:'Este navegador não oferece suporte às notificações.',
+    SecurityError:'Abra o painel seguro pelo ícone instalado na tela inicial.',
+    TimeoutError:'O serviço demorou a responder. Tente novamente.'
+  };
+  return errors[e?.name]||e?.message||'Não foi possível concluir. Tente novamente.';
+}
+function limited(p,ms=20000){
+  let timer;
+  return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new DOMException('Tempo esgotado','TimeoutError')),ms);})]).finally(()=>clearTimeout(timer));
+}
+async function api(action,endpoint,subscription,auth=token){
+  if(!auth)throw Error('Entre novamente no painel.');
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+    const r=await fetch(window.RAFCELL_CONFIG.pushApi+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:auth,endpoint,subscription}),signal:controller.signal});
+    if(r.status===401||r.status===403)throw Error('Sessão expirada. Saia e entre novamente no painel.');
+    let j;
+    try{j=await r.json();}catch{throw Error('Resposta inválida do serviço de notificações.');}
+    if(!r.ok||!j.ok)throw Error(j.error||'O serviço de notificações não concluiu a operação.');
+    return j;
+  }catch(e){
+    if(e?.name==='AbortError')throw Error('O serviço de notificações demorou a responder. Tente novamente.');
+    if(e?.name==='TypeError')throw Error('Sem conexão com o serviço de notificações. Tente novamente.');
+    throw e;
+  }finally{clearTimeout(timer);}
+}
+function decodeKey(key){
+  if(typeof key!=='string')throw Error('Chave de notificações indisponível.');
+  const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  if(bytes.length!==65||bytes[0]!==4)throw Error('Chave de notificações inválida.');
+  return bytes;
+}
+async function prepare(){
+  const auth=token,gen=++generation;
+  prepared=null;preparing=false;health('');
+  if(!auth){controls();return;}
+  if(ios()&&!standalone()){
+    msg('No iPhone, adicione o painel à Tela de Início e abra pelo ícone Rafcell Agenda para ativar.');
+    controls();return;
+  }
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    msg('Este navegador não oferece suporte às notificações. No iPhone, abra o app pela Tela de Início.');
+    controls();return;
+  }
+  preparing=true;controls();msg('Preparando notificações neste dispositivo…');
+  try{
+    const work=(async()=>{
+      const registration=await navigator.serviceWorker.register('/sw.js');
+      const reg=registration.active?registration:await navigator.serviceWorker.ready;
+      const j=await api('key',undefined,undefined,auth);
+      const key=decodeKey(j.key);
+      const sub=await reg.pushManager.getSubscription();
+      return {reg,key,sub,auth};
+    })();
+    const value=await limited(work,30000);
+    if(gen!==generation||token!==auth)return;
+    prepared=value;
+    if(value.sub){
+      msg('Inscrição encontrada. Verificando cadastro…');
+      await api('subscribe',value.sub.endpoint,value.sub.toJSON(),auth);
+      if(gen===generation&&token===auth)msg('Notificações cadastradas neste dispositivo. Toque em Testar para conferir a entrega.');
+    }else if(Notification.permission==='denied'){
+      msg('Permissão bloqueada. Confira Ajustes > Notificações > Rafcell Agenda.');
+    }else{
+      msg('Pronto para ativar. Toque em Ativar notificações.');
+    }
+  }catch(e){
+    if(gen===generation&&token===auth)msg(friendly(e)+(prepared?.sub?' O cadastro pode ser tentado novamente.':' Toque em Ativar para tentar novamente.'));
+  }finally{
+    if(gen===generation){preparing=false;controls();}
+  }
+}
+function run(id,fn){
+  el(id).onclick=async()=>{
+    if(busy||preparing)return;
+    busy=true;controls();
+    try{await fn();}catch(e){msg(friendly(e));}
+    finally{busy=false;controls();}
+  };
+}
+run('pushEnable',async()=>{
+  if(!prepared||prepared.auth!==token){
+    await prepare();
+    if(prepared&&!prepared.sub)msg('Pronto. Toque novamente em Ativar notificações para autorizar.');
+    return;
+  }
+  if(Notification.permission==='denied')throw Error('Permissão bloqueada. Confira Ajustes > Notificações > Rafcell Agenda.');
+  const p=prepared;
+  // Subscribe directly in the click handler while user activation is still available.
+  const pending=p.sub||p.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:p.key});
+  msg('Aguardando autorização e cadastro…');
+  const sub=await pending;
+  p.sub=sub;
+  await api('subscribe',sub.endpoint,sub.toJSON(),p.auth);
+  msg('Notificações ativadas neste dispositivo. Toque em Testar para conferir a entrega.');
+});
+run('pushTest',async()=>{
+  if(!prepared){await prepare();if(!prepared)return;}
+  const p=prepared,s=await p.reg.pushManager.getSubscription();
+  if(!s)throw Error('Ative as notificações primeiro.');
+  msg('Enviando teste para este dispositivo…');
+  await api('subscribe',s.endpoint,s.toJSON(),p.auth);
+  await api('test',s.endpoint,undefined,p.auth);
+  msg('Teste aceito pelo serviço push. Confira se o aviso chegou neste dispositivo.');
+});
+run('pushCheck',async()=>{
+  health('Verificando configuração…');
+  try{
+    const j=await post({action:'adminPushStatus',token});
+    if(!j.ok)throw Error(j.mensagem||'Entre novamente no painel.');
+    const h=j.push||{};
+    if(h.ok){health(h.hasSubscribers?'Configuração conectada e dispositivo cadastrado. O envio automático ainda precisa ser confirmado em um agendamento.':'Configuração conectada, sem dispositivo cadastrado. Ative as notificações.');return;}
+    const reasons={missing_secret:'Segredo ausente no Apps Script.',unauthorized:'As credenciais do servidor não coincidem.',configuration:'Configuração do serviço push indisponível.',request_failed:'Não foi possível consultar o serviço push.'};
+    health(reasons[h.reason]||'Não foi possível verificar a configuração do servidor.');
+  }catch(e){health(friendly(e));}
+});
+run('pushDisable',async()=>{
+  if(!prepared){await prepare();if(!prepared)return;}
+  const p=prepared,s=await p.reg.pushManager.getSubscription();
+  if(s){
+    await api('unsubscribe',s.endpoint,undefined,p.auth);
+    if(!await s.unsubscribe())throw Error('Não foi possível remover a inscrição deste dispositivo.');
+    p.sub=null;
+  }
+  msg('Notificações desativadas neste dispositivo.');
+});
+window.addEventListener('rafcell-admin-ready',prepare);
+el('logout')?.addEventListener('click',()=>{generation++;prepared=null;preparing=false;msg('');health('');controls();});
+if(token)prepare();else controls();
 })();
 </script>
 <script>
