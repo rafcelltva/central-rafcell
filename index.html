@@ -465,7 +465,7 @@ function autoSearch(value){
   if(apple)return apple.map(d=>({...d,exact:norm(d.label)===q}));
   if(raw.length>=3){
     const shared=liveModels('auto',raw),cached=liveCache.get('auto|'+norm(raw));
-    if(cached&&!cached.failed)return shared.filter(d=>d&&typeof d.brand==='string'&&typeof d.label==='string')
+    if(cached&&!cached.failed&&shared.length)return shared.filter(d=>d&&typeof d.brand==='string'&&typeof d.label==='string')
       .map(d=>({brand:d.brand,label:d.label,exact:norm(d.label)===q||!!short&&simple(d.label)===short}));
   }
   const found=[],seen=new Set();

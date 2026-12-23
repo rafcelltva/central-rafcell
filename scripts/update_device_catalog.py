@@ -21,7 +21,31 @@ BRANDS = {
 def clean(value):
     return " ".join((value or "").split())
 
-def build_catalog(raw):
+def merge_previous(groups, previous):
+    """Keep previously published Android models when the feed drops a row."""
+    if not isinstance(previous, dict):
+        raise ValueError("Invalid previous catalog")
+    for brand in set(BRANDS.values()):
+        entries = previous.get(brand, [])
+        if not isinstance(entries, list):
+            raise ValueError("Invalid previous brand catalog")
+        names = groups.setdefault(brand, {})
+        existing = {name.casefold(): name for name in names}
+        for entry in entries:
+            if not isinstance(entry, list) or len(entry) != 2:
+                raise ValueError("Invalid previous device entry")
+            name, codes = entry
+            if not isinstance(name, str) or not name or len(name) > 120 or not isinstance(codes, list):
+                raise ValueError("Invalid previous device name or codes")
+            target = existing.setdefault(name.casefold(), name)
+            target_codes = names.setdefault(target, set())
+            for code in codes:
+                if not isinstance(code, str) or len(code) > 80:
+                    raise ValueError("Invalid previous device code")
+                if code:
+                    target_codes.add(code)
+
+def build_catalog(raw, previous=None):
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         decoded = raw.decode("utf-16")
     else:
@@ -56,6 +80,8 @@ def build_catalog(raw):
     for name, codes in curated.items():
         target = existing.get(name.casefold(), name)
         motorola.setdefault(target, set()).update(codes)
+    if previous is not None:
+        merge_previous(groups, previous)
     # Nomes e códigos de iPhone publicados pela Apple em support.apple.com/pt-br/108044.
     groups["apple"] = {name: set(codes) for name, codes in [
         ["iPhone Duo",["A3447","A3719","A3721","A3720"]],
@@ -135,7 +161,8 @@ def main():
             raw = response.read(32 * 1024 * 1024 + 1)
         if len(raw) > 32 * 1024 * 1024:
             raise ValueError("Device list exceeds size limit")
-    output = build_catalog(raw)
+    previous = json.loads(args.output.read_text(encoding="utf-8")) if args.output.exists() else None
+    output = build_catalog(raw, previous)
     if args.output.exists() and args.output.read_text(encoding="utf-8") == output:
         print("Catalog unchanged")
         return

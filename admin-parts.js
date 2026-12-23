@@ -123,7 +123,7 @@
           devices = Array.isArray(data.devices) ? data.devices : [];
         }
         if (current !== sequence) return;
-        searchStatus.textContent = devices.length > 20 ? 'Role a lista ou digite a versão do iPhone.' :
+        searchStatus.textContent = devices.length > 20 ? 'Role a lista ou digite o modelo e a versão completa.' :
           devices.length ? 'Escolha a versão correta.' :
           data.unavailable ? 'Busca temporariamente indisponível. Use a opção manual.' : 'Nenhum modelo localizado. Use a opção manual.';
         const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');

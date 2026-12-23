@@ -25,7 +25,7 @@
       const se=n.match(/^SE (2016|2020|2022)$/);
       if(se)return ({2016:6,2020:11,2022:13})[se[1]];
       if(/^X(?: |$)/.test(n))return 10;if(/^XS/.test(n))return 10.2;if(/^XR/.test(n))return 10.1;
-      return Number(n.match(/^(d+)/)?.[1]||0);
+      return Number(n.match(/^(\d+)/)?.[1]||0);
     };
     return entries.filter(([name,codes])=>{
       const n=compact(name).replace(/^IPHONE/,'');
