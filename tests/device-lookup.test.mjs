@@ -47,3 +47,24 @@ test('ordena gerações de iPhone por número',()=>{
   const found=globalThis.RafcellAppleSearch.search('iPhone',catalog.apple);
   assert(found.findIndex(d=>d.label==='iPhone 15')<found.findIndex(d=>d.label==='iPhone 8'));
 });
+
+test('X3 tenta anúncios posteriores quando os primeiros não têm estoque',async t=>{
+  const titles=['Frontal Samsung A55 5G A556 Premium','Frontal Samsung A55 5G A556 Premium',
+    'Frontal A55 5G A556 Premium'];
+  const cards=titles.map((title,i)=>'<a class="produto-sobrepor" title="'+title+
+    '" href="https://www.x3distribuidoraloja.com.br/produto-'+i+'"></a>').join('');
+  t.mock.method(globalThis,'fetch',async input=>{
+    const u=new URL(String(input));
+    if(u.hostname==='consultaestoque.app.br')return new Response('',{status:503});
+    if(u.hostname!=='www.x3distribuidoraloja.com.br')return new Response('',{status:404});
+    if(u.pathname==='/buscar')return new Response(cards);
+    const i=Number(u.pathname.split('-').at(-1));
+    return new Response('<h1>'+titles[i]+'</h1><meta itemprop="price" content="100">'+
+      '<meta itemprop="priceCurrency" content="BRL"><meta itemprop="availability" content="https://schema.org/'+
+      (i===2?'InStock':'OutOfStock')+'"><meta itemprop="itemCondition" content="https://schema.org/NewCondition">');
+  });
+  const u=new URL('https://rafcell.com.br/api/screen-quote');
+  u.search=new URLSearchParams({brand:'samsung',model:'Galaxy A55 5G'});
+  const data=await (await handleScreenQuote(new Request(u),env)).json();
+  assert(data.options.some(o=>o.price>0&&o.available));
+});

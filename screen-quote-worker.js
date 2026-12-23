@@ -1328,7 +1328,9 @@ export function classifyX3Part(kind,title) {
 }
 function x3VerifiedPart(title,kind,brand,model,codes,rows,matchPart=null) {
   const d=kind==='charge'?chargeModelDescription(title):norm(title);
-  if(!BRANDS[brand]?.[1]?.test(d))return null;
+  // Alguns títulos da X3 usam apenas o código de fábrica. Para Android,
+  // o verificador compartilhado exige código compatível e rejeita outra marca.
+  if(brand==='apple'&&!BRANDS[brand]?.[1]?.test(d))return null;
   const part=classifyX3Part(kind,d);if(!part)return null;
   if(brand==='apple') {
     if(!matchesModel(d,model,codes,true))return null;
@@ -1341,14 +1343,15 @@ function x3VerifiedPart(title,kind,brand,model,codes,rows,matchPart=null) {
 }
 async function x3Fallback(kind,brand,model,codes,rows,wanted) {
   if(!wanted.size)return [];
-  const label=brand==='apple'?'':brand==='motorola'?'Moto':brandLabels[brand]?.split(' / ')[0]||'';
+  const label=brand==='apple'?'':brand==='motorola'?'Moto':
+    brand==='xiaomi / redmi'&&/\bREDMI\b/.test(norm(model))?'Redmi':brandLabels[brand]?.split(' / ')[0]||'';
   const stem=networkStem(model)||baseModel(model);
-  const terms=kind==='charge'?['placa carga','conector carga']:kind==='screen'?['frontal']:['bateria'];
+  const terms=kind==='charge'?['placa carga','conector carga','subplaca']:kind==='screen'?['frontal','display']:['bateria'];
   const origin='https://www.x3distribuidoraloja.com.br';
   // A classificação já validou o tipo da peça. Reutilize a análise do
   // catálogo para todos os anúncios desta consulta, evitando trabalho repetido.
   const matchPart=brand==='apple'?null:createBatteryMatcher(brand,model,codes,rows||[],()=>true);
-  const signal=AbortSignal.timeout(9000);
+  const signal=AbortSignal.timeout(12000);
   async function get(url) {
     let target=new URL(url);
     for(let i=0;i<3;i++) {
@@ -1377,7 +1380,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted) {
     const counts=new Map(),selected=[];
     for(const item of cards) {
       const key=item.match.key,n=counts.get(key)||0;
-      if(n>=2||selected.length>=8)continue;
+      if(n>=4||selected.length>=12)continue;
       counts.set(key,n+1);selected.push(item);
     }
     const checked=await Promise.all(selected.map(async({card,match})=>{

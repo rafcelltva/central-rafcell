@@ -329,7 +329,9 @@
     if(!eligible()||!el('brand').value||!el('model').value.trim())return false;
     const k=key(), n=++seq;if(signature!==k){chosen=null;noPreference=false;signature=k;flexMode='standard';flexAck=false;flexInfo=null;rememberFlex();}
     if(controller)controller.abort();controller=new AbortController();
-    const timeout=setTimeout(()=>controller?.abort(),12000);
+    const currentController=controller;
+    // A consulta pode passar pela Maxcell e depois pela X3.
+    const timeout=setTimeout(()=>currentController.abort(),40000);
     if(screen())updateComparison();
     busy(true);el('screenRetry').hidden=true;notice('Consultando valores e disponibilidade…');summary();
     try{
