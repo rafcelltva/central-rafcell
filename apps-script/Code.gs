@@ -69,6 +69,9 @@ function horariosDisponiveis(data,servico,excluir,duracaoMin) {
   }
   return horarios;
 }
+function horariosNovasReservas_(data, servico) {
+  return horariosDisponiveis(data, servico).filter(hora => hora.endsWith(':00') || hora.endsWith(':30'));
+}
 function adminPinOk_(pin) {
   const saved = PropertiesService.getScriptProperties().getProperty('RAFCELL_ADMIN_PIN') || (typeof ADMIN_PIN !== 'undefined' ? String(ADMIN_PIN) : '');
   return !!saved && saved.length >= 4 && String(pin || '') === saved;
@@ -207,7 +210,7 @@ function doGet(e) {
     if (p.action && p.action.indexOf('admin')===0) return resposta({ok:false,mensagem:'Atualize o painel administrativo.'});
     if(p.action==='serviceDurations'){const nomes=['Troca de tela','Troca de bateria','Troca de conector','Reparo de placa','Microsoldagem','Reparo de software','Recuperação de oxidados','Diagnóstico técnico'];const duracoes={};for(const nome of nomes)duracoes[nome]=duracaoServicoRafcell_(nome)-15;return resposta({ok:true,duracoes,margem:15});}
     const data=String(p.data||'');
-    return resposta({ok:true,horarios:horariosDisponiveis(data,String(p.servico||''))});
+    return resposta({ok:true,horarios:horariosNovasReservas_(data,String(p.servico||''))});
   } catch(erro) { return resposta({ok:false,mensagem:erro.message||'Erro ao consultar agenda'}); }
 }
 function doPost(e) {
@@ -225,7 +228,7 @@ function doPost(e) {
     const data=String(p.data||''),hora=String(p.hora||''),nome=String(p.nome||'').trim(),telefone=String(p.telefone||'').trim(),aparelho=String(p.aparelho||'').trim(),servico=String(p.servico||'').trim(),defeito=String(p.defeito||'').trim();
     if(!defeito)return resposta({ok:false,mensagem:'Informe o defeito relatado.'});
     if(!nome||nome.length>100||!/^(?:55)?[1-9][0-9]9[0-9]{8}$/.test(telefone.replace(/\D/g,''))||telefone.length>30||!aparelho||aparelho.length>100||!servico||servico.length>100||defeito.length>500||!dataValida(data)||!/^\d{2}:(00|15|30|45)$/.test(hora)) return resposta({ok:false,mensagem:'Dados inválidos'});
-    if(!horariosDisponiveis(data,servico).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
+    if(!horariosNovasReservas_(data,servico).includes(hora)) return resposta({ok:false,mensagem:'Horário indisponível. Escolha outro.'});
     const inicio=new Date(data+'T'+hora+':00-03:00'),fim=new Date(inicio.getTime()+duracaoServicoRafcell_(servico)*60000),agenda=CalendarApp.getCalendarById(AGENDA);
     const customerEmail=String(p.email||'').trim();
     if(!validEmail_(customerEmail))return resposta({ok:false,mensagem:'E-mail inválido.'});

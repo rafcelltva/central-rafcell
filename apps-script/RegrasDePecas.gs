@@ -24,7 +24,7 @@ function partsRequest_(p) {
   if(!plan.ok)return fail(plan.mensagem);
   if(Number(p.freteUrgencia||0)!==plan.fee)return fail('A condição do frete mudou. Atualize a página e confira o valor antes de solicitar.');
   if(plan.fee&&p.aceiteFrete!==true)return fail('Confirme o frete de urgência de R$ 30.');
-  if(!horariosDisponiveis(date,service).includes(hour))return fail('Horário indisponível. Escolha outro.');
+  if(!horariosNovasReservas_(date,service).includes(hour))return fail('Horário indisponível. Escolha outro.');
   const cal=CalendarApp.getCalendarById(AGENDA),digits=phone.replace(/\D/g,'').replace(/^55(?=\d{11}$)/,'');
   const active=cal.getEvents(now,new Date(now.getTime()+31*86400000)).filter(ev=>ev.getTitle().startsWith('Rafcell - ')&&ev.getTag('rafcellCancelled')!=='1'&&!/RafcellStatus: (Concluído|Não compareceu)/i.test(ev.getDescription()||''));
   if(active.filter(ev=>{const m=(ev.getDescription()||'').match(/^Telefone:[ \t]*([^\r\n]*)/mi);return (m&&m[1].replace(/\D/g,'').replace(/^55(?=\d{11}$)/,'')===digits)||eventEmail_(ev).toLowerCase()===email.toLowerCase();}).length>=3)return fail('Limite de três reservas futuras por contato. Fale com a Rafcell.');

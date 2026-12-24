@@ -42,7 +42,7 @@ O Supabase é uma **área de validação**. Os esquemas privados `rafcell_migrat
 ## Padrão para manutenção
 
 - Manter um único registro oficial por agendamento na Agenda Google. Preservar o identificador do evento e seus marcadores ao editar ou restaurar.
-- Usar `America/Sao_Paulo` para horários locais e datas ISO `AAAA-MM-DD` nas integrações. A agenda atual usa intervalos de início de 15 minutos e durações por serviço configuráveis, com margem definida no script. Conferir o expediente real antes de mudar regras.
+- Usar `America/Sao_Paulo` para horários locais e datas ISO `AAAA-MM-DD` nas integrações. Novas reservas públicas começam a cada 30 minutos e só são oferecidas quando o período completo do serviço, incluindo a margem, está livre. Remarcações e bloqueios mantêm a grade de 15 minutos. Conferir o expediente real antes de mudar regras.
 - O cancelamento usa o marcador `rafcellCancelled` e a data `rafcellCancelledAt`. Os demais estados usam `RafcellStatus` na descrição. Preservar os marcadores de retirada, solicitação de alteração e links individuais.
 - Concluídos e não comparecidos ficam fora da lista padrão e continuam na contagem. Cancelados com data registrada aparecem na lista padrão por até cinco dias. Registros antigos sem data permanecem no histórico consultável.
 - Registrar mudanças de configuração no GitHub. Guardar senhas, chaves, hashes de acesso e dados de clientes somente nos serviços privados apropriados. Não copiar esses valores para arquivos públicos.
