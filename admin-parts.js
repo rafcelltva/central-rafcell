@@ -386,7 +386,21 @@
     for (const group of groups.values()) {
       group.options.sort((a, b) => supplierRank(a.source) - supplierRank(b.source) || a.price - b.price);
     }
-    return [...groups.values(), pending].filter(group => group.options.length);
+    if (service === 'charge') return [...groups.values(), pending].filter(group => group.options.length);
+    // Uma faixa por preço mantém a ordem decrescente mesmo quando há várias
+    // peças da mesma linha com valores diferentes.
+    const ranked = [];
+    for (const group of groups.values()) {
+      const byPrice = new Map();
+      for (const option of group.options) {
+        if (!byPrice.has(option.price)) byPrice.set(option.price, []);
+        byPrice.get(option.price).push(option);
+      }
+      for (const [price, options] of byPrice) ranked.push({label:group.label, price, options});
+    }
+    ranked.sort((a, b) => b.price - a.price);
+    if (pending.options.length) ranked.push(pending);
+    return ranked;
   }
   function numberVisibleGroups(groups, test) {
     let position = 0;
@@ -486,13 +500,17 @@
   }
 
   function groupClientOptions(options) {
-    const groups = new Map();
+    const groups = [];
     for (const option of options) {
-      if (!groups.has(option.group)) groups.set(option.group, []);
-      groups.get(option.group).push(option);
+      let group = groups.at(-1);
+      if (!group || group.key !== option.group) {
+        group = {key:option.group, offers:[]};
+        groups.push(group);
+      }
+      group.offers.push(option);
     }
-    return [...groups].map(([group, offers]) => ({
-      name:offers.every(item => item.name === offers[0].name) ? offers[0].name : group,
+    return groups.map(({key, offers}) => ({
+      name:offers.every(item => item.name === offers[0].name) ? offers[0].name : key,
       offers
     }));
   }
@@ -508,10 +526,14 @@
 
   function clientOptions(groups, service) {
     const choices = new Map();
+    const superPremiumPrices = groups.flatMap(group => group.options)
+      .filter(option => option.tier === 'Super Premium' && positive(option.price) && option.available && !option.versionUnconfirmed)
+      .map(option => option.price);
+    const highestSuperPremiumPrice = superPremiumPrices.length ? Math.max(...superPremiumPrices) : null;
     for (const group of groups) {
       const superPremium = service === 'screen' && group.label === 'Super Premium';
       const options = superPremium ? [...group.options].sort((a, b) => b.price - a.price) : group.options;
-      const highestSuperPremium = superPremium ? options[0].price : null;
+      const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
         const estimate = cardEstimate(option, service);
         if (!estimate.copy || (group.pending && !estimate.startingAt)) continue;
