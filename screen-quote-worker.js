@@ -864,7 +864,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
     checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
-// Verifica a sessão pela mesma consulta autenticada usada pela agenda.
+// Verifica a sessão com uma leitura autenticada que não precisa carregar a agenda.
 // Respostas de erro da integração não são interpretadas como sessão expirada.
 async function adminAuthorization(env, token, origin) {
   if (typeof token !== 'string' || token.length < 16 || token.length > 512) return 'unauthorized';
@@ -875,35 +875,22 @@ async function adminAuthorization(env, token, origin) {
     const found = cfg.match(/["']agendaApi["']\s*:\s*["'](https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)["']/);
     if (!found) return 'unavailable';
     const endpoint = found[1];
-    async function scriptJson(url, payload) {
-      const options = {redirect:'manual', signal:AbortSignal.timeout(10000)};
-      if (payload) Object.assign(options, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload)});
-      let response = await fetch(url, options);
-      if (response.status === 302 || response.status === 303) {
-        const location = response.headers.get('location');
-        if (!location) throw Error('redirect');
-        const destination = new URL(location);
-        if (destination.protocol !== 'https:' || destination.hostname !== 'script.googleusercontent.com') throw Error('redirect');
-        response = await fetch(destination, {redirect:'error', signal:AbortSignal.timeout(8000)});
-      }
-      if (!response.ok) throw Error('upstream');
-      return response.json();
+    const signal = AbortSignal.timeout(23000);
+    let response = await fetch(endpoint, {
+      method:'POST', redirect:'manual', signal,
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'adminDurationsGet',token})
+    });
+    if (response.status === 302 || response.status === 303) {
+      const location = response.headers.get('location');
+      if (!location) return 'unavailable';
+      const destination = new URL(location, endpoint);
+      if (destination.origin !== 'https://script.googleusercontent.com') return 'unavailable';
+      response = await fetch(destination.href, {redirect:'error', signal});
     }
-    const capUrl = new URL(endpoint);
-    capUrl.searchParams.set('action', 'capabilities');
-    const cap = await scriptJson(capUrl);
-    if (!cap || typeof cap !== 'object' || cap.ok === false) return 'unavailable';
-    const day = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo'}).format(new Date());
-    const payload = {action:'adminList', token, from:day, to:day};
-    let result;
-    if (cap.customerEmail === true) {
-      result = await scriptJson(endpoint, payload);
-    } else {
-      const listUrl = new URL(endpoint);
-      for (const [key, value] of Object.entries(payload)) listUrl.searchParams.set(key, value);
-      result = await scriptJson(listUrl);
-    }
-    if (result?.ok === true && Array.isArray(result.eventos)) return 'authorized';
+    if (!response.ok) return 'unavailable';
+    const result = await response.json();
+    if (result?.ok === true && result.duracoes && typeof result.duracoes === 'object' && !Array.isArray(result.duracoes)) return 'authorized';
     if (result?.ok === false && /sess[aã]o|token|autentic|autoriz|acesso negado|senha|login/i.test(String(result.mensagem || ''))) return 'unauthorized';
     return 'unavailable';
   } catch { return 'unavailable'; }
