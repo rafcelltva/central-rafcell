@@ -884,14 +884,14 @@ async function adminAuthorization(env, token, origin) {
       headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({action:'adminDurationsGet',token})
     });
-    if (response.status === 302 || response.status === 303) {
+    for (let redirects=0; redirects<3 && [301,302,303,307,308].includes(response.status); redirects++) {
       stage='agenda-redirect';
       const location = response.headers.get('location');
       if (!location) return unavailable();
       const destination = new URL(location, endpoint);
       if (destination.origin !== 'https://script.googleusercontent.com') return unavailable();
       stage='agenda-content';
-      response = await fetch(destination.href, {redirect:'error', signal});
+      response = await fetch(destination.href, {redirect:'manual', signal});
     }
     if (!response.ok) { stage+='-'+response.status; return unavailable(); }
     stage='agenda-response';
