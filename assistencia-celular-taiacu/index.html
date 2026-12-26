@@ -123,10 +123,26 @@ footer a{color:#94d8ff;text-decoration:none}
 .hero .lead{margin-top:10px;font-size:clamp(16px,2vw,19px)}
 .hero-actions{flex-direction:row;flex-wrap:wrap;gap:10px;margin-top:17px}
 .hero-actions .button{width:auto;min-height:48px}
-.regional-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.regional-choice{display:flex;flex-direction:column;justify-content:center;min-height:68px;padding:10px 14px;border:1px solid #345771;border-radius:14px;background:#10283c;text-decoration:none;color:#eff8ff;line-height:1.3}
-.regional-choice span{color:#bdd7ea;font-size:14px;margin-top:3px}
-.regional-choice:hover{border-color:#73d7ff}
+.regional-pickup {
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(210px,.85fr);
+  gap:20px;align-items:center;padding:clamp(14px,3vw,24px);margin:18px 0 26px;
+  border:1px solid #4484a2;border-radius:20px;
+  background:linear-gradient(125deg,#15374c,#0d2334 72%);
+}
+.regional-pickup h2 {margin:0 0 6px;color:#e9f8ff}
+.regional-pickup p {margin:0;color:#c6dce9}
+.regional-pickup-links {display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin-top:14px}
+.regional-pickup-links .button {min-height:46px}
+.regional-pickup-links .pickup-accessories {
+  min-height:44px;display:inline-flex;align-items:center;color:#a7e4ff;
+  font-weight:700;text-underline-offset:3px;
+}
+.regional-pickup-scene {display:block;width:100%;height:auto;border:1px solid #416b82;border-radius:12px}
+@media(max-width:680px) {
+  .regional-pickup {grid-template-columns:1fr;gap:12px}
+  .regional-pickup-scene {grid-row:1;max-height:132px;object-fit:cover;object-position:center}
+  .regional-pickup-links {gap:4px 14px}
+}
 #servicos{margin-top:28px}
 .regional-intro{margin:0 0 14px;color:var(--muted)}
 .regional-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:0}
@@ -138,7 +154,7 @@ footer a{color:#94d8ff;text-decoration:none}
 .regional-details{margin-top:auto;padding:4px 12px 11px;color:#98dfff;font-size:14px;text-underline-offset:3px}
 .regional-more{margin:15px 0 0;color:var(--muted)}
 .regional-more a{color:#98dfff;text-underline-offset:3px}
-.regional-grid a:focus-visible,.regional-choice:focus-visible{outline:2px solid #8edfff;outline-offset:-3px}
+.regional-grid a:focus-visible,.regional-pickup a:focus-visible{outline:2px solid #8edfff;outline-offset:-3px}
 .regional-visit-map{align-self:center;justify-self:end}
 .regional-dialog{box-sizing:border-box;width:min(460px,calc(100% - 28px));padding:20px;border:1px solid #479bc7;border-radius:18px;background:#102438;color:#f0f8ff;box-shadow:0 14px 45px #0009}
 .regional-dialog::backdrop{background:#020812ba}
@@ -171,14 +187,21 @@ footer a{color:#94d8ff;text-decoration:none}
 <h1 id="page-title">Assistência técnica de celular para <em>Taiaçu/SP</em></h1>
 <p class="lead">Repare seu celular na nossa loja em Taiúva ou combine a coleta no seu endereço em Taiaçu.</p>
 <div class="hero-actions">
-  <a class="button hero-cta" href="#servicos">Ver serviços</a>
-  <a class="button secondary" href="/?entrega=1&amp;cidade=Taia%C3%A7u">Solicitar coleta</a>
+  <a class="button hero-cta" href="#servicos">Ver serviços e agendar</a>
+  <a class="button secondary" href="#coleta">Coleta e entrega</a>
 </div>
 </section>
-<div class="regional-choices" aria-label="Opções de atendimento">
-  <a class="regional-choice" href="#servicos"><strong>Agendar na loja</strong><span>Escolha o serviço e veja os horários</span></a>
-  <a class="regional-choice" href="/?entrega=1&amp;cidade=Taia%C3%A7u&amp;tipo=acessorio"><strong>Entrega de acessórios</strong><span>Cabos, carregadores e outros</span></a>
-</div>
+<section class="regional-pickup" id="coleta" aria-labelledby="coleta-titulo">
+  <div>
+    <h2 id="coleta-titulo">Coleta e entrega em Taiaçu</h2>
+    <p>Buscamos seu celular no seu endereço e devolvemos depois do reparo. Combine a disponibilidade e o frete pelo WhatsApp.</p>
+    <div class="regional-pickup-links">
+      <a class="button green" href="/?entrega=1&amp;cidade=Taia%C3%A7u">Solicitar coleta</a>
+      <a class="pickup-accessories" href="/?entrega=1&amp;cidade=Taia%C3%A7u&amp;tipo=acessorio">Pedir entrega de acessórios</a>
+    </div>
+  </div>
+  <img class="regional-pickup-scene" src="/rafcell-coleta-animada.svg" alt="" width="320" height="120">
+</section>
 <section class="content" id="servicos" aria-labelledby="services-title">
   <h2 id="services-title">Qual serviço você precisa?</h2>
   <p class="regional-intro">Toque no serviço para agendar em Taiúva ou pedir coleta em Taiaçu.</p>
@@ -218,7 +241,7 @@ footer a{color:#94d8ff;text-decoration:none}
   <p>Travamentos, lentidão ou reinícios.</p>
   <a class="regional-details" href="/servicos/reparo-de-software/" aria-label="Detalhes de reparo de software">Ver detalhes</a>
 </li>
-<li id="coleta" style="--regional-photo:url('/service-assets/coleta-e-entrega.webp')">
+<li style="--regional-photo:url('/service-assets/coleta-e-entrega.webp')">
   <a class="regional-service" href="/?entrega=1&amp;cidade=Taia%C3%A7u"><strong>Coleta e entrega</strong></a>
   <p>Combine a retirada ou a entrega de acessórios.</p>
   <a class="regional-details" href="/servicos/coleta-e-entrega/" aria-label="Detalhes de coleta e entrega">Ver detalhes</a>
