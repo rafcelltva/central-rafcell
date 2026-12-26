@@ -123,25 +123,8 @@ footer a{color:#94d8ff;text-decoration:none}
 .hero .lead{margin-top:10px;font-size:clamp(16px,2vw,19px)}
 .hero-actions{flex-direction:row;flex-wrap:wrap;gap:10px;margin-top:17px}
 .hero-actions .button{width:auto;min-height:48px}
-.regional-pickup {
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,220px);
-  grid-template-areas:"copy artwork" "actions artwork";
-  gap:8px 20px;align-items:center;padding:clamp(12px,2.4vw,20px);margin:16px 0 24px;
-  border:1px solid #39748e;border-radius:16px;
-  background:linear-gradient(125deg,#14354a,#0d2334 76%);
-}
-.regional-pickup-copy {grid-area:copy;min-width:0}
-.regional-pickup h2 {margin:0 0 4px;color:#e9f8ff;font-size:clamp(20px,3.6vw,28px)}
-.regional-pickup p {margin:0;color:#c6dce9;font-size:15px;line-height:1.4}
-.regional-pickup-links {grid-area:actions;display:flex;align-items:center;flex-wrap:wrap;gap:3px 14px}
-.regional-pickup-links .button {min-height:44px;padding:8px 12px}
-.regional-pickup-links .pickup-accessories {
-  min-height:44px;display:inline-flex;align-items:center;color:#a7e4ff;
-  font-weight:700;font-size:14px;text-underline-offset:3px;
-}
-.regional-pickup-scene {
-  grid-area:artwork;display:block;width:100%;height:auto;border:1px solid #416b82;border-radius:9px;
-}
+.hero-actions .regional-collect {gap:8px;border-color:#4c89a7}
+.regional-collect img {display:block;width:62px;height:25px;object-fit:cover;border-radius:5px}
 @media(max-width:680px) {
   main>.hero {padding:15px;margin-bottom:12px}
   main>.hero .brand {margin-bottom:12px;gap:10px}
@@ -151,8 +134,8 @@ footer a{color:#94d8ff;text-decoration:none}
   main>.hero .lead {margin-top:8px;font-size:15px;line-height:1.4}
   main>.hero .hero-actions {display:grid;grid-template-columns:1.1fr 1fr;gap:7px;margin-top:12px}
   main>.hero .hero-actions .button {min-height:44px;padding:8px;font-size:14px}
-  .regional-pickup {grid-template-columns:minmax(0,1fr) minmax(66px,28%);grid-template-areas:"copy artwork" "actions actions";gap:7px 10px}
-  .regional-pickup-scene {min-height:46px;object-fit:cover}
+  main>.hero .hero-actions {grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+  .regional-collect img {width:clamp(38px,12vw,52px);height:23px}
 }
 #servicos{margin-top:28px}
 .regional-intro{margin:0 0 14px;color:var(--muted)}
@@ -165,7 +148,7 @@ footer a{color:#94d8ff;text-decoration:none}
 .regional-details{margin-top:auto;padding:4px 12px 11px;color:#98dfff;font-size:14px;text-underline-offset:3px}
 .regional-more{margin:15px 0 0;color:var(--muted)}
 .regional-more a{color:#98dfff;text-underline-offset:3px}
-.regional-grid a:focus-visible,.regional-pickup a:focus-visible{outline:2px solid #8edfff;outline-offset:-3px}
+.regional-grid a:focus-visible,.regional-collect:focus-visible{outline:2px solid #8edfff;outline-offset:-3px}
 .regional-visit-map{align-self:center;justify-self:end}
 .regional-dialog{box-sizing:border-box;width:min(460px,calc(100% - 28px));padding:20px;border:1px solid #479bc7;border-radius:18px;background:#102438;color:#f0f8ff;box-shadow:0 14px 45px #0009}
 .regional-dialog::backdrop{background:#020812ba}
@@ -189,7 +172,7 @@ footer a{color:#94d8ff;text-decoration:none}
 <body><div class="wrap">
 <nav class="top" aria-label="Navegação principal">
   <a href="/">← Página inicial</a>
-  <span class="regional-links"><a href="#servicos">Serviços</a><a href="#coleta">Coleta</a><a href="#endereco">A loja</a></span>
+  <span class="regional-links"><a href="#endereco">A loja</a></span>
 </nav>
 <main>
 <section class="hero" aria-labelledby="page-title"><div class="neon-edge" aria-hidden="true"></div><div class="chip-glow" aria-hidden="true"></div><svg class="circuit-light" viewBox="0 0 1000 350" preserveAspectRatio="none" aria-hidden="true"><path d="M0 80H180L260 160H420M1000 260H850L780 190H700"/><path d="M0 280H160L240 200H400M1000 70H880L810 140H730"/></svg>
@@ -199,19 +182,8 @@ footer a{color:#94d8ff;text-decoration:none}
 <p class="lead">Atendimento na loja em Taiúva ou coleta no seu endereço.</p>
 <div class="hero-actions">
   <a class="button hero-cta" href="#servicos">Ver serviços</a>
-  <a class="button secondary" href="#coleta">Pedir coleta</a>
+  <a class="button secondary regional-collect" id="coleta" href="/?entrega=1&amp;cidade=Taquaral&amp;tipo=reparo"><img src="/rafcell-coleta-animada.svg?v=2" alt="" width="62" height="25">Pedir coleta</a>
 </div>
-</section>
-<section class="regional-pickup" id="coleta" aria-labelledby="coleta-titulo">
-  <div class="regional-pickup-copy">
-    <h2 id="coleta-titulo">Coleta em Taquaral</h2>
-    <p>Buscamos e devolvemos seu celular. Combine o frete pelo WhatsApp.</p>
-  </div>
-  <div class="regional-pickup-links">
-    <a class="button green" href="/?entrega=1&amp;cidade=Taquaral">Solicitar coleta</a>
-    <a class="pickup-accessories" href="/?entrega=1&amp;cidade=Taquaral&amp;tipo=acessorio">Entrega de acessórios</a>
-  </div>
-  <img class="regional-pickup-scene" src="/rafcell-coleta-animada.svg?v=2" alt="" width="320" height="120">
 </section>
 <section class="content" id="servicos" aria-labelledby="services-title">
   <h2 id="services-title">Qual serviço você precisa?</h2>
@@ -253,9 +225,9 @@ footer a{color:#94d8ff;text-decoration:none}
   <a class="regional-details" href="/servicos/reparo-de-software/" aria-label="Detalhes de reparo de software">Ver detalhes</a>
 </li>
 <li style="--regional-photo:url('/service-assets/coleta-e-entrega.webp')">
-  <a class="regional-service" href="/?entrega=1&amp;cidade=Taquaral"><strong>Coleta e entrega</strong></a>
-  <p>Combine a retirada ou a entrega de acessórios.</p>
-  <a class="regional-details" href="/servicos/coleta-e-entrega/" aria-label="Detalhes de coleta e entrega">Ver detalhes</a>
+  <a class="regional-service" href="/?entrega=1&amp;cidade=Taquaral&amp;tipo=acessorio"><strong>Entrega de acessórios</strong></a>
+  <p>Peça cabos, carregadores e outros acessórios.</p>
+  <a class="regional-details" href="/servicos/coleta-e-entrega/" aria-label="Como funciona a entrega de acessórios">Como funciona</a>
 </li>
   </ul>
   <p class="regional-more">Outro defeito? <a href="/?agendar=celular-que-nao-liga" data-service="celular-que-nao-liga">Solicitar diagnóstico técnico</a>.</p>
