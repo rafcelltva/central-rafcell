@@ -65,7 +65,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v3'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -672,14 +672,14 @@ function mergeSupplierQuotes(options,fallback,priceFor,admin,keepScreenTechnolog
     tiers.add(key);
   }
 }
-async function review(env, brand, entered, origin, admin) {
+async function review(env, brand, entered, origin, admin, catalogOnly=false) {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);if(!device)return {state:'model-unverified',options:[]};
   const model=device.name;
   const stem=networkStem(model), base=stem||matchModel(brand,model);
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,3);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
-  const up=admin?upMarket(brand,model,device.codes,'tela'):null;
+  const up=admin&&!catalogOnly?upMarket(brand,model,device.codes,'tela'):null;
   const mercado=admin?mercadoSupplier(env,'screen',brand,model,device.codes,context.rows):null;
   const [suppliers,market]=await Promise.all([
     Promise.allSettled([...new Set([search,...codes])].map(term=>supplierPage(brand,term))),
@@ -726,7 +726,7 @@ async function review(env, brand, entered, origin, admin) {
     const reference=matchingReference(item.tier,offers);
     return {reference,price:suggestedPrice(item.cost,matchingScreenPrice(item,offers))??suggestedPrice(item.cost)};
   },admin,admin);
-  const marketSummary=admin?await screenBatteryMarketSummary(await up,offers,marketUrl,
+  const marketSummary=admin&&!catalogOnly?await screenBatteryMarketSummary(await up,offers,marketUrl,
     market.status==='fulfilled',brand,model,'tela'):{};
   if(admin) {
     const {options:marketplace, ...mercadoLivre}=await mercado;
@@ -1062,7 +1062,7 @@ async function intermediateReleaseYear(brand,device){
   releaseYearCache.set(key,{year,expiry:Date.now()+(year?86400000:1800000)});
   return year;
 }
-async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=false) {
+async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=false,catalogOnly=false) {
   const context={rows:[]},device=await canonicalModel(env,brand,entered,origin,context);
   if(!device)return {state:'model-unverified',options:[]};
   const model=device.name,batteryAddon=batteryAddonFor(brand,model),base=networkStem(model)||matchModel(brand,model);
@@ -1073,7 +1073,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
   const terms=[...new Set([base,...codeSearch,...knownCodes].map(term=>'BATERIA '+term))];
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const deviceTier=batteryDeviceTier(brand,model);
-  const up=admin?upMarket(brand,model,device.codes,'bateria'):null;
+  const up=admin&&!catalogOnly?upMarket(brand,model,device.codes,'bateria'):null;
   const mercado=admin?mercadoSupplier(env,'battery',brand,model,device.codes,context.rows):null;
   const [suppliers,market,releaseYear]=await Promise.all([
     Promise.all(terms.map(batteryCatalogRows)),
@@ -1138,7 +1138,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
     const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
     return {price,reference,...(admin&&price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})};
   },admin);
-  const marketSummary=admin?await screenBatteryMarketSummary(await up,offers,marketUrl,
+  const marketSummary=admin&&!catalogOnly?await screenBatteryMarketSummary(await up,offers,marketUrl,
     market.status==='fulfilled',brand,model,'bateria'):{};
   if(admin) {
     const {options:marketplace, ...mercadoLivre}=await mercado;
@@ -1189,7 +1189,7 @@ async function adminAuthorization(env, token, origin) {
   } catch { return 'unavailable'; }
 }
 // A referência pública muda se a peça, o custo ou a estimativa mudar.
-async function publicScreenOption(brand, model, option) {
+export async function publicScreenOption(brand, model, option) {
   const {tier,label,price,available,frame,shared}=option;
   const confirmed=option.pending===true||(!option.versionUnconfirmed&&Number.isFinite(price)&&price>0);
   let quoteId=null;
@@ -1199,6 +1199,36 @@ async function publicScreenOption(brand, model, option) {
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
   return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId,...(option.pending?{pending:true}:{})};
+}
+// A short-lived server-side snapshot keeps both views on the same catalog.
+// It is never returned directly to an unauthenticated request.
+const repairCatalogMemory=new Map();
+export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
+  const key=new URL('/__rafcell_internal_catalog_v3',origin);
+  key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
+  const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
+  if(saved && saved.expires>now)return await saved.value;
+  const value=(async()=>{
+    const cache=globalThis.caches?.default;
+    if(cache)try {
+      const hit=await cache.match(new Request(id));
+      if(hit)return await hit.json();
+    }catch{}
+    const result=await load();
+    if(result?.state==='ok' && cache)try {
+      await cache.put(new Request(id),new Response(JSON.stringify(result),{
+        headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=180'}
+      }));
+    }catch{}
+    return result;
+  })();
+  if(repairCatalogMemory.size>=100)repairCatalogMemory.delete(repairCatalogMemory.keys().next().value);
+  repairCatalogMemory.set(id,{expires:now+180000,value});
+  try {
+    const result=await value;
+    if(result?.state!=='ok')repairCatalogMemory.delete(id);
+    return result;
+  }catch(error){repairCatalogMemory.delete(id);throw error;}
 }
 export async function handleScreenQuote(request,env) {
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
@@ -1224,10 +1254,12 @@ export async function handleScreenQuote(request,env) {
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!model||model.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(model))return json({state:'invalid',options:[]},400);
   try {
-    const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode,admin):await review(env,brand,model,u.origin,admin);
+    // Both views select from the same catalog. Public responses are sanitized below.
+    const result=await sharedRepairCatalog(battery?'battery':'screen',brand,model,selectedCode,u.origin,
+      ()=>battery?reviewBattery(env,brand,model,u.origin,selectedCode,true,false):review(env,brand,model,u.origin,true,false));
     if(admin) {
       if(result.state!=='ok')return json(result);
-      const options=await adminShipping(result.options,env);
+      const options=await adminShipping(result.options.map(option=>({...option})),env);
       if(!battery)for(const option of options)option.marketSelection=screenMarketSelection(option,result.marketReferences||[]);
       return json({...result,...assessAdminParts(options,battery?'battery':'screen',brand,result.model)});
     }
@@ -1538,7 +1570,28 @@ export async function handleChargeQuote(request,env,admin=false) {
     .replace(/\b([A-Z]{1,3})\s*\((\d{1,3})\)/gi,'$1$2').replace(/\(((?:19|20)\d{2})\)/g,'$1').trim();
   if(!Object.hasOwn(BRANDS,brand)||!entered||entered.length>75||! /^[\p{L}\p{N} .+()/_-]+$/u.test(entered))return json({state:'invalid',options:[]},400);
   try {
-    const context={rows:[],charge:true},device=await canonicalModel(env,brand,entered,u.origin,context);
+    const result=await sharedRepairCatalog('charge',brand,entered,'',u.origin,async()=>{
+      const response=await chargeCatalog(env,brand,entered,u.origin);
+      return await response.json();
+    });
+    if(result.state!=='ok')return json({state:result.state,options:[]});
+    if(admin)return json({...result,...assessAdminParts(await adminShipping(result.options,env),'charge',brand,result.model)});
+    const publicOptions=await Promise.all(result.options.map(async o=>({
+      ...await publicScreenOption(brand,result.model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
+      ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
+      ...(o.referenceRange?{referenceRange:o.referenceRange,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
+      ...(o.serviceRange?{serviceRange:o.serviceRange}:{}),
+      ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
+      ...(o.branches?{branches:o.branches}:{})
+    })));
+    return json({state:result.state,options:publicOptions,portType:result.portType,
+      marketStatus:result.marketStatus,checkedAt:result.checkedAt});
+  }catch{return json({state:'internal-unavailable',options:[]});}
+}
+async function chargeCatalog(env,brand,entered,origin) {
+  const admin=true;
+  try {
+    const context={rows:[],charge:true},device=await canonicalModel(env,brand,entered,origin,context);
     if(!device)return json({state:'model-unverified',options:[]});
     const model=chargeDeviceName(device.name);
     const embeddedCode=device.name.match(/\(([A-Z]{2}\d{3}[A-Z]{2})\)\s*$/i)?.[1];
@@ -1553,10 +1606,10 @@ export async function handleChargeQuote(request,env,admin=false) {
       'PLACA CARGA '+stem,'SUBPLACA '+stem,'CONECTOR CARGA '+stem,
       ...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const up=admin?upMarket(brand,model,deviceCodes,'carga'):null;
-    const mercado=admin?mercadoSupplier(env,'charge',brand,model,deviceCodes,context.rows):null;
+    const mercado=mercadoSupplier(env,'charge',brand,model,deviceCodes,context.rows);
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
-      admin||brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
+      brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
     ]);
     const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
     const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
@@ -1570,7 +1623,7 @@ export async function handleChargeQuote(request,env,admin=false) {
     const chargeKind=row=>isLooseChargeConnector(row.description)?'conector':
       isOriginalChargeBoard(row.description)?'subplaca-original':'subplaca-paralela';
     const chargeKinds=['conector','subplaca-original','subplaca-paralela'];
-    const fallbackPromise=admin?x3Fallback('charge',brand,model,deviceCodes,context.rows,new Set(chargeKinds)):null;
+    const fallbackPromise=x3Fallback('charge',brand,model,deviceCodes,context.rows,new Set(chargeKinds));
     await addMaxBranchStock([...connectors,...boards],chargeKind,chargeKinds);
     connectors.sort(supplierRowOrder);
     boards.sort(supplierRowOrder);
@@ -1582,8 +1635,8 @@ export async function handleChargeQuote(request,env,admin=false) {
     const connectorPrice=connector&&stocked(connector)&&!connector.version.unconfirmed?
       chargePrice(connector.cost,tier,hint):null;
     const laborRange=chargeLaborRange(tier,hint);
-    const connectorReference=admin&&connector?chargePrice(connector.cost,tier,hint||explicitChargePort(connector.description)):null;
-    const connectorRange=connector&&(admin||stocked(connector)&&!connector.version.unconfirmed)?
+    const connectorReference=connector?chargePrice(connector.cost,tier,hint||explicitChargePort(connector.description)):null;
+    const connectorRange=connector&&(stocked(connector)&&!connector.version.unconfirmed)?
       connectorReferenceRange(connector.cost,tier,hint||explicitChargePort(connector.description)):null;
     const options=[{
       tier:'Conector',label:'Troca do conector mantendo a subplaca',price:connectorPrice,
@@ -1592,7 +1645,7 @@ export async function handleChargeQuote(request,env,admin=false) {
       stockStatus:connector&&!stocked(connector)?'out-of-stock':!connector&&valid.length?'not-listed':null,
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
       ...(connector?{source:'Maxcell',branches:connector.branches,imageUrl:connector.imageUrl}:{}),
-      ...(admin&&connector?.version.unconfirmed?{versionUnconfirmed:true}:{}),
+      ...(connector?.version.unconfirmed?{versionUnconfirmed:true}:{}),
       ...(!Number.isFinite(connectorPrice)&&Number.isFinite(connectorReference)?{referencePrice:connectorReference}:{}),
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
       ...(!Number.isFinite(connectorPrice)&&!startingPrice&&connectorRange?
@@ -1625,19 +1678,19 @@ export async function handleChargeQuote(request,env,admin=false) {
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description));
     const availableOriginals=originals.filter(r=>!r.version.unconfirmed&&stocked(r));
-    const originalOptions=admin?originals:availableOriginals;
+    const originalOptions=originals;
     for(const {row,mark} of chargeBoardGroups(originalOptions,brand,model)) {
       const estimate=chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       const price=stocked(row)&&!row.version.unconfirmed?estimate:null;
       options.push({tier:'Original informada',label:'Com subplaca original informada'+(mark?' · marcação '+mark:''),
         price,available:stocked(row),frame:false,shared:row.version.unconfirmed||row.version.shared||!!mark,
         versionUnconfirmed:row.version.unconfirmed,pending:!Number.isFinite(price),
-        ...(admin&&price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
-        ...(admin&&!Number.isFinite(estimate)?{referenceRange:chargeReferenceRange(row.cost,tier,hint||explicitChargePort(row.description))}:{}),
+        ...(price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
+        ...(!Number.isFinite(estimate)?{referenceRange:chargeReferenceRange(row.cost,tier,hint||explicitChargePort(row.description))}:{}),
         cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl,...(mark?{marking:mark}:{})});
     }
     if(!originalOptions.length) {
-      const original=market.offer;
+      const original=null;
       const originalPrice=original?chargeBoardPrice(original.price,tier,hint||explicitChargePort(original.title)):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
         available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),
@@ -1653,19 +1706,19 @@ export async function handleChargeQuote(request,env,admin=false) {
     const loose=fallback.find(o=>o.key==='conector');
     if(loose) {
       const port=hint||explicitChargePort(loose.description),price=chargePrice(loose.cost,tier,port);
-      if(admin||Number.isFinite(price)) {
+      if(Number.isFinite(price)) {
         const offer={...loose,tier:'Conector',label:'Troca do conector mantendo a subplaca',
           price,available:true,frame:false,pending:!Number.isFinite(price),kind:'conector',stockStatus:null};
-        if(admin&&options[0].source)options.push(offer);
+        if(options[0].source)options.push(offer);
         else options[0]=offer;
       }
     }
     for(const key of ['subplaca-paralela','subplaca-original']) {
       const item=fallback.find(o=>o.key===key);if(!item)continue;
       const price=chargeBoardPrice(item.cost,tier,hint||explicitChargePort(item.description));
-      if(!admin&&!Number.isFinite(price))continue;
+      if(!Number.isFinite(price))continue;
       for(let i=options.length-1;i>0;i--) {
-        if(options[i].kind===key&&(!admin||!options[i].source))options.splice(i,1);
+        if(options[i].kind===key&&!options[i].source)options.splice(i,1);
       }
       const mark=chargeBoardMark(item.description,brand,model);
       options.push({...item,tier:key==='subplaca-original'?'Original informada':'Paralela',
@@ -1674,9 +1727,9 @@ export async function handleChargeQuote(request,env,admin=false) {
     }
     const marketSummary=admin?serviceMarketSummary(await up):{};
     let marketplaceCount=0;
-    if(admin) {
+    {
       const {options:marketplace, ...mercadoLivre}=await mercado;
-      marketSummary.mercadoLivre=mercadoLivre;
+      if(admin)marketSummary.mercadoLivre=mercadoLivre;
       for(const item of marketplace) {
         const port=hint||explicitChargePort(item.description);
         const direct=item.kind==='conector';
@@ -1692,16 +1745,7 @@ export async function handleChargeQuote(request,env,admin=false) {
     if(!valid.length&&!market.offer&&!fallback.length&&!marketplaceCount&&!Number.isFinite(startingPrice))
       return json({state:'supplier-unavailable',options:[],...marketSummary});
     const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
-    if(admin)return json({state:'ok',model,...assessAdminParts(await adminShipping(options,env),'charge',brand,model),portType,...marketSummary,checkedAt:new Date().toISOString()});
-    const publicOptions=await Promise.all(options.map(async o=>({
-      ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
-      ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
-      ...(o.referenceRange?{referenceRange:o.referenceRange,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
-      ...(o.serviceRange?{serviceRange:o.serviceRange}:{}),
-      ...(o.marking?{marking:o.marking}:{}),...(o.stockStatus?{stockStatus:o.stockStatus}:{}),
-      ...(o.branches?{branches:o.branches}:{})
-    })));
-    return json({state:'ok',options:publicOptions,portType,
+    return json({state:'ok',model,options,portType,...marketSummary,
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
@@ -1880,4 +1924,5 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
     return checked.filter(Boolean).sort((a,b)=>techRank(b.description)-techRank(a.description)||Number(b.frame)-Number(a.frame)||a.cost-b.cost);
   }catch{return [];}
 }
+
 
