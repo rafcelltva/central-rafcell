@@ -418,9 +418,11 @@ async function canonicalModel(env, brand, entered, origin, context=null) {
 const screenTiers=['Original informada','Super Premium','Premium','Econômica','Compatível'];
 const batteryTiers=['Original informada','Premium','Compatível'];
 const quoteReady=option=>option.available&&!option.versionUnconfirmed&&Number.isFinite(option.price);
+const quotedPriceOrder=(a,b)=>Number(b.tier==='Original informada')-Number(a.tier==='Original informada')||
+  (b.price??-1)-(a.price??-1);
 const quoteOrder=(a,b)=>Number(quoteReady(b))-Number(quoteReady(a))||
   Number(b.available)-Number(a.available)||Number(a.versionUnconfirmed)-Number(b.versionUnconfirmed)||
-  Number(b.tier==='Original informada')-Number(a.tier==='Original informada')||(b.price??-1)-(a.price??-1);
+  quotedPriceOrder(a,b);
 const stocked=row=>row.stock>0||!!row.branches?.length;
 function supplierRowOrder(a,b) {
   return Number(stocked(b)&&!b.version.unconfirmed)-Number(stocked(a)&&!a.version.unconfirmed)||
@@ -489,7 +491,7 @@ async function review(env, brand, entered, origin, admin) {
       variants.add(variant);
       const reference=matchingReference(tier,offers);
       const estimate=suggestedPrice(row.cost,reference)??suggestedPrice(row.cost);
-      const price=stocked(row)&&!row.version.unconfirmed?estimate:null;
+      const price=!row.version.unconfirmed&&(stocked(row)||!admin)?estimate:null;
       const label=variant==='Premium OLED'&&/\bAMOLED\b/.test(row.description)?'Premium AMOLED':variant;
       options.push({tier,...(label!==tier?{label}:{}),price,available:stocked(row),frame:hasScreenFrame(row.description),
         shared:row.version.unconfirmed||row.version.shared||row.shared,versionUnconfirmed:row.version.unconfirmed,
@@ -508,7 +510,10 @@ async function review(env, brand, entered, origin, admin) {
     return {state:'supplier-unavailable',detail,options:[]};
   }
   options.sort(quoteOrder);
-  if(!admin)options.splice(3);
+  if(!admin) {
+    options.splice(3);
+    options.sort((a,b)=>quotedPriceOrder(a,b)||screenTiers.indexOf(a.tier)-screenTiers.indexOf(b.tier));
+  }
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
   return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
