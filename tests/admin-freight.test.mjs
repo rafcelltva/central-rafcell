@@ -24,6 +24,8 @@ test('usa a variante correta da X3 e respeita o CEP e os prazos devolvidos pelas
   assert.equal(parseX3Product(x3Page.replace('SKU-09999','SKU-05533')).shippingProductId,undefined);
   assert.equal(parseX3Shipping(x3Rates).lowest.price,19.85);
   assert.equal(parseX3Shipping(x3Rates).fastest.days,7);
+  assert.deepEqual(parseX3Shipping([...x3Rates,{name:'Expresso',price:24.90,deliveryTime:'8'}])
+    .quickest.map(rate=>[rate.name,rate.days]),[['J&T Standard',7],['Expresso',8]]);
   assert.equal(parseMercadoShipping(mercadoRates).lowest.price,15);
   assert.equal(parseMercadoShipping(mercadoRates).fastest.date,'2026-12-29');
   assert.equal(parseMercadoShipping({...mercadoRates,destination:{zip_code:'14000000'}}).status,'unavailable');

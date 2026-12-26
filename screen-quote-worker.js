@@ -395,7 +395,7 @@ const upServiceNames={
   bateria:/^TROCA (?:DA|DE|DO) BATERIA\b/,
   carga:/^TROCA (?:DA|DE|DO) (?:CONECTOR|SUBPLACA|PLACA)(?: DE)? CARGA\b/
 };
-export function parseUpReferences(products,brand,model,codes,service) {
+export function parseUpReferences(products,brand,model,codes,service,includeRelated=false) {
   if(!Array.isArray(products)||!Object.hasOwn(upServiceNames,service)||!Object.hasOwn(BRANDS,brand))return [];
   const base=networkStem(model)||matchModel(brand,model);
   const refs=[];
@@ -406,7 +406,11 @@ export function parseUpReferences(products,brand,model,codes,service) {
     const title=norm(name);
     if(!upServiceNames[service].test(title)||Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(title)))continue;
     const version=supplierMatch(brand,model,title,codes);
-    if(version.unconfirmed||!matchesModel(version.description,base,codes))continue;
+    const exact=!version.unconfirmed&&matchesModel(version.description,base,codes);
+    const stem=networkStem(model);
+    const related=!exact&&includeRelated&&stem&&!version.conflicting&&matchesModel(
+      title.replace(new RegExp('((?:^| )'+esc(stem)+') (?:4G|5G)(?= |$)','g'),'$1'),stem);
+    if(!exact&&!related)continue;
     const price=Number(product.prices.price)/100;
     if(price<50||price>10000)continue;
     let url;
@@ -415,7 +419,7 @@ export function parseUpReferences(products,brand,model,codes,service) {
     const serviceKind=service==='carga'?(
       /\b(?:PLACA|SUBPLACA)\b/.test(title+' '+norm(url.pathname))?'subplaca':'conector'):undefined;
     refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,serviceKind,
-      quality:publishedQuality(name),startingAt:product.type==='variable'});
+      quality:publishedQuality(name),startingAt:product.type==='variable',...(!exact?{versionUnconfirmed:true}:{})});
   }
   return refs;
 }
@@ -428,17 +432,33 @@ async function upMarket(brand,model,codes,service) {
     const response=await fetch(query.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
       headers:{Accept:'application/json'}});
     const products=JSON.parse(await readLimited(response,500000));
-    return {ok:true,references:parseUpReferences(products,brand,model,codes,service)};
+    return {ok:true,references:parseUpReferences(products,brand,model,codes,service,true)};
   } catch { return {ok:false,references:[]}; }
 }
-function serviceMarketSummary(up,consertoOffers=[],consertoUrl=null,consertoAvailable=false) {
-  const conserto=consertoOffers.map(offer=>({source:'Conserto Mania',
-    title:offer.name||'Serviço publicado',price:offer.price,url:consertoUrl,
+function consertoReferences(offers,url,versionUnconfirmed=false) {
+  return offers.map(offer=>({source:'Conserto Mania',
+    title:offer.name||'Serviço publicado',price:offer.price,url,
     quality:publishedQuality(offer.name),
-    startingAt:/\b(?:VALOR INICIAL|A PARTIR DE)\b/.test(offer.name+' '+offer.description)}));
-  const distinct=new Map([...up.references,...conserto].map(ref=>[ref.source+'|'+ref.title+'|'+ref.price,ref]));
-  const marketReferences=[...distinct.values()].sort((a,b)=>a.price-b.price).slice(0,8);
+    startingAt:/\b(?:VALOR INICIAL|A PARTIR DE)\b/.test(offer.name+' '+offer.description),
+    ...(versionUnconfirmed?{versionUnconfirmed:true}:{})}));
+}
+function serviceMarketSummary(up,consertoOffers=[],consertoUrl=null,consertoAvailable=false,related=[]) {
+  const refs=[...up.references,...consertoReferences(consertoOffers,consertoUrl),...related];
+  const distinct=new Map(refs.map(ref=>[ref.source+'|'+ref.title+'|'+ref.price,ref]));
+  const marketReferences=[...distinct.values()].sort((a,b)=>Number(!!a.versionUnconfirmed)-Number(!!b.versionUnconfirmed)||a.price-b.price).slice(0,8);
   return {marketReferences,marketStatus:marketReferences.length?'matched':up.ok||consertoAvailable?'no-match':'unavailable'};
+}
+async function screenBatteryMarketSummary(up,offers,marketUrl,marketAvailable,brand,model,service) {
+  const family=networkStem(model);
+  let related=[];
+  if(family&&!offers.length&&!up.references.some(reference=>!reference.versionUnconfirmed)) {
+    const url=MARKET+'troca-de-'+service+'-'+slugFor(brand,family);
+    try {
+      const html=await publicPage(url,3500);
+      related=consertoReferences(parseMarket(html,brand,family,service),url,true);
+    } catch {}
+  }
+  return serviceMarketSummary(up,offers,marketUrl,marketAvailable,related);
 }
 async function canonicalModel(env, brand, entered, origin, context=null) {
   entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
@@ -488,6 +508,8 @@ const verifiedFactoryDisplays={
     [['S20 FE 5G'],'OLED','Super AMOLED','https://www.samsung.com/ie/business/smartphones/galaxy-s/galaxy-s20-fe-sm-g781-5g-sm-g781bzwdeua/'],
     [['A06','A06 4G'],'LCD','PLS LCD','https://www.samsung.com/br/smartphones/galaxy-a/galaxy-a06-light-green-128gb-sm-a065mlggzto/'],
     [['A06 5G'],'LCD','PLS LCD','https://www.samsung.com/ae/smartphones/galaxy-a/galaxy-a06-5g-black-128gb-sm-a066ezkvmea/'],
+    [['A07','A07 4G'],'LCD','PLS LCD','https://www.samsung.com/br/smartphones/galaxy-a/galaxy-a07-green-128gb-sm-a075mzggzto/'],
+    [['A07 5G'],'LCD','PLS LCD','https://www.samsung.com/br/smartphones/galaxy-a/galaxy-a07-5g-black-128gb-sm-a076mzkbzto/'],
     [['A13','A13 4G'],'LCD','PLS LCD','https://www.samsung.com/ie/business/smartphones/galaxy-a/galaxy-a13-black-64gb-sm-a135fzkveub/'],
     [['A13 5G'],'LCD','PLS LCD','https://www.samsung.com/ph/smartphones/galaxy-a/galaxy-a13-5g-awesome-black-128gb-sm-a136bzkhphl/'],
     [['A14','A14 4G'],'LCD','PLS LCD','https://www.samsung.com/ae/business/smartphones/galaxy-a/galaxy-a14-blackmist-128gb-sm-a145pzkhmea/'],
@@ -659,7 +681,8 @@ async function review(env, brand, entered, origin, admin) {
     const reference=matchingReference(item.tier,offers);
     return {reference,price:suggestedPrice(item.cost,reference)??suggestedPrice(item.cost)};
   },admin,admin);
-  const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
+  const marketSummary=admin?await screenBatteryMarketSummary(await up,offers,marketUrl,
+    market.status==='fulfilled',brand,model,'tela'):{};
   if(admin) {
     const {options:marketplace, ...mercadoLivre}=await mercado;
     marketSummary.mercadoLivre=mercadoLivre;
@@ -1070,7 +1093,8 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
     const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
     return {price,reference,...(admin&&price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})};
   },admin);
-  const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
+  const marketSummary=admin?await screenBatteryMarketSummary(await up,offers,marketUrl,
+    market.status==='fulfilled',brand,model,'bateria'):{};
   if(admin) {
     const {options:marketplace, ...mercadoLivre}=await mercado;
     marketSummary.mercadoLivre=mercadoLivre;
@@ -1312,7 +1336,11 @@ export function parseX3Shipping(data) {
        (entry.erro!=null&&!['0',0,false].includes(entry.erro)))return [];
     return [{name:String(entry.name).slice(0,64),price,days:Number(days)}];
   });
-  return summarizeShipping(rates);
+  const shipping=summarizeShipping(rates);
+  if(shipping.status!=='quoted')return shipping;
+  const distinct=new Map(rates.map(rate=>[norm(rate.name)+'|'+rate.days+'|'+rate.price,rate]));
+  const quickest=[...distinct.values()].sort((a,b)=>a.days-b.days||a.price-b.price).slice(0,2);
+  return {...shipping,quickest};
 }
 export function parseMercadoShipping(data) {
   if(!Array.isArray(data?.options))return noShipping;

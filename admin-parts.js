@@ -190,8 +190,10 @@
       if (service !== 'charge') return true;
       return item.serviceKind === (option.kind === 'conector' ? 'conector' : 'subplaca');
     });
-    return candidates.find(item => item.quality === option.tier) ||
-      candidates.find(item => !item.quality) || candidates[0];
+    const exact = candidates.filter(item => !item.versionUnconfirmed);
+    return exact.find(item => item.quality === option.tier) ||
+      exact.find(item => !item.quality) || exact[0] ||
+      candidates.find(item => item.quality === option.tier) || candidates[0];
   }
   function renderMercadoSearch(data, service, device) {
     const marketplace = data.mercadoLivre;
@@ -227,8 +229,12 @@
     if (!option.shipping) return;
     const shipping = el('div', null, 'ap-part-shipping');
     shipping.append(el('strong', 'Frete para ' + destination));
-    const {lowest, fastest, status} = option.shipping;
-    if (lowest) {
+    const {lowest, fastest, quickest, status} = option.shipping;
+    if (option.source === 'X3 Distribuidora' && quickest?.length) {
+      quickest.forEach((rate, index) => shipping.append(el('div', (index + 1) +
+        'º mais rápido · ' + shippingRateText(rate))));
+      if (positive(option.cost)) shipping.append(el('small', 'Peça + frete mais rápido · ' + money(option.cost + quickest[0].price)));
+    } else if (lowest) {
       shipping.append(el('div', (fastest ? 'Mais econômico · ' : '') + shippingRateText(lowest)));
       if (fastest) shipping.append(el('div', 'Mais rápido · ' + shippingRateText(fastest)));
       if (positive(option.cost)) shipping.append(el('small', 'Peça + frete ' +
@@ -272,12 +278,14 @@
       if (reference.quality && reference.quality !== option.tier)
         market.append(el('small', 'Outra categoria · ' + reference.quality));
       if (!reference.quality) market.append(el('small', 'Categoria não informada'));
+      if (reference.versionUnconfirmed)
+        market.append(el('small', 'Referência da linha. Versão do aparelho a confirmar.','ap-reference-warning'));
     } else {
       market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado para esta opção nas fontes consultadas.'));
     }
     columns.append(rafcell, market);
     card.append(columns);
-    if (!estimate.value || !reference) return;
+    if (!estimate.value || !reference || reference.versionUnconfirmed) return;
     const maximum = Math.max(estimate.value,reference.price);
     for (const [column,value] of [[rafcell,estimate.value],[market,reference.price]]) {
       const track = el('div', null, 'ap-card-price-track');
@@ -300,7 +308,25 @@
     best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
     connector:'Melhor opção para conector', board:'Melhor opção para subplaca'
   };
-  function renderPartGuide(data, service, options, groups) {
+  function numberVisibleParts(cards, test) {
+    let position = 0;
+    for (const {card, option, number} of cards) {
+      card.hidden = !test(option);
+      if (!card.hidden) number.textContent = (++position) + 'ª opção';
+    }
+  }
+  function optionOrder(a, b) {
+    const bucket = item => {
+      if (item.recommendation === 'best') return 0;
+      if (item.available === true && positive(item.price) && !item.versionUnconfirmed &&
+          !item.pending && item.recommendation !== 'review') return 1;
+      return item.available === true ? 2 : 3;
+    };
+    return bucket(a) - bucket(b) ||
+      (a.qualityPriority ?? Number.MAX_SAFE_INTEGER) - (b.qualityPriority ?? Number.MAX_SAFE_INTEGER) ||
+      Number(a.source !== 'Maxcell') - Number(b.source !== 'Maxcell');
+  }
+  function renderPartGuide(data, service, options, cards) {
     if (!data.partGuide || !options.length) return;
     const guide = el('section', null, 'ap-part-guide');
     const factory = data.partGuide.factoryScreen;
@@ -353,10 +379,7 @@
         button.setAttribute('aria-pressed', String(buttons.length === 0));
         button.addEventListener('click', () => {
           for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
-          for (const {group, cards} of groups) {
-            for (const {card, option} of cards) card.hidden = !test(option);
-            group.hidden = cards.every(({card}) => card.hidden);
-          }
+          numberVisibleParts(cards, test);
         });
         buttons.push(button);
         filters.append(button);
@@ -378,77 +401,67 @@
       renderMercadoSearch(data, requestedService, device);
       return;
     }
-    const options = Array.isArray(data.options) ? data.options : [];
-    const renderedGroups = [];
-    renderPartGuide(data, requestedService, options, renderedGroups);
-    renderMercadoSearch(data, requestedService, device);
+    const options = Array.isArray(data.options) ? [...data.options].sort(optionOrder) : [];
+    const cards = [];
+    renderPartGuide(data, requestedService, options, cards);
     const copyLines = [];
-    const grouped = new Map();
+    const list = el('div', null, 'ap-ranked-options');
     for (const o of options) {
       const source = o.source || 'Fornecedor a confirmar';
-      if (!grouped.has(source)) grouped.set(source, []);
-      grouped.get(source).push(o);
-    }
-    const sourceOrder = [...supplierGroups.map(group => group[0]), ...grouped.keys()];
-    for (const source of new Set(sourceOrder)) {
-      if (!grouped.has(source)) continue;
-      const group = el('section', null, 'ap-supplier');
-      group.dataset.supplier = supplierGroups.find(entry => entry[0] === source)?.[1] || 'pending';
-      const heading = el('h4', null, 'ap-supplier-heading');
+      const card = el('article', null, 'ap-card');
+      const header = el('div', null, 'ap-option-heading');
+      const number = el('strong', null, 'ap-option-number');
+      const provider = el('span', null, 'ap-option-supplier');
+      provider.dataset.supplier = supplierGroups.find(entry => entry[0] === source)?.[1] || 'pending';
       const marker = el('span', null, 'ap-supplier-marker');
       marker.setAttribute('aria-hidden', 'true');
-      heading.append(marker, el('span', source));
-      group.append(heading);
-      const cards = [];
-      const supplierOptions = grouped.get(source).sort((a,b) =>
-        (a.qualityPriority ?? Number.MAX_SAFE_INTEGER) - (b.qualityPriority ?? Number.MAX_SAFE_INTEGER));
-      for (const o of supplierOptions) {
-        const card = el('article', null, 'ap-card');
-        const label = o.label || o.tier || 'Opção';
-        const intro = el('div', null, 'ap-card-intro');
-        const productInfo = el('div');
-        productInfo.append(el('h5', label + (o.frame ? ' · com aro' : '')));
-        if (recommendationLabels[o.recommendation]) {
-          const text = o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
-          const badge = el('span', text, 'ap-recommendation');
-          card.dataset.recommendation = o.recommendation;
-          if (o.recommendation === 'best') {
-            card.id = 'ap-best-option';
-            card.tabIndex = -1;
-          }
-          productInfo.append(badge);
+      provider.append(marker, el('span', source));
+      header.append(number, provider);
+      card.append(header);
+      const label = o.label || o.tier || 'Opção';
+      const intro = el('div', null, 'ap-card-intro');
+      const productInfo = el('div');
+      productInfo.append(el('h4', label + (o.frame ? ' · com aro' : '')));
+      if (recommendationLabels[o.recommendation]) {
+        const text = o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
+        const badge = el('span', text, 'ap-recommendation');
+        card.dataset.recommendation = o.recommendation;
+        if (o.recommendation === 'best') {
+          card.id = 'ap-best-option';
+          card.tabIndex = -1;
         }
-        if (o.qualityPriority) productInfo.append(el('span', o.qualityPriority + 'ª prioridade', 'ap-quality-priority'));
-        if (requestedService === 'screen' && data.partGuide) {
-          const technology = o.technologyFit === 'conflicting' ? 'O anúncio informa tecnologias diferentes para a peça.' :
-            o.screenTechnology ? 'Tela anunciada: ' + o.screenTechnology : 'Tecnologia da peça a confirmar';
-          productInfo.append(el('p', technology + (o.technologyFit === 'different' ? ' · diferente da tela de fábrica' : ''), 'ap-muted'));
-        }
-        intro.append(productInfo);
-        addPartPhoto(intro, o, label);
-        card.append(intro);
-        const estimate = cardEstimate(o, requestedService);
-        const reference = marketForPart(o, requestedService, data.marketReferences);
-        renderCardPrices(card, estimate, reference, o);
-        renderPartShipping(card, o);
-        if (estimate.copy) copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + estimate.text);
-        const details = [];
-        if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
-        if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
-        if (!o.available) details.push('Disponibilidade a confirmar');
-        if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
-        if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
-        if (o.marking) details.push('Marcação: ' + o.marking);
-        if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
-        if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
-        const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
-        if (product) card.append(product);
-        group.append(card);
-        cards.push({card, option:o});
+        productInfo.append(badge);
       }
-      renderedGroups.push({group, cards});
-      result.append(group);
+      if (requestedService === 'screen' && data.partGuide) {
+        const technology = o.technologyFit === 'conflicting' ? 'O anúncio informa tecnologias diferentes para a peça.' :
+          o.screenTechnology ? 'Tela anunciada: ' + o.screenTechnology : 'Tecnologia da peça a confirmar';
+        productInfo.append(el('p', technology + (o.technologyFit === 'different' ? ' · diferente da tela de fábrica' : ''), 'ap-muted'));
+      }
+      intro.append(productInfo);
+      addPartPhoto(intro, o, label);
+      card.append(intro);
+      const estimate = cardEstimate(o, requestedService);
+      const reference = marketForPart(o, requestedService, data.marketReferences);
+      renderCardPrices(card, estimate, reference, o);
+      renderPartShipping(card, o);
+      if (estimate.copy) copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + estimate.text);
+      const details = [];
+      if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
+      if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
+      if (!o.available) details.push('Disponibilidade a confirmar');
+      if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
+      if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
+      if (o.marking) details.push('Marcação: ' + o.marking);
+      if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
+      if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
+      const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
+      if (product) card.append(product);
+      list.append(card);
+      cards.push({card, option:o, number});
     }
+    numberVisibleParts(cards, () => true);
+    result.append(list);
+    renderMercadoSearch(data, requestedService, device);
     if (!options.length) status('Nenhuma opção encontrada.');
     if (data.pricing?.description) status(data.pricing.description);
     status('Confirme peça, disponibilidade e valor antes de fechar o serviço.');

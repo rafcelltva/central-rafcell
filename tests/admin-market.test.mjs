@@ -56,3 +56,30 @@ test('referências extras e fotos estão disponíveis somente na consulta admini
   assert.equal(pub.marketReferences,undefined);
   assert.equal(pub.options[0].imageUrl,undefined);
 });
+
+test('versão 5G usa preço da família apenas como referência indicativa',async t=>{
+  const serviceOffer=JSON.stringify({'@type':'Service',serviceType:'Troca de tela',
+    isRelatedTo:{model:'Samsung Galaxy A07'},offers:{name:'Troca de tela Vivid',price:'310.00',priceCurrency:'BRL'}});
+  t.mock.method(globalThis,'fetch',async input=>{
+    const url=new URL(input);
+    if(url.hostname==='script.google.com')return Response.json({ok:true,duracoes:{'troca de tela':30}});
+    if(url.hostname==='upehelp.com.br')return Response.json([
+      product('Troca de Tela A07 5G (SM-A075M) Original','82095')
+    ]);
+    if(url.hostname==='consultaestoque.app.br')return new Response(
+      '<table><tr><td>45837</td><td>FRONTAL SAMSUNG A07 5G SM A076M COM ARO WEFIX PLS LCD</td><td>R$ 110,00</td><td>1</td></tr></table>');
+    if(url.pathname.endsWith('/troca-de-tela-samsung-a07'))
+      return new Response('<script type="application/ld+json">'+serviceOffer+'</script>');
+    return new Response('',{status:404});
+  });
+  const assets={ASSETS:{fetch:async req=>new URL(req.url).pathname==='/rafcell-config.js'
+    ?new Response('{"agendaApi":"https://script.google.com/macros/s/test/exec"}')
+    :Response.json({samsung:[['Galaxy A07 5G',['SM-A076M']]]})}};
+  const request=new Request('https://rafcell.com.br/api/screen-review',{method:'POST',headers:{Origin:'https://rafcell.com.br'},
+    body:JSON.stringify({token:'local-test-token-123',brand:'Samsung',model:'Galaxy A07 5G'})});
+  const result=await (await handleScreenQuote(request,assets)).json();
+  assert.equal(result.partGuide.factoryScreen.label,'PLS LCD');
+  assert.deepEqual(result.marketReferences.map(r=>[r.source,r.price,r.versionUnconfirmed]),[['Conserto Mania',310,true]]);
+  assert.equal(result.options[0].price,270);
+  assert.equal(result.options[0].reference,null);
+});

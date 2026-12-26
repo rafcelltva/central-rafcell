@@ -21,16 +21,10 @@
 #adminParts .ap-status{min-height:1.4em;color:#b9d9f1}
 #adminParts a{color:#8bd2ff;text-decoration:underline}
 #adminParts [hidden]{display:none!important}
-#adminParts .ap-supplier{--supplier-ink:#b4c6d7;margin:18px 0;border:1px solid #38556e;border-radius:14px;background:#0e1d2c;overflow:hidden}
-#adminParts .ap-supplier[data-supplier="maxcell"]{--supplier-ink:#78cdff}
-#adminParts .ap-supplier[data-supplier="x3"]{--supplier-ink:#8eebbe}
-#adminParts .ap-supplier[data-supplier="mercado"]{--supplier-ink:#f3d58c}
-#adminParts .ap-supplier-heading{display:flex;align-items:center;gap:10px;padding:11px 14px;margin:0;background:#162b3e;color:var(--supplier-ink);font-size:1rem}
 #adminParts .ap-supplier-marker{width:10px;height:10px;flex:none;border-radius:50%;background:currentColor;animation:ap-supplier-pulse .8s ease-out 2}
 @keyframes ap-supplier-pulse{from{box-shadow:0 0 0 0 currentColor}to{box-shadow:0 0 0 7px transparent}}
 @media(prefers-reduced-motion:reduce){#adminParts .ap-supplier-marker{animation:none}}
-#adminParts .ap-supplier .ap-card{margin:10px;display:flow-root}
-#adminParts .ap-card h5{font-size:1.08rem;margin:0 0 7px;color:#f1f7ff}
+#adminParts .ap-card h4{font-size:1.08rem;margin:0 0 7px;color:#f1f7ff}
 #adminParts .ap-photo{width:clamp(64px,22%,108px);height:auto;aspect-ratio:1;object-fit:contain;background:#f5f7fa;border-radius:8px;flex:none}
 #adminParts .ap-part-guide{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
 #adminParts .ap-part-guide h4{margin:0 0 4px}
@@ -44,7 +38,6 @@
 #adminParts .ap-card:focus-visible{outline:2px solid #8ce9be;outline-offset:2px}
 #adminParts .ap-card-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 #adminParts .ap-card-intro>div{min-width:0;overflow-wrap:anywhere}
-#adminParts .ap-quality-priority{display:inline-block;margin:0 0 5px 5px;color:#a9c8e0;font-size:.78rem;font-weight:700}
 #adminParts .ap-card-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
 #adminParts .ap-card-price-column{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px;border:1px solid #38556e;border-radius:9px;background:#142b40;overflow-wrap:anywhere}
 #adminParts .ap-card-price-column>span{font-size:.78rem;color:#c2d8eb}
@@ -65,3 +58,11 @@
 #adminParts .ap-mercado-search h4{margin:0 0 5px}
 #adminParts .ap-mercado-search div{display:flex;flex-wrap:wrap;gap:8px 16px}
 #adminParts .ap-mercado-search small{display:block;margin-top:5px;color:#c1d3e4}
+#adminParts .ap-ranked-options{margin:14px 0}
+#adminParts .ap-option-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px}
+#adminParts .ap-option-number{color:#eaf6ff;font-size:1rem}
+#adminParts .ap-option-supplier{display:inline-flex;align-items:center;gap:7px;color:#b4c6d7;font-size:.87rem;font-weight:700}
+#adminParts .ap-option-supplier[data-supplier="maxcell"]{color:#78cdff}
+#adminParts .ap-option-supplier[data-supplier="x3"]{color:#8eebbe}
+#adminParts .ap-option-supplier[data-supplier="mercado"]{color:#f3d58c}
+#adminParts .ap-card-price-column .ap-reference-warning{color:#ffe0a2}
