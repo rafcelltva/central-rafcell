@@ -52,3 +52,13 @@
 #adminParts .ap-comparison-delta{font-size:1.08rem;font-weight:700}
 #adminParts .ap-comparison-delta[data-direction="below"]{color:#a1ecc4}
 #adminParts .ap-comparison-delta[data-direction="above"]{color:#ffc49d}
+#adminParts .ap-part-guide{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
+#adminParts .ap-part-guide h4{margin:0 0 4px}
+#adminParts .ap-part-filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#adminParts .ap-part-filters button{padding:6px 9px;font-size:.84rem}
+#adminParts .ap-recommendation{display:inline-block;border:1px solid #556e84;border-radius:999px;background:#213548;color:#dceaf7;font-size:.8rem;font-weight:700;padding:4px 8px;margin:0 0 5px}
+#adminParts .ap-card[data-recommendation="best"]{border-color:#62d9a8}
+#adminParts .ap-card[data-recommendation="best"] .ap-recommendation,#adminParts .ap-card[data-recommendation="connector"] .ap-recommendation,#adminParts .ap-card[data-recommendation="board"] .ap-recommendation{background:#164336;color:#b7f5d5;border-color:#579f81}
+#adminParts .ap-card[data-recommendation="alternative"] .ap-recommendation{background:#193d5c;color:#b8e3ff;border-color:#5789a9}
+#adminParts .ap-card[data-recommendation="review"] .ap-recommendation{background:#3b3020;color:#ffe0a2;border-color:#826b43}
+#adminParts .ap-card:focus-visible{outline:2px solid #8ce9be;outline-offset:2px}

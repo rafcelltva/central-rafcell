@@ -280,6 +280,74 @@
     updateComparison();
     result.append(section);
   }
+  const recommendationLabels = {
+    best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
+    connector:'Melhor opção para conector', board:'Melhor opção para subplaca'
+  };
+  function renderPartGuide(data, service, options, groups) {
+    if (!data.partGuide || !options.length) return;
+    const guide = el('section', null, 'ap-part-guide');
+    const factory = data.partGuide.factoryScreen;
+    if (service === 'screen') {
+      guide.append(el('h4', factory ? 'Tela de fábrica · ' + factory.label : 'Tela de fábrica a confirmar'));
+      if (factory) {
+        const link = sourceLink(factory.sourceUrl, 'Ver ficha do fabricante');
+        if (link) guide.append(link);
+      }
+      if (!data.partGuide.hasBest) guide.append(el('p', factory ?
+        'Nenhuma tela da mesma família de tecnologia com versão, estoque e preço confirmados nesta consulta.' :
+        'Confira a tecnologia de fábrica antes de indicar uma tela.'));
+    } else if (service === 'battery') {
+      guide.append(el('h4', 'Indicação da bateria'));
+      if (!data.partGuide.hasBest) guide.append(el('p', 'Confira a versão e a disponibilidade antes de indicar uma bateria.'));
+    } else {
+      guide.append(el('h4', 'Indicação para o reparo de carga'),
+        el('p', 'O diagnóstico define se basta trocar o conector ou se é preciso substituir a subplaca.'));
+    }
+    const best = options.find(option => option.recommendation === 'best');
+    if (best) {
+      const jump = el('a', 'Ver melhor opção · ' + (best.label || best.tier) + (best.source ? ' · ' + best.source : ''));
+      jump.href = '#ap-best-option';
+      jump.addEventListener('click', event => {
+        event.preventDefault();
+        const card = document.getElementById('ap-best-option');
+        if (card?.hidden) guide.querySelector('.ap-part-filters button')?.click();
+        card?.scrollIntoView({block:'nearest'});
+        card?.focus({preventScroll:true});
+      });
+      const shortcut = el('p');
+      shortcut.append(jump);
+      guide.append(shortcut);
+    }
+    if (service === 'screen' && factory) {
+      const filters = el('div', null, 'ap-part-filters');
+      filters.setAttribute('role', 'group');
+      filters.setAttribute('aria-label', 'Filtrar telas');
+      const buttons = [];
+      for (const [name, test] of [
+        ['Todas', () => true],
+        ['Mesma tecnologia', option => option.technologyFit === 'same' && option.recommendation !== 'review'],
+        ['Alternativas', option => option.recommendation === 'alternative'],
+        ['A confirmar', option => option.recommendation === 'review']
+      ]) {
+        if (!options.some(test)) continue;
+        const button = el('button', name);
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(buttons.length === 0));
+        button.addEventListener('click', () => {
+          for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
+          for (const {group, cards} of groups) {
+            for (const {card, option} of cards) card.hidden = !test(option);
+            group.hidden = cards.every(({card}) => card.hidden);
+          }
+        });
+        buttons.push(button);
+        filters.append(button);
+      }
+      if (buttons.length > 1) guide.append(filters);
+    }
+    result.append(guide);
+  }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
     result.append(title);
@@ -294,6 +362,8 @@
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
+    const renderedGroups = [];
+    renderPartGuide(data, requestedService, options, renderedGroups);
     renderPriceComparison(options, data.marketReferences);
     const copyLines = [];
     const grouped = new Map();
@@ -312,10 +382,24 @@
       marker.setAttribute('aria-hidden', 'true');
       heading.append(marker, el('span', source));
       group.append(heading);
+      const cards = [];
       for (const o of grouped.get(source)) {
         const card = el('article', null, 'ap-card');
         const label = o.label || o.tier || 'Opção';
         card.append(el('h5', label + (o.frame ? ' · com aro' : '')));
+        if (recommendationLabels[o.recommendation]) {
+          const badge = el('span', recommendationLabels[o.recommendation], 'ap-recommendation');
+          card.dataset.recommendation = o.recommendation;
+          if (o.recommendation === 'best') {
+            card.id = 'ap-best-option';
+            card.tabIndex = -1;
+          }
+          card.append(badge);
+        }
+        if (requestedService === 'screen' && data.partGuide) {
+          const technology = o.screenTechnology ? 'Tela anunciada: ' + o.screenTechnology : 'Tecnologia da peça a confirmar';
+          card.append(el('p', technology + (o.technologyFit === 'different' ? ' · diferente da tela de fábrica' : ''), 'ap-muted'));
+        }
         addPartPhoto(card, o, label);
         const confirmed = positive(o.price) && o.available === true && !o.versionUnconfirmed;
         if (confirmed) {
@@ -354,7 +438,9 @@
         const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
         if (product) card.append(product);
         group.append(card);
+        cards.push({card, option:o});
       }
+      renderedGroups.push({group, cards});
       result.append(group);
     }
     if (!options.length) status('Nenhuma opção encontrada.');
