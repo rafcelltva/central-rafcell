@@ -771,8 +771,30 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   border:1px solid #34759d;border-radius:14px;background:linear-gradient(110deg,#113450,#102538);
   text-align:left;color:#f1f8ff;cursor:pointer;position:relative;z-index:2;
 }
-#home .raf-delivery-entry .rd-icon {display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;color:#78d6ff;background:#ffffff12;border-radius:9px}
-#home .raf-delivery-entry svg {width:23px;height:23px}
+#home .raf-delivery-entry .rd-icon {
+  position:relative;display:block;flex:0 0 58px;height:36px;overflow:hidden;
+  color:#8fddff;background:#ffffff12;border-radius:9px;
+}
+#home .raf-delivery-entry .rd-icon::after {
+  content:"";position:absolute;right:5px;bottom:5px;left:5px;
+  border-bottom:1px dashed #78d6ff8c;
+}
+#home .raf-delivery-entry .rd-moto {
+  position:absolute;left:5px;bottom:7px;width:26px;height:23px;
+  filter:drop-shadow(0 0 3px #39bfff66);
+  transform:translateX(11px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #home .raf-delivery-entry .rd-moto {animation:raf-delivery-ride 6s ease-in-out infinite}
+  #home .raf-delivery-entry:is(:hover,:focus-visible) .rd-moto {animation-play-state:paused}
+}
+@keyframes raf-delivery-ride {
+  0%, 12% {transform:translateX(0) scaleX(1)}
+  42% {transform:translateX(22px) scaleX(1)}
+  50%, 62% {transform:translateX(22px) scaleX(-1)}
+  92% {transform:translateX(0) scaleX(-1)}
+  100% {transform:translateX(0) scaleX(1)}
+}
 #home .raf-delivery-entry strong {display:block;font-size:16px;line-height:1.25}
 #home .raf-delivery-entry small {display:block;margin:3px 0 0;color:#c2d8e8;font-size:12px;line-height:1.4}
 #home .raf-delivery-entry .rd-arrow {margin-left:auto;color:#93d9ff;font-size:22px}
@@ -872,7 +894,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   const entry = document.createElement('button');
   entry.type = 'button'; entry.className = 'raf-delivery-entry';
   entry.setAttribute('aria-haspopup','dialog');
-  entry.innerHTML = '<span class="rd-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12v12H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span><strong>Entrega e coleta Rafcell</strong><small>Buscar aparelho ou receber acessórios</small></span><span class="rd-arrow" aria-hidden="true">›</span>';
+  entry.innerHTML = '<span class="rd-icon" aria-hidden="true"><svg class="rd-moto" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="7" height="6" rx="1.2" fill="currentColor" fill-opacity=".25"/><circle cx="6" cy="18" r="3.4"/><circle cx="22" cy="18" r="3.4"/><path d="M6 18l4.5-6H15l2.5 6H11M12 10h4.5M22 18l-3.7-9.5h-3M19.7 11.5h3"/></svg></span><span><strong>Entrega e coleta Rafcell</strong><small>Buscar aparelho ou receber acessórios</small></span><span class="rd-arrow" aria-hidden="true">›</span>';
   hero.append(entry);
   const byId = id => document.getElementById(id);
   const choices = byId('rd-choices'), form = byId('rd-form'), confirm = byId('rd-confirm');
