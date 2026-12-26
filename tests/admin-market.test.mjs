@@ -83,3 +83,20 @@ test('versão 5G usa preço da família apenas como referência indicativa',asyn
   assert.equal(result.options[0].price,270);
   assert.equal(result.options[0].reference,null);
 });
+
+test('compara o preço da variante exata de tela e sinaliza aro ou variante diferentes', async()=>{
+  const {screenMarketSelection}=await import('../screen-quote-worker.js');
+  const prices=[
+    {title:'OLED sem aro (P)',price:340},
+    {title:'OLED sem aro (G)',price:460},
+    {title:'Vivid',price:470,quality:'Premium'},
+    {title:'Nacional',price:740,quality:'Super Premium'}
+  ];
+  const withFrame={description:'A17 4G OLED COM ARO',frame:true,tier:'Premium'};
+  assert.equal(screenMarketSelection(withFrame,prices.slice(0,2)).fit,'frame');
+  assert.equal(screenMarketSelection({description:'A17 4G OLED SEM ARO G'},prices.slice(0,1)).fit,'variant');
+  const exactPrice={title:'OLED com aro Premium',price:540,quality:'Premium'};
+  assert.deepEqual(screenMarketSelection(withFrame,[...prices,exactPrice]),{index:4,fit:'match'});
+  assert.notEqual(screenMarketSelection(withFrame,prices).fit,'match');
+  assert.equal(screenMarketSelection(withFrame,[{...exactPrice,versionUnconfirmed:true}]).fit,'version');
+});

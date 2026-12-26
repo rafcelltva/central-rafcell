@@ -24,7 +24,7 @@
 #adminParts .ap-supplier-marker{width:10px;height:10px;flex:none;border-radius:50%;background:currentColor;animation:ap-supplier-pulse .8s ease-out 2}
 @keyframes ap-supplier-pulse{from{box-shadow:0 0 0 0 currentColor}to{box-shadow:0 0 0 7px transparent}}
 @media(prefers-reduced-motion:reduce){#adminParts .ap-supplier-marker{animation:none}}
-#adminParts .ap-card h4{font-size:1.08rem;margin:0 0 7px;color:#f1f7ff}
+#adminParts .ap-card h5{font-size:1.08rem;margin:0 0 7px;color:#f1f7ff}
 #adminParts .ap-photo{width:clamp(64px,22%,108px);height:auto;aspect-ratio:1;object-fit:contain;background:#f5f7fa;border-radius:8px;flex:none}
 #adminParts .ap-part-guide{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
 #adminParts .ap-part-guide h4{margin:0 0 4px}
@@ -60,7 +60,12 @@
 #adminParts .ap-mercado-search small{display:block;margin-top:5px;color:#c1d3e4}
 #adminParts .ap-ranked-options{margin:14px 0}
 #adminParts .ap-option-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px}
-#adminParts .ap-option-number{color:#eaf6ff;font-size:1rem}
+#adminParts .ap-option-group{margin:0 0 18px;border:1px solid #38556e;border-radius:12px;padding:10px;background:#14293b}
+#adminParts .ap-option-number{margin:0;color:#eaf6ff;font-size:1rem}
+#adminParts .ap-published-offers{font-size:.74rem;line-height:1.3;margin-top:4px}
+#adminParts .ap-published-offers summary{cursor:pointer;color:#8bd2ff}
+#adminParts .ap-published-offers ul{padding-left:14px;margin:6px 0 0}
+#adminParts .ap-published-offers li+li{margin-top:5px}
 #adminParts .ap-option-supplier{display:inline-flex;align-items:center;gap:7px;color:#b4c6d7;font-size:.87rem;font-weight:700}
 #adminParts .ap-option-supplier[data-supplier="maxcell"]{color:#78cdff}
 #adminParts .ap-option-supplier[data-supplier="x3"]{color:#8eebbe}

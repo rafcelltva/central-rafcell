@@ -16,3 +16,9 @@
 
 /teste-visual-3.html
   X-Robots-Tag: noindex, follow
+
+/admin
+  Cache-Control: private, no-store
+
+/admin.html
+  Cache-Control: private, no-store
