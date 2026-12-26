@@ -478,6 +478,12 @@
     charge:'/service-assets/conector-de-carga.webp'
   };
   const quoteFooter = 'Valores estimados com instalação, sujeitos à avaliação e à disponibilidade da peça.';
+  const evaluationNotices = {
+    screen:'Quando a tela está apagada ou sem toque, algumas funções não podem ser verificadas. Uma queda pode já ter danificado outros componentes. Com a tela funcionando, a equipe poderá testá-los. Danos anteriores sem relação com a troca serão informados e orçados separadamente, mediante sua aprovação.',
+    liquid:'A oxidação pode afetar vários componentes. Algumas funções só podem ser testadas quando o aparelho volta a funcionar. Se forem identificadas outras falhas sem relação com o serviço realizado, avisaremos e apresentaremos um orçamento separado para aprovação.',
+    general:'Durante a avaliação técnica, podem ser identificados danos preexistentes decorrentes de quedas, líquidos ou outras causas. Se houver problemas adicionais sem relação com o serviço solicitado, apresentaremos um orçamento separado para sua aprovação.'
+  };
+  const warrantyNotice = 'A garantia do serviço e das peças substituídas segue a legislação aplicável.';
   const quoteImages = new Map();
 
   function quoteImage(url) {
@@ -554,7 +560,7 @@
     return [...choices.values()];
   }
 
-  function quoteCard(model, serviceLabel, groups, logo, photo) {
+  function quoteCard(model, serviceLabel, groups, logo, photo, notice='') {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const width = 960;
@@ -579,9 +585,11 @@
         offers.reduce((height, offer) => height + 60 + offer.notes.length * 30, 0)};
     });
     const footer = wrap(clientQuoteFooter(groups), 24, '500', 840);
+    const noticeLines = notice ? wrap(notice, 24, '500', 840) : [];
+    const noticeHeight = notice ? 58 + noticeLines.length * 30 : 0;
     const headerHeight = 248 + modelLines.length * 53;
     canvas.width = width;
-    canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18, 0) + 115 + footer.length * 30;
+    canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18, 0) + 115 + footer.length * 30 + noticeHeight;
     function paint(text, x, y, size, color, weight='500') {
       ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
       ctx.fillStyle = color;
@@ -635,7 +643,13 @@
       top += row.height + 18;
     }
     footer.forEach((line, i) => paint(line, 56, top + 37 + i * 30, 24, '#ccdfef'));
-    paint('rafcell.com.br', 56, top + 54 + footer.length * 30, 29, '#8dd4ff', '700');
+    top += 54 + footer.length * 30;
+    if (notice) {
+      paint('Avaliação técnica', 56, top + 18, 26, '#8dd4ff', '700');
+      noticeLines.forEach((line, i) => paint(line, 56, top + 50 + i * 30, 24, '#ccdfef'));
+      top += noticeHeight;
+    }
+    paint('rafcell.com.br', 56, top + 14, 29, '#8dd4ff', '700');
     return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
 
@@ -657,6 +671,27 @@
       selector.append(label);
       return {checkbox, option};
     });
+    const noticeFields = el('fieldset');
+    noticeFields.append(el('legend', 'Aviso ao cliente'));
+    const noticeLabel = el('label');
+    const includeNotice = el('input');
+    includeNotice.type = 'checkbox';
+    includeNotice.checked = true;
+    noticeLabel.append(includeNotice, el('span', 'Incluir aviso de avaliação técnica no cartão e na mensagem'));
+    const contextLabel = el('label', 'Tipo de aviso');
+    const noticeContext = el('select');
+    for (const [value, label] of [['screen','Troca de tela'],['liquid','Sem ligar ou contato com líquido'],['general','Avaliação geral']]) {
+      const option = el('option', label);
+      option.value = value;
+      noticeContext.append(option);
+    }
+    noticeContext.value = service === 'screen' ? 'screen' : 'general';
+    contextLabel.append(noticeContext);
+    noticeFields.append(noticeLabel, contextLabel);
+    const noticePreview = el('p', '', 'ap-muted');
+    noticeFields.append(noticePreview);
+    const currentNotice = () => includeNotice.checked ?
+      evaluationNotices[noticeContext.value] + ' ' + warrantyNotice : '';
     const previewLabel = el('label', 'Prévia da mensagem');
     const preview = el('textarea');
     preview.id = 'apClientMessage';
@@ -672,7 +707,7 @@
     actions.append(copy, share, download);
     const feedback = el('p', '', 'ap-status');
     feedback.setAttribute('role', 'status');
-    section.append(selector, previewLabel, preview, actions, feedback);
+    section.append(selector, noticeFields, previewLabel, preview, actions, feedback);
     result.append(section);
 
     let file = null;
@@ -680,6 +715,10 @@
     const illustrations = Promise.all([quoteImage('/rafcell-logo.jpg'), quoteImage(quoteArt[service])]);
     async function refresh() {
       const current = ++revision;
+      const notice = currentNotice();
+      noticeContext.disabled = !includeNotice.checked;
+      noticePreview.textContent = notice;
+      noticePreview.hidden = !notice;
       const chosen = groupClientOptions(entries.filter(({checkbox}) => checkbox.checked).map(({option}) => option));
       file = null;
       share.disabled = download.disabled = true;
@@ -691,13 +730,13 @@
           '*' + (index + 1) + 'ª opção — ' + group.name + '*',
           ...group.offers.flatMap(offer => ['*' + offer.price + '*', ...clientOfferNotes(group, offer), ''])
         ]),
-        clientQuoteFooter(chosen), 'Qual opção você prefere?'
+        clientQuoteFooter(chosen), ...(notice ? ['', '*Avaliação técnica*', notice] : []), 'Qual opção você prefere?'
       ].join('\n') : '';
       if (!chosen.length) return;
       try {
         const [logo, photo] = await illustrations;
         if (current !== revision || !section.isConnected) return;
-        const blob = await quoteCard(model, serviceLabel, chosen, logo, photo);
+        const blob = await quoteCard(model, serviceLabel, chosen, logo, photo, notice);
         if (current !== revision || !section.isConnected) return;
         if (!blob) throw Error('card');
         file = new File([blob], 'Orcamento-Rafcell.png', {type:'image/png'});
@@ -708,6 +747,8 @@
         feedback.textContent = 'Cartão indisponível neste aparelho. A mensagem continua pronta para copiar.';
       }
     }
+    includeNotice.addEventListener('change', refresh);
+    noticeContext.addEventListener('change', refresh);
     entries.forEach(({checkbox}) => checkbox.addEventListener('change', refresh));
     copy.addEventListener('click', async () => {
       try {
