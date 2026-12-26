@@ -772,28 +772,55 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   text-align:left;color:#f1f8ff;cursor:pointer;position:relative;z-index:2;
 }
 #home .raf-delivery-entry .rd-icon {
-  position:relative;display:block;flex:0 0 58px;height:36px;overflow:hidden;
-  color:#8fddff;background:#ffffff12;border-radius:9px;
+  position:relative;display:block;flex:0 0 78px;height:42px;overflow:hidden;
+  border:1px solid #376987;border-radius:11px;
+  background:radial-gradient(ellipse at 50% 72%,#1e6282 0%,#10283c 64%,#0b1f31);
+}
+#home .raf-delivery-entry .rd-icon::before,
+#home .raf-delivery-entry .rd-icon::after {
+  content:"";position:absolute;right:0;bottom:4px;left:0;height:5px;
+}
+#home .raf-delivery-entry .rd-icon::before {
+  background:#0b1b29;border-block:1px solid #6bbce259;
 }
 #home .raf-delivery-entry .rd-icon::after {
-  content:"";position:absolute;right:5px;bottom:5px;left:5px;
-  border-bottom:1px dashed #78d6ff8c;
+  bottom:7px;height:1px;
+  background:repeating-linear-gradient(90deg,transparent 0 5px,#90dfff8c 5px 11px);
 }
 #home .raf-delivery-entry .rd-moto {
-  position:absolute;left:5px;bottom:7px;width:26px;height:23px;
-  filter:drop-shadow(0 0 3px #39bfff66);
-  transform:translateX(11px);
+  position:absolute;z-index:1;left:0;bottom:6px;width:48px;height:34px;overflow:visible;
+  filter:drop-shadow(0 2px 2px #02070c);
+  transform:translateX(14px);
 }
-@media (prefers-reduced-motion: no-preference) {
-  #home .raf-delivery-entry .rd-moto {animation:raf-delivery-ride 6s ease-in-out infinite}
-  #home .raf-delivery-entry:is(:hover,:focus-visible) .rd-moto {animation-play-state:paused}
+#home .raf-delivery-entry .rd-wheel {transform-box:fill-box;transform-origin:center}
+#home .raf-delivery-entry .rd-motion {opacity:0}
+@media(max-width:360px) {
+  #home .raf-delivery-entry .rd-icon {flex-basis:68px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #home .raf-delivery-entry .rd-moto {animation:raf-delivery-ride 4.8s linear infinite}
+  #home .raf-delivery-entry .rd-wheel {animation:raf-delivery-wheel 4.8s linear infinite}
+  #home .raf-delivery-entry .rd-motion {animation:raf-delivery-trail 4.8s linear infinite}
+  #home .raf-delivery-entry:is(:hover,:focus-visible) :is(.rd-moto,.rd-wheel,.rd-motion) {
+    animation:none;
+  }
 }
 @keyframes raf-delivery-ride {
-  0%, 12% {transform:translateX(0) scaleX(1)}
-  42% {transform:translateX(22px) scaleX(1)}
-  50%, 62% {transform:translateX(22px) scaleX(-1)}
-  92% {transform:translateX(0) scaleX(-1)}
-  100% {transform:translateX(0) scaleX(1)}
+  0%,18% {transform:translateX(14px);opacity:1}
+  30% {transform:translateX(22px) rotate(-3deg);opacity:1}
+  42% {transform:translateX(42px);opacity:0}
+  43% {transform:translateX(-25px);opacity:0}
+  61% {transform:translateX(2px);opacity:1}
+  75%,100% {transform:translateX(14px);opacity:1}
+}
+@keyframes raf-delivery-wheel {
+  0%,18% {transform:rotate(0)}
+  42%,43% {transform:rotate(220deg)}
+  75%,100% {transform:rotate(540deg)}
+}
+@keyframes raf-delivery-trail {
+  0%,18%,42%,43%,75%,100% {opacity:0}
+  34%,56% {opacity:.9}
 }
 #home .raf-delivery-entry strong {display:block;font-size:16px;line-height:1.25}
 #home .raf-delivery-entry small {display:block;margin:3px 0 0;color:#c2d8e8;font-size:12px;line-height:1.4}
@@ -894,7 +921,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   const entry = document.createElement('button');
   entry.type = 'button'; entry.className = 'raf-delivery-entry';
   entry.setAttribute('aria-haspopup','dialog');
-  entry.innerHTML = '<span class="rd-icon" aria-hidden="true"><svg class="rd-moto" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="7" height="6" rx="1.2" fill="currentColor" fill-opacity=".25"/><circle cx="6" cy="18" r="3.4"/><circle cx="22" cy="18" r="3.4"/><path d="M6 18l4.5-6H15l2.5 6H11M12 10h4.5M22 18l-3.7-9.5h-3M19.7 11.5h3"/></svg></span><span><strong>Entrega e coleta Rafcell</strong><small>Buscar aparelho ou receber acessórios</small></span><span class="rd-arrow" aria-hidden="true">›</span>';
+  entry.innerHTML = '<span class="rd-icon" aria-hidden="true"><svg class="rd-moto" viewBox="0 0 55 39" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path class="rd-motion" d="M-5 21h9M-2 26h7M-7 30h9" stroke="#91edff" stroke-width="1.5"/><circle cx="14.5" cy="31" r="5.8" fill="#071723" stroke="#b0d7eb" stroke-width="1.5"/><circle cx="43" cy="31" r="5.8" fill="#071723" stroke="#b0d7eb" stroke-width="1.5"/><path class="rd-wheel" d="M14.5 27.9v6.2M11.8 32.6l5.4-3.2M11.8 29.4l5.4 3.2" stroke="#83acce" stroke-width=".8"/><path class="rd-wheel" d="M43 27.9v6.2M40.3 32.6l5.4-3.2M40.3 29.4l5.4 3.2" stroke="#83acce" stroke-width=".8"/><path d="M9 26h15l4-4h9l2 5-9 5H18l-4-3H9z" fill="#2489c7" stroke="#7ee2ff" stroke-width="1.3"/><path d="m38 20 5 11m-7-13h5" fill="none" stroke="#d6f4ff" stroke-width="1.9"/><path d="M40 23h4l4 2h-6" fill="#ecfbff" stroke="#9ceaff" stroke-width="1.2"/><path d="M19 23h9" stroke="#071a27" stroke-width="2.5"/><rect x="6.5" y="15" width="13" height="10" rx="2" fill="#25a5cc" stroke="#8ce6ff" stroke-width="1.2"/><path d="M7 18.5h12M12 16v4" fill="none" stroke="#c6f6ff" stroke-width=".9"/><path d="M7 25.7h3" stroke="#ff8a89" stroke-width="1.6"/><path d="M27 14c-3 1-5 3-5 7l8 2-3 6m2-12 3 3 5-1" fill="#3189cb" stroke="#9bdfff" stroke-width="1.5"/><path d="M26 10c0-3 2-5 5-5s5 2 5 5v2h-4l-2 2c-3 0-4-2-4-4Z" fill="#effaff" stroke="#98d5f1" stroke-width="1.2"/><path d="M32 10h4" stroke="#125279" stroke-width="1.6"/></svg></span><span><strong>Entrega e coleta Rafcell</strong><small>Buscar aparelho ou receber acessórios</small></span><span class="rd-arrow" aria-hidden="true">›</span>';
   hero.append(entry);
   const byId = id => document.getElementById(id);
   const choices = byId('rd-choices'), form = byId('rd-form'), confirm = byId('rd-confirm');
