@@ -6,9 +6,32 @@
   try {
     // Uma página antiga em cache pode carregar este arquivo sem a configuração.
     if (!window.RAFCELL_CONFIG) await import('/rafcell-config.js?v=1');
-    const response = await fetch(window.RAFCELL_CONFIG.reviewsEndpoint, {cache: 'no-store'});
-    if (!response.ok) return;
-    const data = await response.json();
+    const endpoint = new URL(window.RAFCELL_CONFIG.reviewsEndpoint);
+    if (endpoint.protocol !== 'https:' || endpoint.hostname !== 'script.google.com' ||
+        !endpoint.pathname.startsWith('/macros/s/')) return;
+    // O aplicativo público também oferece JSONP para navegadores com restrições de CORS.
+    const readReviews = () => new Promise((resolve, reject) => {
+      const url = new URL(endpoint);
+      url.searchParams.set('callback', 'rafcellReceiveReviews');
+      const script = document.createElement('script');
+      let timer;
+      const cleanup = () => {
+        clearTimeout(timer);
+        script.remove();
+        delete window.rafcellReceiveReviews;
+      };
+      window.rafcellReceiveReviews = data => { cleanup(); resolve(data); };
+      script.onerror = () => { cleanup(); reject(new Error('Falha na consulta')); };
+      timer = setTimeout(() => { cleanup(); reject(new Error('Tempo de consulta esgotado')); }, 20000);
+      script.src = url.toString();
+      document.head.append(script);
+    }).catch(async () => {
+      const response = await fetch(endpoint, {cache: 'no-store'});
+      if (!response.ok) throw new Error('Falha na consulta');
+      return response.json();
+    });
+    const data = await readReviews();
+    let lastData = JSON.stringify(data);
     if (!data.ok || !Number.isFinite(data.rating) || !Number.isInteger(data.count) ||
         !Array.isArray(data.reviews)) return;
     const reviews = data.reviews.filter(r => r && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5);
@@ -172,6 +195,37 @@
       if (!paused && !expanded && !document.hidden && !home.classList.contains('hidden') &&
           !card.contains(document.activeElement) && !card.matches(':hover')) move(1);
     }, 8000);
+    let refreshing = false;
+    async function refreshReviews() {
+      if (refreshing || document.hidden) return;
+      refreshing = true;
+      try {
+        const updated = await readReviews();
+        if (!updated.ok || !Number.isFinite(updated.rating) || !Number.isInteger(updated.count) ||
+            !Array.isArray(updated.reviews)) return;
+        const signature = JSON.stringify(updated);
+        if (signature === lastData) return;
+        const valid = updated.reviews.filter(r => r && Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5);
+        if (!valid.length) return;
+        lastData = signature;
+        reviews.splice(0, reviews.length, ...valid);
+        for (let i = reviews.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [reviews[i], reviews[j]] = [reviews[j], reviews[i]];
+        }
+        summary.textContent = '★ ' + updated.rating.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}) +
+          ' · ' + updated.count.toLocaleString('pt-BR') + ' avaliações';
+        controls.style.display = reviews.length > 1 ? '' : 'none';
+        index = 0;
+        render();
+      } catch (_) {
+        // Mantém a última consulta válida até a próxima tentativa.
+      } finally { refreshing = false; }
+    }
+    window.setInterval(refreshReviews, 15 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshReviews();
+    });
   } catch (_) {
     // O link de avaliação no rodapé permanece disponível.
   }
