@@ -357,11 +357,22 @@ function slugFor(brand, model) {
 }
 export function parseMarket(html, brand, model, service='tela') {
   const out=[];
+  const initialScreens=new Set();
   for(const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     let j;try{j=JSON.parse(m[1])}catch{continue}
     const items=Array.isArray(j)?j:(j['@graph']||[j]);
     for(const s of items) {
-      if(s['@type']!=='Service'||norm(s.serviceType)!=='TROCA DE '+(service==='bateria'?'BATERIA':'TELA'))continue;
+      if(service==='tela'&&s?.['@type']==='FAQPage'&&Array.isArray(s.mainEntity)) {
+        for(const question of s.mainEntity) {
+          const answer=plain(String(question?.acceptedAnswer?.text||''));
+          const initial=answer.match(/\bpreço inicial\b[^.!?]*?R\$\s*([\d.]+,\d{2})\s+com\s+(?:a\s+)?tela\s+([^.!?]+)/i);
+          if(initial) {
+            const price=Number(initial[1].replaceAll('.','').replace(',','.'));
+            initialScreens.add(price+'|'+norm(initial[2]));
+          }
+        }
+      }
+      if(s?.['@type']!=='Service'||norm(s.serviceType)!=='TROCA DE '+(service==='bateria'?'BATERIA':'TELA'))continue;
       let source=norm(s.isRelatedTo?.model||'');
       const wanted=matchModel(brand,model);
       if(brand==='motorola'&&wanted==='G34')source=source.replace(/\bG34 5G\b/,'G34');
@@ -373,7 +384,8 @@ export function parseMarket(html, brand, model, service='tela') {
       }
     }
   }
-  return out;
+  return out.map(offer=>initialScreens.has(offer.price+'|'+norm(offer.variantTitle))?
+    {...offer,initialOffer:true}:offer);
 }
 function matchingReference(tier, offers) {
   if(tier==='Compatível')return null;
@@ -440,6 +452,7 @@ function consertoReferences(offers,url,versionUnconfirmed=false) {
   return offers.map(offer=>({source:'Conserto Mania',
     title:offer.variantTitle||offer.name||'Serviço publicado',price:offer.price,url,
     quality:publishedQuality(offer.name),
+    ...(offer.initialOffer?{initialOffer:true}:{}),
     screenSpec:screenCharacteristics(offer.name+' '+offer.description),
     startingAt:/\b(?:VALOR INICIAL|A PARTIR DE)\b/.test(offer.name+' '+offer.description),
     ...(versionUnconfirmed?{versionUnconfirmed:true}:{})}));

@@ -62,10 +62,9 @@
 #adminParts .ap-option-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:0 0 10px}
 #adminParts .ap-option-group{margin:0 0 18px;border:1px solid #38556e;border-radius:12px;padding:10px;background:#14293b}
 #adminParts .ap-option-number{margin:0;color:#eaf6ff;font-size:1rem}
-#adminParts .ap-published-offers{font-size:.74rem;line-height:1.3;margin-top:4px}
-#adminParts .ap-published-offers summary{cursor:pointer;color:#8bd2ff}
-#adminParts .ap-published-offers ul{padding-left:14px;margin:6px 0 0}
-#adminParts .ap-published-offers li+li{margin-top:5px}
+#adminParts .ap-published-offers{width:100%;list-style:none;margin:3px 0 0;padding:0;font-size:.78rem;line-height:1.35}
+#adminParts .ap-published-offers li{display:grid;gap:2px;padding:7px 0;border-top:1px solid #38556e}
+#adminParts .ap-published-offers strong{font-size:inherit;color:#f4d58c}
 #adminParts .ap-option-supplier{display:inline-flex;align-items:center;gap:7px;color:#b4c6d7;font-size:.87rem;font-weight:700}
 #adminParts .ap-option-supplier[data-supplier="maxcell"]{color:#78cdff}
 #adminParts .ap-option-supplier[data-supplier="x3"]{color:#8eebbe}

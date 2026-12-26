@@ -186,9 +186,10 @@
   }
   function marketForPart(option, service, references) {
     if (service === 'screen') {
+      const publishedOffers = (Array.isArray(references) ? references : []).filter(item => positive(item.price));
       const selected = references?.[option.marketSelection?.index];
-      if (!positive(selected?.price)) return;
-      return {...selected, comparison:option.marketSelection.fit, publishedOffers:references};
+      const equivalent = option.marketSelection?.fit === 'match' && positive(selected?.price) ? selected : null;
+      return {publishedOffers, equivalent};
     }
     const candidates = (Array.isArray(references) ? references : []).filter(item => {
       if (!positive(item.price)) return false;
@@ -269,6 +270,20 @@
       return {text:'Sob consulta',note:'Total com instalação a confirmar.'};
     return {text:'Sob consulta'};
   }
+  function renderPublishedScreens(market, offers, equivalent) {
+    const variants = el('ul', null, 'ap-published-offers');
+    for (const offer of offers) {
+      if (offer === equivalent) continue;
+      const variant = el('li');
+      const name = sourceLink(offer.url, offer.title) || el('span', offer.title);
+      variant.append(name, el('strong', (offer.startingAt ? 'A partir de ' : '') + money(offer.price)));
+      const notes = [offer.source, offer.initialOffer ? 'Preço inicial publicado' : '',
+        offer.versionUnconfirmed ? 'Versão do aparelho a confirmar' : ''].filter(Boolean);
+      if (notes.length) variant.append(el('small', notes.join(' · ')));
+      variants.append(variant);
+    }
+    if (variants.childElementCount) market.append(variants);
+  }
   function renderCardPrices(card, estimate, reference, option) {
     const columns = el('div', null, 'ap-card-prices');
     const rafcell = el('div', null, 'ap-card-price-column');
@@ -276,52 +291,37 @@
     if (estimate.note) rafcell.append(el('small', estimate.note));
     const market = el('div', null, 'ap-card-price-column');
     market.append(el('span', 'Referência de mercado'));
-    if (reference) {
+    if (reference?.publishedOffers) {
+      const {publishedOffers, equivalent} = reference;
+      reference = equivalent;
+      if (equivalent) {
+        market.append(el('small', 'Peça equivalente'), el('strong',
+          (equivalent.startingAt ? 'A partir de ' : '') + money(equivalent.price), 'ap-market-price'));
+        const name = equivalent.title + ' · ' + equivalent.source;
+        market.append(sourceLink(equivalent.url, name) || el('small', name));
+        if (equivalent.initialOffer) market.append(el('small', 'Preço inicial publicado'));
+      } else if (publishedOffers.length) {
+        market.append(el('strong', 'Sem equivalente confirmado'));
+      } else {
+        market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado nas fontes consultadas.'));
+      }
+      renderPublishedScreens(market, publishedOffers, equivalent);
+    } else if (reference) {
       const link = sourceLink(reference.url, reference.source);
       market.append(el('strong', (reference.startingAt?'A partir de ':'')+money(reference.price), 'ap-market-price'));
       if(link) market.append(link);
       else if(reference.source) market.append(el('small', reference.source));
-      if (reference.comparison) {
-        if (reference.title) market.append(el('small', reference.title));
-        const differences = {
-          version:'Versão do aparelho a confirmar',
-          compatibility:'Compatibilidade da peça a confirmar',
-          frame:'Configuração de aro diferente',
-          technology:'Tecnologia diferente',
-          variant:'Variante diferente',
-          quality:'Categoria diferente',
-          unspecified:'Equivalência a confirmar'
-        };
-        if (differences[reference.comparison])
-          market.append(el('small', differences[reference.comparison], 'ap-reference-warning'));
-        if (reference.publishedOffers.length > 1) {
-          const published = el('details', null, 'ap-published-offers');
-          published.append(el('summary', 'Ver preços publicados'));
-          const variants = el('ul');
-          for (const offer of reference.publishedOffers) {
-            const variant = el('li');
-            const text = offer.title + ' · ' + (offer.startingAt?'a partir de ':'') + money(offer.price) +
-              (offer.versionUnconfirmed?' · versão a confirmar':'');
-            variant.append(sourceLink(offer.url, text) || el('small', text));
-            variants.append(variant);
-          }
-          published.append(variants);
-          market.append(published);
-        }
-      } else {
-        if (reference.quality && reference.quality !== option.tier)
-          market.append(el('small', 'Outra categoria · ' + reference.quality));
-        if (!reference.quality) market.append(el('small', 'Categoria não informada'));
-        if (reference.versionUnconfirmed)
-          market.append(el('small', 'Referência da linha. Versão do aparelho a confirmar.', 'ap-reference-warning'));
-      }
+      if (reference.quality && reference.quality !== option.tier)
+        market.append(el('small', 'Outra categoria · ' + reference.quality));
+      if (!reference.quality) market.append(el('small', 'Categoria não informada'));
+      if (reference.versionUnconfirmed)
+        market.append(el('small', 'Referência da linha. Versão do aparelho a confirmar.', 'ap-reference-warning'));
     } else {
       market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado para esta opção nas fontes consultadas.'));
     }
     columns.append(rafcell, market);
     card.append(columns);
-    if (!estimate.value || !reference || reference.versionUnconfirmed ||
-        (reference.comparison && reference.comparison !== 'match')) return;
+    if (!estimate.value || !reference || reference.versionUnconfirmed) return;
     const maximum = Math.max(estimate.value,reference.price);
     for (const [column,value] of [[rafcell,estimate.value],[market,reference.price]]) {
       const track = el('div', null, 'ap-card-price-track');
@@ -337,7 +337,7 @@
     const delta = el('p', description, 'ap-card-price-delta');
     delta.dataset.direction = difference<0?'below':difference>0?'above':'same';
     card.append(delta);
-    if (estimate.startingAt || reference.startingAt)
+    if (estimate.startingAt || reference.startingAt || reference.initialOffer)
       card.append(el('small','Diferença sobre o valor inicial anunciado.','ap-muted'));
   }
   const recommendationLabels = {

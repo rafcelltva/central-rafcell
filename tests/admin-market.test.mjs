@@ -100,3 +100,18 @@ test('compara o preço da variante exata de tela e sinaliza aro ou variante dife
   assert.notEqual(screenMarketSelection(withFrame,prices).fit,'match');
   assert.equal(screenMarketSelection(withFrame,[{...exactPrice,versionUnconfirmed:true}]).fit,'version');
 });
+
+test('marca como inicial somente o valor e a variante identificados na FAQ da fonte', async()=>{
+  const {parseMarket}=await import('../screen-quote-worker.js');
+  const offer=(variant,price)=>({name:'Troca de Tela Samsung S22 — '+variant,price,priceCurrency:'BRL'});
+  const linkedData={'@graph':[
+    {'@type':'Service',serviceType:'Troca de Tela',isRelatedTo:{model:'Samsung S22'},
+      offers:[offer('Nacional',1530),offer('Vivid',1400),offer('OLED',1400)]},
+    {'@type':'FAQPage',mainEntity:[{acceptedAnswer:{
+      text:'O preço inicial para o modelo Samsung S22 é de R$ 1.400,00 com tela Vivid. A instalação faz parte do serviço.'
+    }}]}
+  ]};
+  const html='<script type="application/ld+json">'+JSON.stringify(linkedData)+'</script>';
+  assert.deepEqual(parseMarket(html,'samsung','Galaxy S22').map(o=>[o.variantTitle,o.price,!!o.initialOffer]),
+    [['Nacional',1530,false],['Vivid',1400,true],['OLED',1400,false]]);
+});
