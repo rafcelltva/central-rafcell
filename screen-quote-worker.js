@@ -868,32 +868,38 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
 // Respostas de erro da integração não são interpretadas como sessão expirada.
 async function adminAuthorization(env, token, origin) {
   if (typeof token !== 'string' || token.length < 16 || token.length > 512) return 'unauthorized';
+  let stage='config';
+  const unavailable=()=>({state:'unavailable',stage});
   try {
     const cfgResponse = await env.ASSETS.fetch(new Request(new URL('/rafcell-config.js', origin)));
-    if (!cfgResponse.ok) return 'unavailable';
+    if (!cfgResponse.ok) return unavailable();
     const cfg = await cfgResponse.text();
     const found = cfg.match(/["']agendaApi["']\s*:\s*["'](https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)["']/);
-    if (!found) return 'unavailable';
+    if (!found) return unavailable();
     const endpoint = found[1];
     const signal = AbortSignal.timeout(23000);
+    stage='agenda-post';
     let response = await fetch(endpoint, {
       method:'POST', redirect:'manual', signal,
       headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({action:'adminDurationsGet',token})
     });
     if (response.status === 302 || response.status === 303) {
+      stage='agenda-redirect';
       const location = response.headers.get('location');
-      if (!location) return 'unavailable';
+      if (!location) return unavailable();
       const destination = new URL(location, endpoint);
-      if (destination.origin !== 'https://script.googleusercontent.com') return 'unavailable';
+      if (destination.origin !== 'https://script.googleusercontent.com') return unavailable();
+      stage='agenda-content';
       response = await fetch(destination.href, {redirect:'error', signal});
     }
-    if (!response.ok) return 'unavailable';
+    if (!response.ok) { stage+='-'+response.status; return unavailable(); }
+    stage='agenda-response';
     const result = await response.json();
     if (result?.ok === true && result.duracoes && typeof result.duracoes === 'object' && !Array.isArray(result.duracoes)) return 'authorized';
     if (result?.ok === false && /sess[aã]o|token|autentic|autoriz|acesso negado|senha|login/i.test(String(result.mensagem || ''))) return 'unauthorized';
-    return 'unavailable';
-  } catch { return 'unavailable'; }
+    return unavailable();
+  } catch { return unavailable(); }
 }
 // A referência pública muda se a peça, o custo ou a estimativa mudar.
 async function publicScreenOption(brand, model, option) {
@@ -919,7 +925,7 @@ export async function handleScreenQuote(request,env) {
     if(Number(request.headers.get('Content-Length')||0)>2048)return json({state:'invalid'},413);
     try {p=JSON.parse(await request.text());}catch{return json({state:'invalid'},400)}
     const authorization=await adminAuthorization(env,p.token,u.origin);
-    if(authorization!=='authorized')return json({state:authorization},authorization==='unauthorized'?401:503);
+    if(authorization!=='authorized')return authorization==='unauthorized'?json({state:authorization},401):json(authorization,503);
   }else p={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
   const brand=String(p.brand||'').toLowerCase().trim(),requestedModel=stripModelQuotes(p.model);
   const codePattern=brand==='samsung'?/(?:^|\()((?:SM[- ]?)?[A-Z]\d{3}[A-Z0-9]{0,3})\)?$/i:
@@ -1103,7 +1109,7 @@ export async function handleChargeQuote(request,env,admin=false) {
       if(!input||typeof input!=='object')return json({state:'invalid'},400);
     }catch{return json({state:'invalid'},400);}
     const authorization=await adminAuthorization(env,input.token,u.origin);
-    if(authorization!=='authorized')return json({state:authorization},authorization==='unauthorized'?401:503);
+    if(authorization!=='authorized')return authorization==='unauthorized'?json({state:authorization},401):json(authorization,503);
   }else {
     if(request.method!=='GET')return json({state:'method-not-allowed'},405);
     input={brand:u.searchParams.get('brand'),model:u.searchParams.get('model')};
