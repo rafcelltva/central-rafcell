@@ -36,3 +36,19 @@
 #adminParts .ap-market h4{margin:0 0 4px}
 #adminParts .ap-market-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:5px 14px;padding:8px 0;border-top:1px solid #38556e}
 #adminParts .ap-market-row small{display:block;color:#c1d3e4}
+#adminParts .ap-comparison{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
+#adminParts .ap-comparison h4{margin:0 0 4px}
+#adminParts .ap-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#adminParts .ap-comparison-grid label{min-width:0;font-size:.88rem}
+#adminParts .ap-comparison-grid select{display:block;min-width:0;margin-top:4px;padding:7px 6px;font-size:.88rem;text-overflow:ellipsis}
+#adminParts .ap-comparison-bars{margin-top:10px}
+#adminParts .ap-comparison-price{min-width:0;padding:9px;background:#102234;border-radius:8px;overflow-wrap:anywhere}
+#adminParts .ap-comparison-price span,#adminParts .ap-comparison-price strong,#adminParts .ap-comparison-price small{display:block}
+#adminParts .ap-comparison-price strong{font-size:clamp(.91rem,2.5vw,1.16rem);margin:4px 0 7px}
+#adminParts .ap-comparison-price small{margin-top:6px;color:#bcd2e3;line-height:1.35}
+#adminParts .ap-comparison-track{height:8px;border-radius:8px;overflow:hidden;background:#28435a}
+#adminParts .ap-comparison-fill{height:100%;border-radius:8px;background:#71caff}
+#adminParts .ap-comparison-fill[data-price="market"]{background:#f4d58c}
+#adminParts .ap-comparison-delta{font-size:1.08rem;font-weight:700}
+#adminParts .ap-comparison-delta[data-direction="below"]{color:#a1ecc4}
+#adminParts .ap-comparison-delta[data-direction="above"]{color:#ffc49d}

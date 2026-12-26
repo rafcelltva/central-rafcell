@@ -18,7 +18,7 @@ const rows=[
 ];
 test('referência de serviço exige modelo, versão, disponibilidade, moeda e origem',()=>{
   const screen=parseUpReferences(rows,'samsung',model,['SM-G781B'],'tela');
-  assert.deepEqual(screen.map(r=>[r.price,r.startingAt]),[[842,true]]);
+  assert.deepEqual(screen.map(r=>[r.price,r.startingAt,r.quality]),[[842,true,'Original informada']]);
   assert.deepEqual(parseUpReferences(rows,'samsung',model,['SM-G781B'],'bateria').map(r=>r.price),[420.95]);
   assert.deepEqual(parseUpReferences(rows,'samsung',model,['SM-G781B'],'carga'),[]);
 });

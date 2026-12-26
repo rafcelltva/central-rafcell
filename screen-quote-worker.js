@@ -381,6 +381,15 @@ function matchingReference(tier, offers) {
   return p.length?Math.min(...p):null;
 }
 const UP_HELP='https://upehelp.com.br';
+function publishedQuality(title) {
+  const text=norm(title);
+  if(/\b(?:ECONOMICA|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(text))return 'Econômica';
+  if(/\b(?:NACIONAL|WEFIX|EFIX|IFIX|DIAMONDS?|SUPER PREMIUM)\b/.test(text))return 'Super Premium';
+  if(/\b(?:PREMIUM|VIVID)\b/.test(text))return 'Premium';
+  if(/\b(?:COMPATIVEL|PARALELA?|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(text))return 'Compatível';
+  if(/\bORIGINAL\b/.test(text))return 'Original informada';
+  return null;
+}
 const upServiceNames={
   tela:/^TROCA (?:DA|DE|DO) (?:TELA|DISPLAY)\b/,
   bateria:/^TROCA (?:DA|DE|DO) BATERIA\b/,
@@ -403,7 +412,8 @@ export function parseUpReferences(products,brand,model,codes,service) {
     let url;
     try { url=new URL(product.permalink); } catch { continue; }
     if(url.origin!==UP_HELP||!url.pathname.startsWith('/produto/'))continue;
-    refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,startingAt:product.type==='variable'});
+    refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,
+      quality:publishedQuality(name),startingAt:product.type==='variable'});
   }
   return refs;
 }
@@ -422,6 +432,7 @@ async function upMarket(brand,model,codes,service) {
 function serviceMarketSummary(up,consertoOffers=[],consertoUrl=null,consertoAvailable=false) {
   const conserto=consertoOffers.map(offer=>({source:'Conserto Mania',
     title:offer.name||'Serviço publicado',price:offer.price,url:consertoUrl,
+    quality:publishedQuality(offer.name),
     startingAt:/\b(?:VALOR INICIAL|A PARTIR DE)\b/.test(offer.name+' '+offer.description)}));
   const distinct=new Map([...up.references,...conserto].map(ref=>[ref.source+'|'+ref.title+'|'+ref.price,ref]));
   const marketReferences=[...distinct.values()].sort((a,b)=>a.price-b.price).slice(0,8);

@@ -146,6 +146,7 @@
   });
 
   const money = n => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(n);
+  const percent = new Intl.NumberFormat('pt-BR', {style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
   const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   const status = text => result.append(el('p', text, 'ap-status'));
   const supplierGroups = [
@@ -201,6 +202,84 @@
     }
     result.append(section);
   }
+  function renderPriceComparison(options, references) {
+    if (!Array.isArray(references)) return;
+    const market = references.filter(item => positive(item.price));
+    const offers = options.flatMap(option => {
+      const estimate = positive(option.price) ? option.price : option.referencePrice;
+      const startingAt = !positive(estimate);
+      const price = startingAt ? option.startingPrice : estimate;
+      if (!positive(price)) return [];
+      return [{price, quality:option.tier, source:option.source, startingAt,
+        label:(option.label || option.tier || 'Opção') + (option.frame ? ' · com aro' : ''),
+        pending:!positive(option.price) || option.available !== true || !!option.versionUnconfirmed || !!option.pending}];
+    });
+    if (!offers.length || !market.length) return;
+    const section = el('section', null, 'ap-comparison');
+    section.append(el('h4', 'Rafcell × mercado'));
+    function selectPrice(title, items, format) {
+      const label = el('label', title);
+      const select = el('select');
+      items.forEach((item, index) => {
+        const option = el('option', format(item));
+        option.value = String(index);
+        select.append(option);
+      });
+      label.append(select);
+      return {label, select};
+    }
+    const priceText = item => (item.startingAt ? 'A partir de ' : '') + money(item.price);
+    const ourChoice = selectPrice('Preço Rafcell', offers,
+      item => [item.label, item.source, priceText(item)].filter(Boolean).join(' · '));
+    const marketChoice = selectPrice('Referência de mercado', market,
+      item => [item.source, item.quality || 'Categoria não informada', priceText(item)].join(' · '));
+    const inputs = el('div', null, 'ap-comparison-grid');
+    inputs.append(ourChoice.label, marketChoice.label);
+    const comparison = el('div');
+    comparison.setAttribute('aria-live', 'polite');
+    section.append(inputs, comparison);
+    const preferred = offers.findIndex(item => !item.pending && item.quality &&
+      market.some(reference => reference.quality === item.quality));
+    ourChoice.select.selectedIndex = Math.max(0, preferred);
+    const preferredReference = market.findIndex(item => item.quality && item.quality === offers[ourChoice.select.selectedIndex].quality);
+    marketChoice.select.selectedIndex = Math.max(0, preferredReference);
+    function updateComparison() {
+      const ours = offers[ourChoice.select.selectedIndex];
+      const other = market[marketChoice.select.selectedIndex];
+      const maximum = Math.max(ours.price, other.price);
+      const bars = el('div', null, 'ap-comparison-grid ap-comparison-bars');
+      for (const [name, item, detail, color] of [
+        ['Rafcell', ours, ours.label, 'rafcell'], ['Mercado', other, other.title, 'market']
+      ]) {
+        const card = el('div', null, 'ap-comparison-price');
+        const track = el('div', null, 'ap-comparison-track');
+        track.setAttribute('aria-hidden', 'true');
+        const fill = el('span', null, 'ap-comparison-fill');
+        fill.dataset.price = color;
+        fill.style.width = (100 * item.price / maximum) + '%';
+        track.append(fill);
+        card.append(el('span', name), el('strong', priceText(item)),
+          track, el('small', detail));
+        bars.append(card);
+      }
+      const difference = Math.round((ours.price - other.price) * 100) / 100;
+      const gap = difference === 0 ? 'Mesmo valor · 0%' :
+        money(Math.abs(difference)) + (difference < 0 ? ' abaixo' : ' acima') +
+        ' · ' + percent.format(difference / other.price);
+      const delta = el('p', gap, 'ap-comparison-delta');
+      delta.dataset.direction = difference < 0 ? 'below' : difference > 0 ? 'above' : 'same';
+      const notes = ['Percentual calculado sobre o preço de mercado.'];
+      if (!ours.quality || !other.quality) notes.push('Categoria não informada em uma das opções.');
+      else if (ours.quality !== other.quality) notes.push('As peças são de categorias diferentes.');
+      if (ours.pending) notes.push('Estimativa da Rafcell sujeita à confirmação.');
+      if (ours.startingAt || other.startingAt) notes.push('A diferença considera o valor inicial anunciado.');
+      comparison.replaceChildren(bars, delta, el('p', notes.join(' '), 'ap-muted'));
+    }
+    ourChoice.select.addEventListener('change', updateComparison);
+    marketChoice.select.addEventListener('change', updateComparison);
+    updateComparison();
+    result.append(section);
+  }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
     result.append(title);
@@ -215,6 +294,7 @@
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
+    renderPriceComparison(options, data.marketReferences);
     const copyLines = [];
     const grouped = new Map();
     for (const o of options) {
