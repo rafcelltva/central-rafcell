@@ -31,27 +31,7 @@
 @media(prefers-reduced-motion:reduce){#adminParts .ap-supplier-marker{animation:none}}
 #adminParts .ap-supplier .ap-card{margin:10px;display:flow-root}
 #adminParts .ap-card h5{font-size:1.08rem;margin:0 0 7px;color:#f1f7ff}
-#adminParts .ap-photo{float:right;width:clamp(70px,22%,116px);height:auto;aspect-ratio:1;object-fit:contain;background:#f5f7fa;border-radius:8px;margin:0 0 6px 10px}
-#adminParts .ap-market{margin:16px 0;padding:12px 14px;background:#132c3e;border:1px solid #3b6077;border-radius:12px}
-#adminParts .ap-market h4{margin:0 0 4px}
-#adminParts .ap-market-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:5px 14px;padding:8px 0;border-top:1px solid #38556e}
-#adminParts .ap-market-row small{display:block;color:#c1d3e4}
-#adminParts .ap-comparison{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
-#adminParts .ap-comparison h4{margin:0 0 4px}
-#adminParts .ap-comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-#adminParts .ap-comparison-grid label{min-width:0;font-size:.88rem}
-#adminParts .ap-comparison-grid select{display:block;min-width:0;margin-top:4px;padding:7px 6px;font-size:.88rem;text-overflow:ellipsis}
-#adminParts .ap-comparison-bars{margin-top:10px}
-#adminParts .ap-comparison-price{min-width:0;padding:9px;background:#102234;border-radius:8px;overflow-wrap:anywhere}
-#adminParts .ap-comparison-price span,#adminParts .ap-comparison-price strong,#adminParts .ap-comparison-price small{display:block}
-#adminParts .ap-comparison-price strong{font-size:clamp(.91rem,2.5vw,1.16rem);margin:4px 0 7px}
-#adminParts .ap-comparison-price small{margin-top:6px;color:#bcd2e3;line-height:1.35}
-#adminParts .ap-comparison-track{height:8px;border-radius:8px;overflow:hidden;background:#28435a}
-#adminParts .ap-comparison-fill{height:100%;border-radius:8px;background:#71caff}
-#adminParts .ap-comparison-fill[data-price="market"]{background:#f4d58c}
-#adminParts .ap-comparison-delta{font-size:1.08rem;font-weight:700}
-#adminParts .ap-comparison-delta[data-direction="below"]{color:#a1ecc4}
-#adminParts .ap-comparison-delta[data-direction="above"]{color:#ffc49d}
+#adminParts .ap-photo{width:clamp(64px,22%,108px);height:auto;aspect-ratio:1;object-fit:contain;background:#f5f7fa;border-radius:8px;flex:none}
 #adminParts .ap-part-guide{margin:16px 0;padding:12px 14px;background:#132b3d;border:1px solid #3d6584;border-radius:12px}
 #adminParts .ap-part-guide h4{margin:0 0 4px}
 #adminParts .ap-part-filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -62,3 +42,19 @@
 #adminParts .ap-card[data-recommendation="alternative"] .ap-recommendation{background:#193d5c;color:#b8e3ff;border-color:#5789a9}
 #adminParts .ap-card[data-recommendation="review"] .ap-recommendation{background:#3b3020;color:#ffe0a2;border-color:#826b43}
 #adminParts .ap-card:focus-visible{outline:2px solid #8ce9be;outline-offset:2px}
+#adminParts .ap-card-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#adminParts .ap-card-intro>div{min-width:0;overflow-wrap:anywhere}
+#adminParts .ap-quality-priority{display:inline-block;margin:0 0 5px 5px;color:#a9c8e0;font-size:.78rem;font-weight:700}
+#adminParts .ap-card-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+#adminParts .ap-card-price-column{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px;border:1px solid #38556e;border-radius:9px;background:#142b40;overflow-wrap:anywhere}
+#adminParts .ap-card-price-column>span{font-size:.78rem;color:#c2d8eb}
+#adminParts .ap-card-price-column>strong{font-size:clamp(.9rem,3vw,1.15rem)}
+#adminParts .ap-card-price-column small,#adminParts .ap-card-price-column a{font-size:.74rem;line-height:1.3}
+#adminParts .ap-card-price-column small{color:#bdcfe0}
+#adminParts .ap-market-price{color:#f4d58c}
+#adminParts .ap-card-price-track{height:6px;width:100%;border-radius:8px;overflow:hidden;background:#2c485e;margin-top:auto}
+#adminParts .ap-card-price-track span{display:block;height:100%;background:#71caff;border-radius:8px}
+#adminParts .ap-card-price-column:nth-child(2) .ap-card-price-track span{background:#f4d58c}
+#adminParts .ap-card-price-delta{font-size:.94rem;font-weight:700}
+#adminParts .ap-card-price-delta[data-direction="below"]{color:#a1ecc4}
+#adminParts .ap-card-price-delta[data-direction="above"]{color:#ffc49d}

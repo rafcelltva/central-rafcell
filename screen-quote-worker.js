@@ -412,7 +412,9 @@ export function parseUpReferences(products,brand,model,codes,service) {
     let url;
     try { url=new URL(product.permalink); } catch { continue; }
     if(url.origin!==UP_HELP||!url.pathname.startsWith('/produto/'))continue;
-    refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,
+    const serviceKind=service==='carga'?(
+      /\b(?:PLACA|SUBPLACA)\b/.test(title+' '+norm(url.pathname))?'subplaca':'conector'):undefined;
+    refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,serviceKind,
       quality:publishedQuality(name),startingAt:product.type==='variable'});
   }
   return refs;
@@ -530,34 +532,39 @@ function advertisedScreen(description) {
   const d=norm(description);
   const oled=d.match(/\b(SUPER AMOLED|DYNAMIC AMOLED|AMOLED|P ?OLED|SOFT OLED|HARD OLED|OLED)\b/)?.[1];
   const lcd=d.match(/\b(INCELL|IN CELL|IPS LCD|PLS LCD|TFT LCD|LCD|IPS|PLS|TFT)\b/)?.[1];
-  if(oled&&lcd)return null;
+  if(oled&&lcd)return {conflicting:true};
   if(oled)return {family:'OLED',label:/^P ?OLED$/.test(oled)?'pOLED':oled};
   if(lcd)return {family:'LCD',label:/^IN ?CELL$/.test(lcd)?'Incell (LCD)':lcd};
   return null;
 }
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
-  const tiers=kind==='screen'?screenTiers:kind==='battery'?batteryTiers:['Original informada','Paralela','Conector'];
+  const tiers=kind==='screen'?['Original informada','Super Premium','Premium','Compatível','Econômica']:
+    kind==='battery'?batteryTiers:['Original informada','Paralela'];
   const grade=option=>tiers.includes(option.tier)?tiers.indexOf(option.tier):tiers.length;
   const canRecommend=option=>quoteReady(option)&&!option.pending&&!option.marking;
   const order=(a,b)=>grade(a)-grade(b)||
     Number(b.source==='Maxcell')-Number(a.source==='Maxcell')||
     Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||a.price-b.price;
   const assessed=options.map(option=>{
-    if(kind!=='screen')return {...option};
+    const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
+    if(kind!=='screen')return {...option,qualityPriority};
     const part=advertisedScreen(option.description||option.label||'');
-    return {...option,screenTechnology:part?.label||null,
-      technologyFit:!part||!factoryScreen?'unknown':part.family===factoryScreen.family?'same':'different'};
+    return {...option,qualityPriority,screenTechnology:part?.label||null,
+      technologyFit:part?.conflicting?'conflicting':!part||!factoryScreen?'unknown':
+        part.family===factoryScreen.family?'same':'different'};
   });
   const choose=pool=>pool.filter(canRecommend).sort(order)[0];
-  const best=kind==='charge'?null:choose(kind==='screen'?assessed.filter(option=>option.technologyFit==='same'):assessed);
+  const best=kind==='charge'?null:choose(kind==='screen'?assessed.filter(option=>
+    option.technologyFit==='same'||option.tier==='Original informada'&&option.technologyFit==='unknown'):assessed);
   const connector=kind==='charge'?choose(assessed.filter(option=>option.kind==='conector')):null;
   const board=kind==='charge'?choose(assessed.filter(option=>option.kind?.startsWith('subplaca-'))):null;
   for(const option of assessed) {
     if(option===best)option.recommendation='best';
     else if(option===connector)option.recommendation='connector';
     else if(option===board)option.recommendation='board';
-    else if(canRecommend(option)&&(kind!=='screen'||option.technologyFit!=='unknown'))option.recommendation='alternative';
+    else if(canRecommend(option)&&(kind!=='screen'||option.technologyFit==='same'||
+      option.technologyFit==='different'&&option.tier!=='Original informada'))option.recommendation='alternative';
     else option.recommendation='review';
   }
   return {options:assessed,partGuide:{factoryScreen,hasBest:!!best}};

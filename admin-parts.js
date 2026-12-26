@@ -182,103 +182,72 @@
     photo.src = url.href;
     card.append(photo);
   }
-  function renderMarket(data) {
-    if (!Array.isArray(data.marketReferences)) return;
-    const section = el('section', null, 'ap-market');
-    section.append(el('h4', 'Referências de mercado'));
-    if (!data.marketReferences.length) {
-      section.append(el('p', data.marketStatus === 'unavailable' ?
-        'As fontes de preço estão indisponíveis nesta consulta.' :
-        'Nenhum preço publicado para este serviço e modelo nas fontes consultadas.'));
-    }
-    for (const reference of data.marketReferences) {
-      if (!positive(reference.price)) continue;
-      const row = el('div', null, 'ap-market-row');
-      const description = el('div');
-      const link = sourceLink(reference.url, reference.source);
-      description.append(link || el('strong', reference.source), el('small', reference.title));
-      row.append(description, el('strong', (reference.startingAt ? 'A partir de ' : '') + money(reference.price)));
-      section.append(row);
-    }
-    result.append(section);
-  }
-  function renderPriceComparison(options, references) {
-    if (!Array.isArray(references)) return;
-    const market = references.filter(item => positive(item.price));
-    const offers = options.flatMap(option => {
-      const estimate = positive(option.price) ? option.price : option.referencePrice;
-      const startingAt = !positive(estimate);
-      const price = startingAt ? option.startingPrice : estimate;
-      if (!positive(price)) return [];
-      return [{price, quality:option.tier, source:option.source, startingAt,
-        label:(option.label || option.tier || 'Opção') + (option.frame ? ' · com aro' : ''),
-        pending:!positive(option.price) || option.available !== true || !!option.versionUnconfirmed || !!option.pending}];
+  function marketForPart(option, service, references) {
+    const candidates = (Array.isArray(references) ? references : []).filter(item => {
+      if (!positive(item.price)) return false;
+      if (service !== 'charge') return true;
+      return item.serviceKind === (option.kind === 'conector' ? 'conector' : 'subplaca');
     });
-    if (!offers.length || !market.length) return;
-    const section = el('section', null, 'ap-comparison');
-    section.append(el('h4', 'Rafcell × mercado'));
-    function selectPrice(title, items, format) {
-      const label = el('label', title);
-      const select = el('select');
-      items.forEach((item, index) => {
-        const option = el('option', format(item));
-        option.value = String(index);
-        select.append(option);
-      });
-      label.append(select);
-      return {label, select};
+    return candidates.find(item => item.quality === option.tier) ||
+      candidates.find(item => !item.quality) || candidates[0];
+  }
+  function cardEstimate(option, service) {
+    const ranged = range => positive(range?.min) && positive(range?.max);
+    if (positive(option.price) && option.available === true && !option.versionUnconfirmed)
+      return {text:money(option.price), value:option.price, copy:true, note:'Total estimado com instalação.'};
+    if (positive(option.referencePrice))
+      return {text:money(option.referencePrice), value:option.referencePrice,
+        note:option.versionUnconfirmed?'Compatibilidade a confirmar.':!option.available?'Disponibilidade a confirmar.':'Confirme antes de fechar.'};
+    if (ranged(option.referenceRange))
+      return {text:money(option.referenceRange.min)+' a '+money(option.referenceRange.max),
+        note:service==='battery'?'Faixa com instalação. Gama a confirmar.':'Faixa com instalação. Tipo de conector ou versão a confirmar.'};
+    if (ranged(option.serviceRange))
+      return {text:money(option.serviceRange.min)+' a '+money(option.serviceRange.max),note:'Referência do serviço. Total a confirmar.'};
+    if (positive(option.startingPrice))
+      return {text:'A partir de '+money(option.startingPrice),value:option.startingPrice,startingAt:true,copy:true,
+        note:'Valor inicial sujeito à avaliação.'};
+    if (option.available && positive(option.cost))
+      return {text:'Sob consulta',note:'Total com instalação a confirmar.'};
+    return {text:'Sob consulta'};
+  }
+  function renderCardPrices(card, estimate, reference, option) {
+    const columns = el('div', null, 'ap-card-prices');
+    const rafcell = el('div', null, 'ap-card-price-column');
+    rafcell.append(el('span', 'Estimativa Rafcell'), el('strong', estimate.text, 'ap-price'));
+    if (estimate.note) rafcell.append(el('small', estimate.note));
+    const market = el('div', null, 'ap-card-price-column');
+    market.append(el('span', 'Referência de mercado'));
+    if (reference) {
+      const link = sourceLink(reference.url, reference.source);
+      market.append(el('strong', (reference.startingAt?'A partir de ':'')+money(reference.price), 'ap-market-price'));
+      if(link) market.append(link);
+      else if(reference.source) market.append(el('small', reference.source));
+      if (reference.quality && reference.quality !== option.tier)
+        market.append(el('small', 'Outra categoria · ' + reference.quality));
+      if (!reference.quality) market.append(el('small', 'Categoria não informada'));
+    } else {
+      market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado para esta opção nas fontes consultadas.'));
     }
-    const priceText = item => (item.startingAt ? 'A partir de ' : '') + money(item.price);
-    const ourChoice = selectPrice('Preço Rafcell', offers,
-      item => [item.label, item.source, priceText(item)].filter(Boolean).join(' · '));
-    const marketChoice = selectPrice('Referência de mercado', market,
-      item => [item.source, item.quality || 'Categoria não informada', priceText(item)].join(' · '));
-    const inputs = el('div', null, 'ap-comparison-grid');
-    inputs.append(ourChoice.label, marketChoice.label);
-    const comparison = el('div');
-    comparison.setAttribute('aria-live', 'polite');
-    section.append(inputs, comparison);
-    const preferred = offers.findIndex(item => !item.pending && item.quality &&
-      market.some(reference => reference.quality === item.quality));
-    ourChoice.select.selectedIndex = Math.max(0, preferred);
-    const preferredReference = market.findIndex(item => item.quality && item.quality === offers[ourChoice.select.selectedIndex].quality);
-    marketChoice.select.selectedIndex = Math.max(0, preferredReference);
-    function updateComparison() {
-      const ours = offers[ourChoice.select.selectedIndex];
-      const other = market[marketChoice.select.selectedIndex];
-      const maximum = Math.max(ours.price, other.price);
-      const bars = el('div', null, 'ap-comparison-grid ap-comparison-bars');
-      for (const [name, item, detail, color] of [
-        ['Rafcell', ours, ours.label, 'rafcell'], ['Mercado', other, other.title, 'market']
-      ]) {
-        const card = el('div', null, 'ap-comparison-price');
-        const track = el('div', null, 'ap-comparison-track');
-        track.setAttribute('aria-hidden', 'true');
-        const fill = el('span', null, 'ap-comparison-fill');
-        fill.dataset.price = color;
-        fill.style.width = (100 * item.price / maximum) + '%';
-        track.append(fill);
-        card.append(el('span', name), el('strong', priceText(item)),
-          track, el('small', detail));
-        bars.append(card);
-      }
-      const difference = Math.round((ours.price - other.price) * 100) / 100;
-      const gap = difference === 0 ? 'Mesmo valor · 0%' :
-        money(Math.abs(difference)) + (difference < 0 ? ' abaixo' : ' acima') +
-        ' · ' + percent.format(difference / other.price);
-      const delta = el('p', gap, 'ap-comparison-delta');
-      delta.dataset.direction = difference < 0 ? 'below' : difference > 0 ? 'above' : 'same';
-      const notes = ['Percentual calculado sobre o preço de mercado.'];
-      if (!ours.quality || !other.quality) notes.push('Categoria não informada em uma das opções.');
-      else if (ours.quality !== other.quality) notes.push('As peças são de categorias diferentes.');
-      if (ours.pending) notes.push('Estimativa da Rafcell sujeita à confirmação.');
-      if (ours.startingAt || other.startingAt) notes.push('A diferença considera o valor inicial anunciado.');
-      comparison.replaceChildren(bars, delta, el('p', notes.join(' '), 'ap-muted'));
+    columns.append(rafcell, market);
+    card.append(columns);
+    if (!estimate.value || !reference) return;
+    const maximum = Math.max(estimate.value,reference.price);
+    for (const [column,value] of [[rafcell,estimate.value],[market,reference.price]]) {
+      const track = el('div', null, 'ap-card-price-track');
+      track.setAttribute('aria-hidden', 'true');
+      const fill = el('span');
+      fill.style.width = (100*value/maximum)+'%';
+      track.append(fill);
+      column.append(track);
     }
-    ourChoice.select.addEventListener('change', updateComparison);
-    marketChoice.select.addEventListener('change', updateComparison);
-    updateComparison();
-    result.append(section);
+    const difference = Math.round((estimate.value-reference.price)*100)/100;
+    const description = difference===0?'Mesmo valor · 0%':
+      money(Math.abs(difference))+(difference<0?' abaixo':' acima')+' · '+percent.format(difference/reference.price);
+    const delta = el('p', description, 'ap-card-price-delta');
+    delta.dataset.direction = difference<0?'below':difference>0?'above':'same';
+    card.append(delta);
+    if (estimate.startingAt || reference.startingAt)
+      card.append(el('small','Diferença sobre o valor inicial anunciado.','ap-muted'));
   }
   const recommendationLabels = {
     best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
@@ -306,7 +275,8 @@
     }
     const best = options.find(option => option.recommendation === 'best');
     if (best) {
-      const jump = el('a', 'Ver melhor opção · ' + (best.label || best.tier) + (best.source ? ' · ' + best.source : ''));
+      const jump = el('a', (best.qualityPriority === 1 ? 'Ver melhor opção · ' : 'Ver melhor disponível · ') +
+        (best.label || best.tier) + (best.source ? ' · ' + best.source : ''));
       jump.href = '#ap-best-option';
       jump.addEventListener('click', event => {
         event.preventDefault();
@@ -358,13 +328,11 @@
     if (data.state !== 'ok') {
       status(data.state === 'model-unverified' ? 'Modelo ou versão não confirmado. Confira o código do aparelho.' :
         'Nenhuma opção confirmada agora. Confira o modelo ou tente novamente.');
-      renderMarket(data);
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
     const renderedGroups = [];
     renderPartGuide(data, requestedService, options, renderedGroups);
-    renderPriceComparison(options, data.marketReferences);
     const copyLines = [];
     const grouped = new Map();
     for (const o of options) {
@@ -383,48 +351,37 @@
       heading.append(marker, el('span', source));
       group.append(heading);
       const cards = [];
-      for (const o of grouped.get(source)) {
+      const supplierOptions = grouped.get(source).sort((a,b) =>
+        (a.qualityPriority ?? Number.MAX_SAFE_INTEGER) - (b.qualityPriority ?? Number.MAX_SAFE_INTEGER));
+      for (const o of supplierOptions) {
         const card = el('article', null, 'ap-card');
         const label = o.label || o.tier || 'Opção';
-        card.append(el('h5', label + (o.frame ? ' · com aro' : '')));
+        const intro = el('div', null, 'ap-card-intro');
+        const productInfo = el('div');
+        productInfo.append(el('h5', label + (o.frame ? ' · com aro' : '')));
         if (recommendationLabels[o.recommendation]) {
-          const badge = el('span', recommendationLabels[o.recommendation], 'ap-recommendation');
+          const text = o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
+          const badge = el('span', text, 'ap-recommendation');
           card.dataset.recommendation = o.recommendation;
           if (o.recommendation === 'best') {
             card.id = 'ap-best-option';
             card.tabIndex = -1;
           }
-          card.append(badge);
+          productInfo.append(badge);
         }
+        if (o.qualityPriority) productInfo.append(el('span', o.qualityPriority + 'ª prioridade', 'ap-quality-priority'));
         if (requestedService === 'screen' && data.partGuide) {
-          const technology = o.screenTechnology ? 'Tela anunciada: ' + o.screenTechnology : 'Tecnologia da peça a confirmar';
-          card.append(el('p', technology + (o.technologyFit === 'different' ? ' · diferente da tela de fábrica' : ''), 'ap-muted'));
+          const technology = o.technologyFit === 'conflicting' ? 'O anúncio informa tecnologias diferentes para a peça.' :
+            o.screenTechnology ? 'Tela anunciada: ' + o.screenTechnology : 'Tecnologia da peça a confirmar';
+          productInfo.append(el('p', technology + (o.technologyFit === 'different' ? ' · diferente da tela de fábrica' : ''), 'ap-muted'));
         }
-        addPartPhoto(card, o, label);
-        const confirmed = positive(o.price) && o.available === true && !o.versionUnconfirmed;
-        if (confirmed) {
-          card.append(el('div', money(o.price), 'ap-price'), el('p', 'Estimativa total com o serviço.'));
-          copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + money(o.price));
-        } else if (positive(o.referencePrice)) {
-          card.append(el('div', money(o.referencePrice), 'ap-price'),
-            el('p', 'Estimativa com instalação. ' +
-              (o.versionUnconfirmed ? 'Compatibilidade a confirmar.' : !o.available ? 'Disponibilidade a confirmar.' : 'Confirme antes de fechar.')));
-        } else if (positive(o.referenceRange?.min) && positive(o.referenceRange?.max)) {
-          card.append(el('div', money(o.referenceRange.min) + ' a ' + money(o.referenceRange.max), 'ap-price'),
-            el('p', requestedService === 'battery' ? 'Faixa com instalação. Gama do aparelho a confirmar.' :
-              'Faixa com instalação. Tipo de conector ou versão a confirmar.'));
-        } else if (positive(o.serviceRange?.min) && positive(o.serviceRange?.max)) {
-          card.append(el('div', money(o.serviceRange.min) + ' a ' + money(o.serviceRange.max), 'ap-price'),
-            el('p', 'Referência do serviço. Total a confirmar.'));
-        } else if (positive(o.startingPrice)) {
-          card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
-          copyLines.push(label + ' — a partir de ' + money(o.startingPrice));
-        } else if (o.available && positive(o.cost)) {
-          card.append(el('div', 'Peça: ' + money(o.cost), 'ap-price'),
-            el('p', 'Custo informado pelo fornecedor. Total com serviço a confirmar.'));
-        } else {
-          card.append(el('div', 'Sob consulta', 'ap-price'));
-        }
+        intro.append(productInfo);
+        addPartPhoto(intro, o, label);
+        card.append(intro);
+        const estimate = cardEstimate(o, requestedService);
+        const reference = marketForPart(o, requestedService, data.marketReferences);
+        renderCardPrices(card, estimate, reference, o);
+        if (estimate.copy) copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + estimate.text);
         const details = [];
         if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
         if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
@@ -434,7 +391,6 @@
         if (o.marking) details.push('Marcação: ' + o.marking);
         if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
         if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
-        if (positive(o.reference)) card.append(el('p', 'Referência de mercado: ' + money(o.reference), 'ap-muted'));
         const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
         if (product) card.append(product);
         group.append(card);
@@ -445,7 +401,6 @@
     }
     if (!options.length) status('Nenhuma opção encontrada.');
     if (data.pricing?.description) status(data.pricing.description);
-    renderMarket(data);
     status('Confirme peça, disponibilidade e valor antes de fechar o serviço.');
     if (copyLines.length) {
       const copy = el('button', 'Copiar estimativas para o cliente');

@@ -15,7 +15,18 @@ test('recomenda a família da tela de fábrica com versão e estoque confirmados
   ],'screen','samsung','Galaxy S20 FE 5G');
   assert.equal(result.partGuide.factoryScreen.label,'Super AMOLED');
   assert.deepEqual(result.options.map(o=>o.recommendation),['alternative','best','review','review','review','alternative','review']);
-  assert.deepEqual(result.options.map(o=>o.technologyFit),['different','same','same','same','unknown','same','unknown']);
+  assert.deepEqual(result.options.map(o=>o.technologyFit),['different','same','same','same','unknown','same','conflicting']);
+});
+test('original tem primeira prioridade, seguida de Super Premium e Premium',()=>{
+  const options=[
+    offer('Frontal OLED',{tier:'Premium',price:400}),
+    offer('Frontal OLED',{tier:'Super Premium',price:500}),
+    offer('Frontal original',{tier:'Original informada',price:650,source:'X3 Distribuidora'})
+  ];
+  const current=assessAdminParts(options,'screen','samsung','Galaxy S20 FE 5G');
+  assert.deepEqual(current.options.map(o=>[o.qualityPriority,o.recommendation]),[[3,'alternative'],[2,'alternative'],[1,'best']]);
+  const withoutOriginal=assessAdminParts(options.slice(0,2),'screen','samsung','Galaxy S20 FE 5G');
+  assert.equal(withoutOriginal.options.find(o=>o.qualityPriority===2).recommendation,'best');
 });
 test('distingue LCD de OLED em Samsung, Motorola e Apple e mantém modelo desconhecido em conferência',()=>{
   assert.equal(factoryScreenFor('samsung','Galaxy A14 5G').family,'LCD');
