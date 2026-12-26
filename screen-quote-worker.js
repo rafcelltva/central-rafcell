@@ -484,6 +484,10 @@ const verifiedFactoryDisplays={
   samsung: [
     [['S20 FE','S20 FE 4G'],'OLED','Super AMOLED','https://news.samsung.com/br/samsung-apresenta-galaxy-s20-fe-no-brasil'],
     [['S20 FE 5G'],'OLED','Super AMOLED','https://www.samsung.com/ie/business/smartphones/galaxy-s/galaxy-s20-fe-sm-g781-5g-sm-g781bzwdeua/'],
+    [['A06','A06 4G'],'LCD','PLS LCD','https://www.samsung.com/br/smartphones/galaxy-a/galaxy-a06-light-green-128gb-sm-a065mlggzto/'],
+    [['A06 5G'],'LCD','PLS LCD','https://www.samsung.com/ae/smartphones/galaxy-a/galaxy-a06-5g-black-128gb-sm-a066ezkvmea/'],
+    [['A13','A13 4G'],'LCD','PLS LCD','https://www.samsung.com/ie/business/smartphones/galaxy-a/galaxy-a13-black-64gb-sm-a135fzkveub/'],
+    [['A13 5G'],'LCD','PLS LCD','https://www.samsung.com/ph/smartphones/galaxy-a/galaxy-a13-5g-awesome-black-128gb-sm-a136bzkhphl/'],
     [['A14','A14 4G'],'LCD','PLS LCD','https://www.samsung.com/ae/business/smartphones/galaxy-a/galaxy-a14-blackmist-128gb-sm-a145pzkhmea/'],
     [['A14 5G'],'LCD','PLS LCD','https://www.samsung.com/pt/business/smartphones/galaxy-a/galaxy-a14-5g-galaxy-a14-5g-sm-a146plggeub/'],
     [['A15','A15 4G','A15 5G'],'OLED','Super AMOLED','https://news.samsung.com/br/poderosos-nas-maos-e-economicos-no-bolso-samsung-apresenta-novos-integrantes-da-familia-galaxy-a-no-brasil'],
@@ -499,6 +503,7 @@ const verifiedFactoryDisplays={
   motorola:[
     [['G15'],'LCD','IPS LCD','https://www.motorola.com.br/smartphone-moto-g15-128-gb/p/'],
     [['G34','G34 5G'],'LCD','IPS LCD','https://www.motorola.com.br/moto-g34-5g-128-gb/p'],
+    [['G35','G35 5G'],'LCD','IPS LCD','https://www.motorola.com.br/smartphone-moto-g35-5g-128gb/p'],
     [['G52'],'OLED','pOLED','https://www.motorola.com.br/smartphone-moto-g52/p?idsku=1340'],
     [['G54','G54 5G'],'LCD','IPS LCD','https://www.motorola.com.br/smartphone-moto-g54-5g/p'],
     [['G84','G84 5G'],'OLED','pOLED','https://www.motorola.com.br/smartphone-moto-g84-5g/p']
