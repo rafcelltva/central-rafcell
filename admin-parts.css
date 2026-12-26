@@ -58,3 +58,10 @@
 #adminParts .ap-card-price-delta{font-size:.94rem;font-weight:700}
 #adminParts .ap-card-price-delta[data-direction="below"]{color:#a1ecc4}
 #adminParts .ap-card-price-delta[data-direction="above"]{color:#ffc49d}
+#adminParts .ap-part-shipping{background:#152e41;border:1px solid #385a73;border-radius:8px;padding:8px;margin:8px 0;color:#c6e2f7}
+#adminParts .ap-part-shipping strong,#adminParts .ap-part-shipping small{display:block}
+#adminParts .ap-part-shipping div,#adminParts .ap-part-shipping small{margin-top:3px;font-size:.88rem}
+#adminParts .ap-mercado-search{border:1px solid #52677c;border-radius:10px;padding:10px 12px;background:#132535;margin:14px 0}
+#adminParts .ap-mercado-search h4{margin:0 0 5px}
+#adminParts .ap-mercado-search div{display:flex;flex-wrap:wrap;gap:8px 16px}
+#adminParts .ap-mercado-search small{display:block;margin-top:5px;color:#c1d3e4}

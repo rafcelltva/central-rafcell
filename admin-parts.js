@@ -152,6 +152,7 @@
   const supplierGroups = [
     ['Maxcell', 'maxcell'], ['X3 Distribuidora', 'x3'], ['Mercado Livre', 'mercado']
   ];
+  const destination = 'Taiúva · 14720-190';
   function sourceLink(url, label) {
     let target;
     try { target = new URL(url); } catch { return null; }
@@ -167,7 +168,8 @@
     try { url = new URL(option.imageUrl); } catch { return; }
     const isMax = option.source === 'Maxcell' && url.origin === 'https://consultaestoque.app.br';
     const isX3 = option.source === 'X3 Distribuidora' && url.origin === 'https://cdn.awsli.com.br';
-    if (!isMax && !isX3) return;
+    const isMercado = option.source === 'Mercado Livre' && url.protocol === 'https:' && /^http2?\.mlstatic\.com$/.test(url.hostname);
+    if (!isMax && !isX3 && !isMercado) return;
     const photo = el('img', null, 'ap-photo');
     photo.alt = label + ' · foto do catálogo ' + option.source;
     photo.loading = 'lazy';
@@ -190,6 +192,51 @@
     });
     return candidates.find(item => item.quality === option.tier) ||
       candidates.find(item => !item.quality) || candidates[0];
+  }
+  function renderMercadoSearch(data, service, device) {
+    const marketplace = data.mercadoLivre;
+    const terms = {screen:['tela'],battery:['bateria'],charge:['subplaca carga','conector carga']};
+    const searches = marketplace?.searches || terms[service].map(term => ({
+      label:term,
+      url:'https://lista.mercadolivre.com.br/'+encodeURIComponent([term, device.brand === 'Apple' ? '' : device.brand, device.model]
+        .filter(Boolean).join(' ').replace(/\s+/g,'-'))
+    }));
+    const box = el('section', null, 'ap-mercado-search');
+    box.append(el('h4', 'Buscar peças no Mercado Livre'));
+    const links = el('div');
+    for (const search of searches) {
+      const link = sourceLink(search.url, 'Buscar '+search.label);
+      if (link) links.append(link);
+    }
+    box.append(links);
+    if (marketplace?.state !== 'matched') {
+      const message = marketplace?.state === 'authorization-required' ? 'A busca automática depende da autorização da API do Mercado Livre.' :
+        marketplace?.state === 'no-match' ? 'A busca automática não confirmou anúncios compatíveis.' :
+        'A busca automática está indisponível nesta consulta.';
+      box.append(el('small', message + ' No anúncio, use o CEP 14720-190.'));
+    }
+    result.append(box);
+  }
+  function shippingRateText(rate) {
+    let delivery = '';
+    if (rate.date) delivery = ' · previsão ' + rate.date.split('-').reverse().join('/');
+    else if (Number.isInteger(rate.days)) delivery = ' · ' + rate.days + (rate.days === 1 ? ' dia útil' : ' dias úteis');
+    return money(rate.price) + (rate.name ? ' · ' + rate.name : '') + delivery;
+  }
+  function renderPartShipping(card, option) {
+    if (!option.shipping) return;
+    const shipping = el('div', null, 'ap-part-shipping');
+    shipping.append(el('strong', 'Frete para ' + destination));
+    const {lowest, fastest, status} = option.shipping;
+    if (lowest) {
+      shipping.append(el('div', (fastest ? 'Mais econômico · ' : '') + shippingRateText(lowest)));
+      if (fastest) shipping.append(el('div', 'Mais rápido · ' + shippingRateText(fastest)));
+      if (positive(option.cost)) shipping.append(el('small', 'Peça + frete ' +
+        (fastest ? 'mais econômico · ' : '· ') + money(option.cost + lowest.price)));
+    } else if (status === 'unavailable') {
+      shipping.append(el('small', 'Frete e prazo a confirmar no anúncio.'));
+    }
+    card.append(shipping);
   }
   function cardEstimate(option, service) {
     const ranged = range => positive(range?.min) && positive(range?.max);
@@ -328,11 +375,13 @@
     if (data.state !== 'ok') {
       status(data.state === 'model-unverified' ? 'Modelo ou versão não confirmado. Confira o código do aparelho.' :
         'Nenhuma opção confirmada agora. Confira o modelo ou tente novamente.');
+      renderMercadoSearch(data, requestedService, device);
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
     const renderedGroups = [];
     renderPartGuide(data, requestedService, options, renderedGroups);
+    renderMercadoSearch(data, requestedService, device);
     const copyLines = [];
     const grouped = new Map();
     for (const o of options) {
@@ -381,6 +430,7 @@
         const estimate = cardEstimate(o, requestedService);
         const reference = marketForPart(o, requestedService, data.marketReferences);
         renderCardPrices(card, estimate, reference, o);
+        renderPartShipping(card, o);
         if (estimate.copy) copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + estimate.text);
         const details = [];
         if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));

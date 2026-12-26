@@ -614,6 +614,7 @@ async function review(env, brand, entered, origin, admin) {
   const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,3);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
   const up=admin?upMarket(brand,model,device.codes,'tela'):null;
+  const mercado=admin?mercadoSupplier(env,'screen',brand,model,device.codes,context.rows):null;
   const [suppliers,market]=await Promise.all([
     Promise.allSettled([...new Set([search,...codes])].map(term=>supplierPage(brand,term))),
     publicPage(marketUrl).then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
@@ -659,6 +660,14 @@ async function review(env, brand, entered, origin, admin) {
     return {reference,price:suggestedPrice(item.cost,reference)??suggestedPrice(item.cost)};
   },admin,admin);
   const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
+  if(admin) {
+    const {options:marketplace, ...mercadoLivre}=await mercado;
+    marketSummary.mercadoLivre=mercadoLivre;
+    for(const item of marketplace) {
+      const reference=matchingReference(item.tier,offers);
+      options.push({...item,reference,price:suggestedPrice(item.cost,reference)??suggestedPrice(item.cost)});
+    }
+  }
   if(!options.length&&suppliers.every(result=>result.status==='rejected')){
     const reason=String(suppliers[0].reason?.message||'network');
     const detail=/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network';
@@ -997,6 +1006,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const deviceTier=batteryDeviceTier(brand,model);
   const up=admin?upMarket(brand,model,device.codes,'bateria'):null;
+  const mercado=admin?mercadoSupplier(env,'battery',brand,model,device.codes,context.rows):null;
   const [suppliers,market,releaseYear]=await Promise.all([
     Promise.all(terms.map(batteryCatalogRows)),
     publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
@@ -1061,6 +1071,14 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
     return {price,reference,...(admin&&price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})};
   },admin);
   const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
+  if(admin) {
+    const {options:marketplace, ...mercadoLivre}=await mercado;
+    marketSummary.mercadoLivre=mercadoLivre;
+    for(const item of marketplace) {
+      const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
+      options.push({...item,reference,price,...(price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})});
+    }
+  }
   if(!options.length&&!rows.size)return {state:suppliers.some(Boolean)?'no-verified-options':'supplier-unavailable',
     batteryAddon,options:[],...marketSummary};
   options.sort(quoteOrder);
@@ -1139,7 +1157,7 @@ export async function handleScreenQuote(request,env) {
   try {
     const result=battery?await reviewBattery(env,brand,model,u.origin,selectedCode,admin):await review(env,brand,model,u.origin,admin);
     if(admin)return json({...result,...(result.state==='ok'?
-      assessAdminParts(result.options,battery?'battery':'screen',brand,result.model):{})});
+      assessAdminParts(await adminShipping(result.options,env),battery?'battery':'screen',brand,result.model):{})});
     return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
@@ -1266,6 +1284,128 @@ export function originalChargeOffer(item,brand,model,codes=[],rows=[]) {
   if(!match||match.unconfirmed)return null;
   return {price,shared:!!match.shared,id:String(item.id||''),title};
 }
+const storePostalCode='14720190';
+const maxcellFreight=20;
+const x3Origin='https://www.x3distribuidoraloja.com.br';
+const mercadoApi='https://api.mercadolibre.com';
+const noShipping={status:'unavailable'};
+
+function summarizeShipping(rates) {
+  if(!rates.length)return noShipping;
+  const timing=rate=>rate.date?Date.parse(rate.date):rate.days??Infinity;
+  const lowest=[...rates].sort((a,b)=>a.price-b.price||timing(a)-timing(b))[0];
+  const timed=rates.filter(rate=>Number.isFinite(timing(rate)));
+  const fastest=timed.sort((a,b)=>timing(a)-timing(b)||a.price-b.price)[0];
+  return {status:'quoted',lowest,...(fastest&&fastest!==lowest?{fastest}:{})};
+}
+function readShippingPrice(value) {
+  if(typeof value==='string'&&!/^\d+(?:\.\d+)?$/.test(value))return null;
+  if(typeof value!=='number'&&typeof value!=='string')return null;
+  const price=Number(value);
+  return Number.isFinite(price)&&price>=0&&price<=10000?price:null;
+}
+export function parseX3Shipping(data) {
+  if(!Array.isArray(data))return noShipping;
+  const rates=data.flatMap(entry=>{
+    const price=readShippingPrice(entry?.price),days=entry?.deliveryTime;
+    if(price===null||!entry?.name||!/^\d{1,3}$/.test(String(days))||
+       (entry.erro!=null&&!['0',0,false].includes(entry.erro)))return [];
+    return [{name:String(entry.name).slice(0,64),price,days:Number(days)}];
+  });
+  return summarizeShipping(rates);
+}
+export function parseMercadoShipping(data) {
+  if(!Array.isArray(data?.options))return noShipping;
+  const destination=String(data.destination?.zip_code||'').replace(/\D/g,'');
+  if(destination&&destination!==storePostalCode)return noShipping;
+  const rates=data.options.flatMap(entry=>{
+    const price=readShippingPrice(entry?.cost);
+    if(price===null||entry.currency_id!=='BRL'||!entry.name||
+      entry.shipping_method_type==='pickup'||/\b(?:RETIRADA|RETIRE|PICKUP)\b/.test(norm(entry.name)))return [];
+    const date=entry.estimated_delivery_time?.date;
+    const validDate=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(date)&&Number.isFinite(Date.parse(date));
+    return [{name:String(entry.name).slice(0,64),price,...(validDate?{date:date.slice(0,10)}:{})}];
+  });
+  return summarizeShipping(rates);
+}
+async function quotePartShipping(option,env) {
+  if(option.source==='Maxcell')return {status:'fixed',lowest:{price:maxcellFreight}};
+  try {
+    if(option.source==='X3 Distribuidora'&&/^\d{1,14}$/.test(option.shippingProductId||'')) {
+      const url=new URL('/carrinho/frete',x3Origin);
+      url.search=new URLSearchParams({cep:'14720-190',produto_id:option.shippingProductId,quantidade:'1'});
+      const response=await fetch(url.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
+      if(response.ok)return parseX3Shipping(JSON.parse(await readLimited(response,100000)));
+    }
+    if(option.source==='Mercado Livre'&&env.MELI_ACCESS_TOKEN&&/^MLB\d{6,16}$/.test(option.shippingProductId||'')) {
+      const url=new URL('/items/'+option.shippingProductId+'/shipping_options',mercadoApi);
+      url.searchParams.set('zip_code',storePostalCode);
+      const response=await fetch(url.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000),
+        headers:{Authorization:'Bearer '+env.MELI_ACCESS_TOKEN,Accept:'application/json'}});
+      if(response.ok)return parseMercadoShipping(JSON.parse(await readLimited(response,100000)));
+    }
+  } catch {}
+  return noShipping;
+}
+async function adminShipping(options,env) {
+  const requests=new Map();
+  return Promise.all(options.map(async option=>{
+    if(!option.source)return option;
+    const {shippingProductId,...part}=option;
+    const key=option.source+'|'+(shippingProductId||'');
+    if(!requests.has(key))requests.set(key,quotePartShipping(option,env));
+    return {...part,shipping:await requests.get(key)};
+  }));
+}
+const mercadoTerms={screen:['tela'],battery:['bateria'],charge:['subplaca carga','conector carga']};
+function publicMercadoSearch(kind,brand,model) {
+  return mercadoTerms[kind].map(term=>{
+    const query=[term,brand==='apple'?'':brandLabels[brand],model].filter(Boolean).join(' ');
+    return {label:term,url:'https://lista.mercadolivre.com.br/'+encodeURIComponent(query.replace(/\s+/g,'-'))};
+  });
+}
+export function mercadoPart(item,kind,brand,model,codes,rows) {
+  const id=String(item?.id||''),description=String(item?.title||''),price=readShippingPrice(item?.price);
+  if(!/^MLB\d{6,16}$/.test(id)||!description||item.condition!=='new'||item.currency_id!=='BRL'||
+     (item.status&&item.status!=='active')||!Number.isFinite(Number(item.available_quantity))||Number(item.available_quantity)<=0||
+     price===null||price<=0||/\b(?:RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|SUCATA)\b/.test(norm(description)))return null;
+  let link;
+  try {link=new URL(item.permalink);}catch{return null;}
+  if(!['https://produto.mercadolivre.com.br','https://www.mercadolivre.com.br'].includes(link.origin))return null;
+  const part=x3VerifiedPart(description,kind,brand,model,codes,rows);
+  if(!part)return null;
+  let imageUrl;
+  try {
+    const photo=new URL(item.secure_thumbnail||item.thumbnail);
+    if(photo.protocol==='https:'&&/^http2?\.mlstatic\.com$/.test(photo.hostname))imageUrl=photo.href;
+  }catch{}
+  return {...part,cost:price,available:true,versionUnconfirmed:false,code:'meli:'+id,description,
+    source:'Mercado Livre',sourceUrl:link.origin+link.pathname,imageUrl,shippingProductId:id,
+    frame:kind==='screen'&&hasScreenFrame(norm(description))};
+}
+async function mercadoSupplier(env,kind,brand,model,codes,rows) {
+  const searches=publicMercadoSearch(kind,brand,model);
+  if(!env.MELI_ACCESS_TOKEN)return {state:'authorization-required',options:[],searches};
+  const responses=await Promise.all(mercadoTerms[kind].map(async term=>{
+    const url=new URL('/sites/MLB/search',mercadoApi);
+    url.search=new URLSearchParams({q:[term,brand==='apple'?'':brandLabels[brand],model].filter(Boolean).join(' '),limit:'25'});
+    try {
+      const response=await fetch(url.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6500),
+        headers:{Authorization:'Bearer '+env.MELI_ACCESS_TOKEN,Accept:'application/json'}});
+      if(!response.ok)return {state:[401,403].includes(response.status)?'authorization-required':'unavailable',options:[]};
+      const data=JSON.parse(await readLimited(response,350000));
+      if(!Array.isArray(data.results))return {state:'unavailable',options:[]};
+      const options=data.results.map(item=>mercadoPart(item,kind,brand,model,codes,rows)).filter(Boolean);
+      return {state:'checked',options};
+    }catch{return {state:'unavailable',options:[]};}
+  }));
+  const options=[...new Map(responses.flatMap(result=>result.options).map(item=>[item.code,item])).values()]
+    .sort((a,b)=>Number(b.tier==='Original informada')-Number(a.tier==='Original informada')||
+      Number(!!a.shared)-Number(!!b.shared)||a.cost-b.cost);
+  return {state:options.length?'matched':responses.some(result=>result.state==='checked')?'no-match':
+    responses.some(result=>result.state==='authorization-required')?'authorization-required':'unavailable',
+    options:options.slice(0,5),searches};
+}
 async function originalChargeMarket(env,brand,model,codes,rows) {
   if(!env.MELI_ACCESS_TOKEN)return {state:'authorization-required',offer:null};
   const url=new URL('https://api.mercadolibre.com/sites/MLB/search');
@@ -1336,9 +1476,10 @@ export async function handleChargeQuote(request,env,admin=false) {
       'PLACA CARGA '+stem,'SUBPLACA '+stem,'CONECTOR CARGA '+stem,
       ...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const up=admin?upMarket(brand,model,deviceCodes,'carga'):null;
+    const mercado=admin?mercadoSupplier(env,'charge',brand,model,deviceCodes,context.rows):null;
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
-      brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
+      admin||brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
     ]);
     const valid=suppliers.filter(s=>s.status==='fulfilled'&&/<table\b/i.test(s.value));
     const rows=[...new Map(valid.flatMap(s=>parseRows(s.value,true)).map(r=>[r.code,r])).values()];
@@ -1455,10 +1596,26 @@ export async function handleChargeQuote(request,env,admin=false) {
         price,available:true,frame:false,pending:!Number.isFinite(price),...(mark?{marking:mark}:{})});
     }
     const marketSummary=admin?serviceMarketSummary(await up):{};
-    if(!valid.length&&!market.offer&&!fallback.length&&!Number.isFinite(startingPrice))
+    let marketplaceCount=0;
+    if(admin) {
+      const {options:marketplace, ...mercadoLivre}=await mercado;
+      marketSummary.mercadoLivre=mercadoLivre;
+      for(const item of marketplace) {
+        const port=hint||explicitChargePort(item.description);
+        const direct=item.kind==='conector';
+        const price=direct?chargePrice(item.cost,tier,port):chargeBoardPrice(item.cost,tier,port);
+        const label=direct?'Troca do conector mantendo a subplaca':
+          item.kind==='subplaca-original'?'Com subplaca original informada':'Com subplaca paralela';
+        const marking=direct?null:chargeBoardMark(item.description,brand,model);
+        options.push({...item,label:label+(marking?' · marcação '+marking:''),price,
+          pending:!Number.isFinite(price),marking});
+      }
+      marketplaceCount=marketplace.length;
+    }
+    if(!valid.length&&!market.offer&&!fallback.length&&!marketplaceCount&&!Number.isFinite(startingPrice))
       return json({state:'supplier-unavailable',options:[],...marketSummary});
     const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
-    if(admin)return json({state:'ok',model,...assessAdminParts(options,'charge',brand,model),portType,...marketSummary,checkedAt:new Date().toISOString()});
+    if(admin)return json({state:'ok',model,...assessAdminParts(await adminShipping(options,env),'charge',brand,model),portType,...marketSummary,checkedAt:new Date().toISOString()});
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
@@ -1501,6 +1658,16 @@ export function parseX3Search(html) {
   }
   return [...new Map(out.map(x=>[x.url,x])).values()];
 }
+function x3ShippingProductId(html,sku) {
+  const offers=(html.match(/<div\b[^>]*\bdata-produto-id=[^>]*>/gi)||[]).flatMap(tag=>{
+    const classes=x3Attr(tag,'class').split(/\s+/),id=x3Attr(tag,'data-produto-id');
+    return classes.includes('acoes-produto')&&classes.includes('disponivel')&&/^\d{1,14}$/.test(id)
+      ?[{id,sku:classes.find(name=>name.startsWith('SKU-'))?.slice(4)}]:[];
+  });
+  const matching=sku?offers.filter(option=>option.sku===sku):offers;
+  const ids=[...new Set(matching.map(option=>option.id))];
+  return ids.length===1?ids[0]:null;
+}
 export function parseX3Product(html) {
   const h=/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html);
   if(!h)return null;
@@ -1518,7 +1685,8 @@ export function parseX3Product(html) {
     const url=new URL(x3Attr(imageTag||'','content'));
     if(url.origin==='https://cdn.awsli.com.br'&&url.pathname.includes('/produto/')&&/\.(?:webp|jpe?g|png)$/i.test(url.pathname))imageUrl=url.href;
   } catch {}
-  return {title,cost,sku:meta.sku||'',...(imageUrl?{imageUrl}:{})};
+  const shippingProductId=x3ShippingProductId(html,meta.sku);
+  return {title,cost,sku:meta.sku||'',...(imageUrl?{imageUrl}:{}),...(shippingProductId?{shippingProductId}:{})};
 }
 // A classificação usa a descrição publicada. Tecnologia OLED/Incell sozinha
 // não comprova procedência original nem uma linha de qualidade.
@@ -1576,7 +1744,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
     brand==='xiaomi / redmi'&&/\bREDMI\b/.test(norm(model))?'Redmi':brandLabels[brand]?.split(' / ')[0]||'';
   const stem=networkStem(model)||baseModel(model);
   const terms=kind==='charge'?['placa carga','conector carga','subplaca']:kind==='screen'?['frontal','display']:['bateria'];
-  const origin='https://www.x3distribuidoraloja.com.br';
+  const origin=x3Origin;
   // A classificação já validou o tipo da peça. Reutilize a análise do
   // catálogo para todos os anúncios desta consulta, evitando trabalho repetido.
   const matchPart=brand==='apple'?null:createBatteryMatcher(brand,model,codes,rows||[],()=>true);
@@ -1628,7 +1796,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
           (kind==='battery'&&confirmedX3Battery(product,card.url,brand,model)?{...classifyX3Part(kind,product.title),shared:true}:null);
         if(!confirmed||confirmed.key!==match.key)return null;
         return {...confirmed,cost:product.cost,code:'x3:'+(product.sku||new URL(card.url).pathname),
-          description:product.title,source:'X3 Distribuidora',sourceUrl:card.url,imageUrl:product.imageUrl,
+          description:product.title,source:'X3 Distribuidora',sourceUrl:card.url,imageUrl:product.imageUrl,shippingProductId:product.shippingProductId,
           frame:kind==='screen'&&/\b(?:COM ARO|CA|C A)\b/.test(norm(product.title))&&!/\bSEM ARO\b/.test(norm(product.title))};
       }catch{return null;}
     }));
