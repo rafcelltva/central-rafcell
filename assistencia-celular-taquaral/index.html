@@ -123,8 +123,13 @@ footer a{color:#94d8ff;text-decoration:none}
 .hero .lead{margin-top:10px;font-size:clamp(16px,2vw,19px)}
 .hero-actions{flex-direction:row;flex-wrap:wrap;gap:10px;margin-top:17px}
 .hero-actions .button{width:auto;min-height:48px}
-.hero-actions .regional-collect {gap:8px;border-color:#4c89a7}
-.regional-collect img {display:block;width:64px;height:37px;object-fit:contain;flex:none}
+.hero-actions .regional-collect {gap:8px;border-color:#4c89a7;padding-block:5px}
+.regional-collect span {white-space:nowrap}
+.regional-collect img {
+  display:block;width:100px;height:50px;object-fit:contain;flex:none;
+  background:radial-gradient(ellipse at center,#73a3b9 0%,#3b647e 55%,transparent 76%);
+  filter:brightness(1.25) saturate(1.14);
+}
 @media(max-width:680px) {
   main>.hero {padding:15px;margin-bottom:12px}
   main>.hero .brand {margin-bottom:12px;gap:10px}
@@ -132,10 +137,10 @@ footer a{color:#94d8ff;text-decoration:none}
   main>.hero .eyebrow {font-size:11px;letter-spacing:.09em;margin-bottom:6px}
   main>.hero h1 {font-size:clamp(26px,7.2vw,38px)}
   main>.hero .lead {margin-top:8px;font-size:15px;line-height:1.4}
-  main>.hero .hero-actions {display:grid;grid-template-columns:1.1fr 1fr;gap:7px;margin-top:12px}
+  main>.hero .hero-actions {display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);align-items:stretch;gap:7px;margin-top:12px}
   main>.hero .hero-actions .button {min-height:44px;padding:8px;font-size:14px}
-  main>.hero .hero-actions {grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
-  .regional-collect img {width:clamp(38px,12vw,52px);height:30px}
+  main>.hero .hero-actions .regional-collect {padding:4px 6px;gap:5px}
+  .regional-collect img {width:clamp(58px,22vw,92px);height:44px}
 }
 #servicos{margin-top:28px}
 .regional-intro{margin:0 0 14px;color:var(--muted)}
@@ -182,7 +187,7 @@ footer a{color:#94d8ff;text-decoration:none}
 <p class="lead">Atendimento na loja em Taiúva ou coleta no seu endereço.</p>
 <div class="hero-actions">
   <a class="button hero-cta" href="#servicos">Ver serviços</a>
-  <a class="button secondary regional-collect" id="coleta" href="/?entrega=1&amp;cidade=Taquaral&amp;tipo=reparo"><img src="/rafcell-coleta-shi170.svg" alt="" width="64" height="37">Pedir coleta</a>
+  <a class="button secondary regional-collect" id="coleta" href="/?entrega=1&amp;cidade=Taquaral&amp;tipo=reparo"><img src="/rafcell-coleta-shi170.svg" alt="" width="100" height="50"><span>Pedir coleta</span></a>
 </div>
 </section>
 <section class="content" id="servicos" aria-labelledby="services-title">
