@@ -801,26 +801,26 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   #home .raf-delivery-entry .rd-moto {animation:raf-delivery-ride 4.8s linear infinite}
   #home .raf-delivery-entry .rd-wheel {animation:raf-delivery-wheel 4.8s linear infinite}
   #home .raf-delivery-entry .rd-motion {animation:raf-delivery-trail 4.8s linear infinite}
+  #home .raf-delivery-entry .rd-icon::after {animation:raf-delivery-road .55s linear infinite}
   #home .raf-delivery-entry:is(:hover,:focus-visible) :is(.rd-moto,.rd-wheel,.rd-motion) {
     animation:none;
   }
 }
 @keyframes raf-delivery-ride {
-  0%,18% {transform:translateX(14px);opacity:1}
-  30% {transform:translateX(22px) rotate(-3deg);opacity:1}
-  42% {transform:translateX(42px);opacity:0}
-  43% {transform:translateX(-25px);opacity:0}
-  61% {transform:translateX(2px);opacity:1}
-  75%,100% {transform:translateX(14px);opacity:1}
+  0%,100% {transform:translateX(10px)}
+  25% {transform:translate(14px,-1px) rotate(-3deg)}
+  56% {transform:translateX(20px)}
+  78% {transform:translate(16px,-1px) rotate(2deg)}
+}
+@keyframes raf-delivery-road {
+  to {background-position:-11px 0}
 }
 @keyframes raf-delivery-wheel {
-  0%,18% {transform:rotate(0)}
-  42%,43% {transform:rotate(220deg)}
-  75%,100% {transform:rotate(540deg)}
+  to {transform:rotate(720deg)}
 }
 @keyframes raf-delivery-trail {
-  0%,18%,42%,43%,75%,100% {opacity:0}
-  34%,56% {opacity:.9}
+  0%,100% {opacity:.15}
+  45% {opacity:.85}
 }
 #home .raf-delivery-entry strong {display:block;font-size:16px;line-height:1.25}
 #home .raf-delivery-entry small {display:block;margin:3px 0 0;color:#c2d8e8;font-size:12px;line-height:1.4}
