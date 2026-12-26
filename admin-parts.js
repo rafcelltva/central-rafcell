@@ -475,28 +475,64 @@
     return quoteImages.get(url);
   }
 
+  function clientScreenQuality(option, highestSuperPremium) {
+    if (option.tier === 'Original informada') return 'Padrão original · referência de 100%';
+    if (option.tier === 'Super Premium')
+      return option.price === highestSuperPremium ? 'Qualidade estimada · até 95%' : 'Qualidade estimada · até 90%';
+    if (option.tier === 'Premium') return 'Qualidade estimada · até 85%';
+    if (option.tier === 'Econômica') return 'Qualidade estimada · até 75%';
+    if (option.tier === 'Compatível') return 'Alternativa de menor custo';
+    return '';
+  }
+
+  function groupClientOptions(options) {
+    const groups = new Map();
+    for (const option of options) {
+      if (!groups.has(option.group)) groups.set(option.group, []);
+      groups.get(option.group).push(option);
+    }
+    return [...groups].map(([group, offers]) => ({
+      name:offers.every(item => item.name === offers[0].name) ? offers[0].name : group,
+      offers
+    }));
+  }
+
+  function clientOfferNotes(group, offer) {
+    return [offer.name !== group.name ? offer.name : '', offer.quality, offer.details, offer.arrival].filter(Boolean);
+  }
+
+  function clientQuoteFooter(groups) {
+    const hasQualityPercent = groups.some(group => group.offers.some(offer => offer.quality.includes('%')));
+    return hasQualityPercent ? quoteFooter + ' Percentuais estimados pela Rafcell em relação à tela original.' : quoteFooter;
+  }
+
   function clientOptions(groups, service) {
     const choices = new Map();
     for (const group of groups) {
-      for (const option of group.options) {
+      const superPremium = service === 'screen' && group.label === 'Super Premium';
+      const options = superPremium ? [...group.options].sort((a, b) => b.price - a.price) : group.options;
+      const highestSuperPremium = superPremium ? options[0].price : null;
+      for (const option of options) {
         const estimate = cardEstimate(option, service);
         if (!estimate.copy || (group.pending && !estimate.startingAt)) continue;
         const name = (option.label || (group.pending ? option.tier : group.label) || 'Opção') +
           (option.frame ? ' · com aro' : '');
         const technology = service === 'screen' ? option.screenTechnology : '';
-        const variant = [name, technology, option.kind].join('|');
+        const quality = service === 'screen' ? clientScreenQuality(option, highestSuperPremium) : '';
+        const variant = [name, technology, option.kind, quality].join('|');
         const arrival = partArrival(option);
         const key = [variant, estimate.text, arrival].join('|');
         if (choices.has(key)) continue;
         if (estimate.startingAt && [...choices.values()].some(item => item.kind === option.kind)) continue;
         const details = estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
-        choices.set(key, {variant, name, kind:option.kind, price:estimate.text, arrival, details});
+        choices.set(key, {variant, group:group.pending ? name : group.label, name, kind:option.kind,
+          price:estimate.text, arrival, details, quality});
       }
     }
     return [...choices.values()];
   }
 
-  function quoteCard(model, serviceLabel, options, logo, photo) {
+  function quoteCard(model, serviceLabel, groups, logo, photo) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const width = 960;
@@ -511,13 +547,17 @@
       return lines;
     }
     const modelLines = wrap(model, 46, '700', 840);
-    const rows = options.map((item, index) => {
-      const names = wrap((index + 1) + 'ª opção · ' + item.name, 32, '700', 796);
-      const notes = [item.details, item.arrival].filter(Boolean).flatMap(note => wrap(note, 25, '500', 796));
-      return {names, notes, price:item.price, height:120 + names.length * 39 + notes.length * 31};
+    const rows = groups.map((group, index) => {
+      const names = wrap((index + 1) + 'ª opção · ' + group.name, 32, '700', 796);
+      const offers = group.offers.map(item => ({
+        price:item.price,
+        notes:clientOfferNotes(group, item).flatMap(note => wrap(note, 25, '500', 796))
+      }));
+      return {names, offers, height:30 + names.length * 39 +
+        offers.reduce((height, offer) => height + 60 + offer.notes.length * 30, 0)};
     });
-    const footer = wrap(quoteFooter, 24, '500', 840);
-    const headerHeight = 221 + modelLines.length * 53;
+    const footer = wrap(clientQuoteFooter(groups), 24, '500', 840);
+    const headerHeight = 248 + modelLines.length * 53;
     canvas.width = width;
     canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18, 0) + 115 + footer.length * 30;
     function paint(text, x, y, size, color, weight='500') {
@@ -555,14 +595,21 @@
     }
     paint(serviceLabel, 56, 180, 29, '#8dd4ff', '700');
     modelLines.forEach((line, i) => paint(line, 56, 231 + i * 53, 46, '#f2f8ff', '700'));
+    paint('Instalação inclusa', 56, 218 + modelLines.length * 53, 24, '#ccdfef');
     let top = headerHeight;
     for (const row of rows) {
       box(54, top, 852, row.height, 22, '#183752');
-      row.names.forEach((line, i) => paint(line, 82, top + 51 + i * 39, 32, '#f5faff', '700'));
-      let next = top + 53 + row.names.length * 39;
-      paint(row.price, 82, next, 43, '#9cdeff', '700');
-      next += 41;
-      row.notes.forEach((line, i) => paint(line, 82, next + i * 31, 25, '#ccdfef'));
+      row.names.forEach((line, i) => paint(line, 82, top + 43 + i * 39, 32, '#f5faff', '700'));
+      let next = top + 46 + row.names.length * 39;
+      for (const offer of row.offers) {
+        paint(offer.price, 82, next, 39, '#9cdeff', '700');
+        next += 35;
+        for (const note of offer.notes) {
+          paint(note, 82, next, 25, '#ccdfef');
+          next += 30;
+        }
+        next += 25;
+      }
       top += row.height + 18;
     }
     footer.forEach((line, i) => paint(line, 56, top + 37 + i * 30, 24, '#ccdfef'));
@@ -583,6 +630,7 @@
       checkbox.checked = !selectedVariants.has(option.variant);
       selectedVariants.add(option.variant);
       label.append(checkbox, el('span', option.name + ' · ' + option.price +
+        (option.quality ? ' · ' + option.quality : '') +
         (option.arrival ? ' · ' + option.arrival : '')));
       selector.append(label);
       return {checkbox, option};
@@ -610,18 +658,18 @@
     const illustrations = Promise.all([quoteImage('/rafcell-logo.jpg'), quoteImage(quoteArt[service])]);
     async function refresh() {
       const current = ++revision;
-      const chosen = entries.filter(({checkbox}) => checkbox.checked).map(({option}) => option);
+      const chosen = groupClientOptions(entries.filter(({checkbox}) => checkbox.checked).map(({option}) => option));
       file = null;
       share.disabled = download.disabled = true;
       copy.disabled = !chosen.length;
       feedback.textContent = '';
       preview.value = chosen.length ? [
-        '*Rafcell Celulares*', '*' + serviceLabel + ' · ' + model + '*', '',
-        ...chosen.flatMap((item, index) => [
-          '*' + (index + 1) + 'ª opção — ' + item.name + '*',
-          '*' + item.price + '*', item.details, item.arrival
-        ].filter(Boolean).concat('')),
-        quoteFooter, 'Qual opção você prefere?'
+        '*Rafcell Celulares*', '*' + serviceLabel + ' · ' + model + '*', 'Instalação inclusa', '',
+        ...chosen.flatMap((group, index) => [
+          '*' + (index + 1) + 'ª opção — ' + group.name + '*',
+          ...group.offers.flatMap(offer => ['*' + offer.price + '*', ...clientOfferNotes(group, offer), ''])
+        ]),
+        clientQuoteFooter(chosen), 'Qual opção você prefere?'
       ].join('\n') : '';
       if (!chosen.length) return;
       try {
