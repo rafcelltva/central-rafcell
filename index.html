@@ -1038,7 +1038,7 @@ main{padding:8px!important}#home .hero{min-height:0!important;padding:16px 10px 
   if(pickupParams.get('entrega')==='1'){
     entry.click();
     if(pickupParams.get('tipo')==='acessorio')setKind('acessorio');
-    else if(pickupService)setKind('reparo');
+    else if(pickupParams.get('tipo')==='reparo'||pickupService)setKind('reparo');
   }
 })();
 </script>
