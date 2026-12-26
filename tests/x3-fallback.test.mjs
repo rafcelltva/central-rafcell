@@ -59,3 +59,83 @@ test('X3 complementa bateria e subplacas sem confundir as categorias',async t=>{
   assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.price===380));
   assert(!charge.options.some(x=>x.kind==='conector'&&x.price===245));
 });
+
+test('fonte registrada por peça na consulta administrativa', async t => {
+  const rows = [
+    ['40329','FRONTAL IPHONE 12 PREMIUM','259,90'],
+    ['40330','BATERIA IPHONE 12 PREMIUM','95,00'],
+    ['40331','PLACA CARGA IPHONE 12 PARALELA','50,00'],
+    ['40332','PLACA CARGA IPHONE 12 ORIGINAL','120,00'],
+  ].map(([code,title,cost]) => `<tr><td>${code}</td><td>${title}</td><td>R$ ${cost}</td><td>5</td></tr>`).join('');
+  mockSources(t, rows);
+  const suppliers = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const host = new URL(String(input)).hostname;
+    if(host === 'script.google.com') {
+      assert.equal(init.method,'POST');
+      assert.equal(init.redirect,'manual');
+      assert.equal(JSON.parse(init.body).action,'adminDurationsGet');
+      return Response.redirect('https://script.googleusercontent.com/test',302);
+    }
+    if(host === 'script.googleusercontent.com') return Response.json({ok:true,duracoes:{'troca de tela':30}});
+    return suppliers(input);
+  };
+  const assets = {ASSETS: {fetch: async request => new URL(request.url).pathname === '/rafcell-config.js'
+    ? new Response('{"agendaApi":"https://script.google.com/macros/s/test/exec"}')
+    : Response.json(catalog)}};
+  const auth = path => new Request('https://rafcell.com.br/api/' + path, {method:'POST',
+    headers:{Origin:'https://rafcell.com.br','Content-Type':'application/json'},
+    body:JSON.stringify({token:'local-test-token-123',brand:'apple',model:'iPhone 12'})});
+  const screen = await (await handleScreenQuote(auth('screen-review'),assets)).json();
+  assert(screen.options.some(x=>x.tier==='Premium'&&x.source==='Maxcell'));
+  assert(screen.options.some(x=>x.label==='INCELL'&&x.source==='X3 Distribuidora'));
+  const battery = await (await handleScreenQuote(auth('battery-review'),assets)).json();
+  assert(battery.options.some(x=>x.tier==='Premium'&&x.source==='Maxcell'));
+  const charge = await (await handleChargeQuote(auth('charge-review'),assets,true)).json();
+  assert(charge.options.some(x=>x.kind==='subplaca-paralela'&&x.source==='Maxcell'));
+  assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.source==='Maxcell'));
+  assert(charge.options.filter(x=>x.code.endsWith('sob-consulta')).every(x=>!x.source));
+  for (const [path,handler] of [['screen-quote',handleScreenQuote],['battery-quote',handleScreenQuote],['charge-quote',handleChargeQuote]]) {
+    const response = await (await handler(request(path),env)).json();
+    assert.equal(response.state,'ok');
+    assert(response.options.every(x=>!('source' in x)));
+  }
+});
+
+test('mostra estimativas no painel mesmo com versão ou disponibilidade pendente', async t => {
+  const max=[
+    ['35692','FRONTAL SAMSUNG S20 FE CLOUD NAVY COM ARO OLED PREMIUM','209,90',0],
+    ['M2370','FRONTAL SAMSUNG S20 FE PRETO AZUL ESCURO CA','119,90',1],
+    ['47921','BATERIA SAMSUNG S20 FE G781 WEFIX','71,90',0],
+    ['16593','PLACA CARGA SAMSUNG S20 FE 5G G781 03A PREMI','60,00',0],
+  ].map(([code,title,cost,stock])=>`<tr><td><button hx-get="/modalestoque/${code}?codfornecedor=${code}">${code}</button></td><td>${title}</td><td>R$ ${cost}</td><td>${stock}</td></tr>`).join('');
+  const urlOrigin='https://www.x3distribuidoraloja.com.br', product='/produto/bateria-s20-fe-eb-bg781aby.html';
+  t.mock.method(globalThis,'fetch',async input=>{
+    const url=new URL(input);
+    if(url.hostname==='script.google.com')return Response.json({ok:true,duracoes:{'troca de tela':30}});
+    if(url.hostname==='consultaestoque.app.br') {
+      if(url.pathname.startsWith('/modalestoque/'))return new Response('<p>Bebedouro: 0</p><p>Franca: 3</p>');
+      return new Response('<table>'+max+'</table>');
+    }
+    if(url.origin===urlOrigin&&url.pathname==='/buscar')return new Response(`<a class="produto-sobrepor" title="Bateria Samsung A52 / S20FE Original" href="${product}"></a>`);
+    if(url.origin===urlOrigin&&url.pathname===product)return new Response('<h1>Bateria Samsung A52 / S20FE Original</h1><meta itemprop="price" content="289"><meta itemprop="priceCurrency" content="BRL"><meta itemprop="availability" content="https://schema.org/InStock"><meta itemprop="itemCondition" content="https://schema.org/NewCondition">');
+    return new Response('',{status:404});
+  });
+  const assets={ASSETS:{fetch:async r=>new URL(r.url).pathname==='/rafcell-config.js'
+    ?new Response('{"agendaApi":"https://script.google.com/macros/s/test/exec"}')
+    :Response.json({...catalog,samsung:[['Galaxy S20 FE 4G',['SM-G780']],['Galaxy S20 FE 5G',['SM-G781']]]})}};
+  const auth=path=>new Request('https://rafcell.com.br/api/'+path,{method:'POST',headers:{Origin:'https://rafcell.com.br'},
+    body:JSON.stringify({token:'local-test-token-123',brand:'Samsung',model:'Galaxy S20 FE 5G'})});
+  const screen=await (await handleScreenQuote(auth('screen-review'),assets)).json();
+  assert.equal(screen.options.find(x=>x.code==='35692').referencePrice,470);
+  assert.equal(screen.options.find(x=>x.code==='35692').price,null);
+  assert.equal(screen.options.find(x=>x.code==='M2370').referencePrice,290);
+  assert.deepEqual(screen.options.find(x=>x.code==='35692').branches,['Franca']);
+  const battery=await (await handleScreenQuote(auth('battery-review'),assets)).json();
+  assert.equal(battery.options.find(x=>x.code==='47921').price,271.9);
+  assert(battery.options.some(x=>x.source==='X3 Distribuidora'&&x.price===489));
+  const charge=await (await handleChargeQuote(auth('charge-review'),assets,true)).json();
+  assert(charge.options.some(x=>x.code==='16593'&&x.available&&x.price>0));
+  const publicScreen=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy+S20+FE+5G'),assets)).json();
+  assert(publicScreen.options.every(x=>!('source' in x)&&!('referencePrice' in x)&&x.price===null));
+});

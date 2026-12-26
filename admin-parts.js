@@ -173,16 +173,21 @@
         copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + money(o.price));
       } else if (positive(o.referencePrice)) {
         card.append(el('div', money(o.referencePrice), 'ap-price'),
-          el('p', 'Referência com o serviço. Versão ou disponibilidade a confirmar.'));
+          el('p', 'Estimativa com instalação. ' +
+            (o.versionUnconfirmed ? 'Compatibilidade a confirmar.' : !o.available ? 'Disponibilidade a confirmar.' : 'Confirme antes de fechar.')));
       } else if (positive(o.referenceRange?.min) && positive(o.referenceRange?.max)) {
         card.append(el('div', money(o.referenceRange.min) + ' a ' + money(o.referenceRange.max), 'ap-price'),
-          el('p', 'Referência total. Tipo de conector, versão e valor a confirmar.'));
+          el('p', requestedService === 'battery' ? 'Faixa com instalação. Gama do aparelho a confirmar.' :
+            'Faixa com instalação. Tipo de conector ou versão a confirmar.'));
       } else if (positive(o.serviceRange?.min) && positive(o.serviceRange?.max)) {
         card.append(el('div', money(o.serviceRange.min) + ' a ' + money(o.serviceRange.max), 'ap-price'),
           el('p', 'Referência do serviço. Total a confirmar.'));
       } else if (positive(o.startingPrice)) {
         card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
         copyLines.push(label + ' — a partir de ' + money(o.startingPrice));
+      } else if (o.available && positive(o.cost)) {
+        card.append(el('div', 'Peça: ' + money(o.cost), 'ap-price'),
+          el('p', 'Custo informado pelo fornecedor. Total com serviço a confirmar.'));
       } else {
         card.append(el('div', 'Sob consulta', 'ap-price'));
       }
@@ -190,6 +195,7 @@
       if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
       if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
       if (!o.available) details.push('Disponibilidade a confirmar');
+      if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
       if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
       if (o.marking) details.push('Marcação: ' + o.marking);
       if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
