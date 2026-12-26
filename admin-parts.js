@@ -232,10 +232,22 @@
     else if (Number.isInteger(rate.days)) delivery = ' · ' + rate.days + (rate.days === 1 ? ' dia útil' : ' dias úteis');
     return money(rate.price) + (rate.name ? ' · ' + rate.name : '') + delivery;
   }
+  function partArrival(option) {
+    if (option.available !== true || option.versionUnconfirmed) return '';
+    if (option.source === 'Maxcell') return 'Peça disponível · chegada geralmente em 1 dia útil';
+    if (option.source !== 'X3 Distribuidora' && option.source !== 'Mercado Livre') return '';
+    const rate = option.shipping?.quickest?.[0] || option.shipping?.fastest || option.shipping?.lowest;
+    if (rate?.date) return 'Sob encomenda · chegada prevista para ' + rate.date.split('-').reverse().join('/');
+    if (Number.isInteger(rate?.days) && rate.days > 0)
+      return 'Sob encomenda · chegada em ' + rate.days + (rate.days === 1 ? ' dia útil' : ' dias úteis');
+    return 'Sob encomenda · prazo da peça a confirmar';
+  }
   function renderPartShipping(card, option) {
     if (!option.shipping) return;
     const shipping = el('div', null, 'ap-part-shipping');
     shipping.append(el('strong', 'Frete para ' + destination));
+    const arrival = partArrival(option);
+    if (arrival) shipping.append(el('small', arrival));
     const {lowest, fastest, quickest, status} = option.shipping;
     if (option.source === 'X3 Distribuidora' && quickest?.length) {
       quickest.forEach((rate, index) => shipping.append(el('div', (index + 1) +
@@ -446,6 +458,214 @@
     }
     result.append(guide);
   }
+  const quoteArt = {
+    screen:'/service-assets/troca-de-tela.webp',
+    battery:'/service-assets/troca-de-bateria.webp',
+    charge:'/service-assets/conector-de-carga.webp'
+  };
+  const quoteFooter = 'Valores estimados com instalação, sujeitos à avaliação e à disponibilidade da peça.';
+  const quoteImages = new Map();
+
+  function quoteImage(url) {
+    if (!quoteImages.has(url)) {
+      const image = new Image();
+      image.src = url;
+      quoteImages.set(url, image.decode().then(() => image, () => null));
+    }
+    return quoteImages.get(url);
+  }
+
+  function clientOptions(groups, service) {
+    const choices = new Map();
+    for (const group of groups) {
+      for (const option of group.options) {
+        const estimate = cardEstimate(option, service);
+        if (!estimate.copy || (group.pending && !estimate.startingAt)) continue;
+        const name = (option.label || (group.pending ? option.tier : group.label) || 'Opção') +
+          (option.frame ? ' · com aro' : '');
+        const technology = service === 'screen' ? option.screenTechnology : '';
+        const variant = [name, technology, option.kind].join('|');
+        const arrival = partArrival(option);
+        const key = [variant, estimate.text, arrival].join('|');
+        if (choices.has(key)) continue;
+        if (estimate.startingAt && [...choices.values()].some(item => item.kind === option.kind)) continue;
+        const details = estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
+        choices.set(key, {variant, name, kind:option.kind, price:estimate.text, arrival, details});
+      }
+    }
+    return [...choices.values()];
+  }
+
+  function quoteCard(model, serviceLabel, options, logo, photo) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const width = 960;
+    function wrap(text, size, weight, maxWidth) {
+      ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
+      const lines = [''];
+      for (const word of text.split(/\s+/)) {
+        const line = lines.at(-1);
+        if (line && ctx.measureText(line + ' ' + word).width > maxWidth) lines.push(word);
+        else lines[lines.length - 1] = line ? line + ' ' + word : word;
+      }
+      return lines;
+    }
+    const modelLines = wrap(model, 46, '700', 840);
+    const rows = options.map((item, index) => {
+      const names = wrap((index + 1) + 'ª opção · ' + item.name, 32, '700', 796);
+      const notes = [item.details, item.arrival].filter(Boolean).flatMap(note => wrap(note, 25, '500', 796));
+      return {names, notes, price:item.price, height:120 + names.length * 39 + notes.length * 31};
+    });
+    const footer = wrap(quoteFooter, 24, '500', 840);
+    const headerHeight = 221 + modelLines.length * 53;
+    canvas.width = width;
+    canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18, 0) + 115 + footer.length * 30;
+    function paint(text, x, y, size, color, weight='500') {
+      ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+    }
+    function box(x, y, w, h, radius, color) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    const bg = ctx.createLinearGradient(0, 0, width, canvas.height);
+    bg.addColorStop(0, '#112c45');
+    bg.addColorStop(1, '#0a1624');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, canvas.height);
+    if (logo) {
+      const scale = Math.min(124 / logo.width, 88 / logo.height);
+      ctx.drawImage(logo, 56, 39, logo.width * scale, logo.height * scale);
+    }
+    paint('RAFCELL CELULARES', logo ? 190 : 56, 78, 34, '#f2f8ff', '700');
+    paint('Estimativa de reparo', logo ? 190 : 56, 113, 24, '#90d8ff');
+    if (photo) {
+      const cropWidth = Math.min(photo.width, photo.height * 1.62);
+      const cropHeight = cropWidth / 1.62;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(742, 36, 162, 100, 14);
+      ctx.clip();
+      ctx.drawImage(photo, (photo.width - cropWidth) / 2, (photo.height - cropHeight) / 2,
+        cropWidth, cropHeight, 742, 36, 162, 100);
+      ctx.restore();
+    }
+    paint(serviceLabel, 56, 180, 29, '#8dd4ff', '700');
+    modelLines.forEach((line, i) => paint(line, 56, 231 + i * 53, 46, '#f2f8ff', '700'));
+    let top = headerHeight;
+    for (const row of rows) {
+      box(54, top, 852, row.height, 22, '#183752');
+      row.names.forEach((line, i) => paint(line, 82, top + 51 + i * 39, 32, '#f5faff', '700'));
+      let next = top + 53 + row.names.length * 39;
+      paint(row.price, 82, next, 43, '#9cdeff', '700');
+      next += 41;
+      row.notes.forEach((line, i) => paint(line, 82, next + i * 31, 25, '#ccdfef'));
+      top += row.height + 18;
+    }
+    footer.forEach((line, i) => paint(line, 56, top + 37 + i * 30, 24, '#ccdfef'));
+    paint('rafcell.com.br', 56, top + 54 + footer.length * 30, 29, '#8dd4ff', '700');
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  function renderClientQuote(options, model, service, serviceLabel) {
+    if (!options.length) return;
+    const section = el('section', null, 'ap-client-quote');
+    const selector = el('fieldset');
+    selector.append(el('legend', 'Opções para enviar ao cliente'));
+    const selectedVariants = new Set();
+    const entries = options.map(option => {
+      const label = el('label');
+      const checkbox = el('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !selectedVariants.has(option.variant);
+      selectedVariants.add(option.variant);
+      label.append(checkbox, el('span', option.name + ' · ' + option.price +
+        (option.arrival ? ' · ' + option.arrival : '')));
+      selector.append(label);
+      return {checkbox, option};
+    });
+    const previewLabel = el('label', 'Prévia da mensagem');
+    const preview = el('textarea');
+    preview.id = 'apClientMessage';
+    previewLabel.htmlFor = preview.id;
+    preview.readOnly = true;
+    preview.rows = 8;
+    const actions = el('div', null, 'ap-actions');
+    const copy = el('button', 'Copiar mensagem', 'ap-primary');
+    const share = el('button', 'Compartilhar cartão');
+    const download = el('button', 'Salvar cartão (PNG)');
+    for (const button of [copy, share, download]) button.type = 'button';
+    share.hidden = true;
+    actions.append(copy, share, download);
+    const feedback = el('p', '', 'ap-status');
+    feedback.setAttribute('role', 'status');
+    section.append(selector, previewLabel, preview, actions, feedback);
+    result.append(section);
+
+    let file = null;
+    let revision = 0;
+    const illustrations = Promise.all([quoteImage('/rafcell-logo.jpg'), quoteImage(quoteArt[service])]);
+    async function refresh() {
+      const current = ++revision;
+      const chosen = entries.filter(({checkbox}) => checkbox.checked).map(({option}) => option);
+      file = null;
+      share.disabled = download.disabled = true;
+      copy.disabled = !chosen.length;
+      feedback.textContent = '';
+      preview.value = chosen.length ? [
+        '*Rafcell Celulares*', '*' + serviceLabel + ' · ' + model + '*', '',
+        ...chosen.flatMap((item, index) => [
+          '*' + (index + 1) + 'ª opção — ' + item.name + '*',
+          '*' + item.price + '*', item.details, item.arrival
+        ].filter(Boolean).concat('')),
+        quoteFooter, 'Qual opção você prefere?'
+      ].join('\n') : '';
+      if (!chosen.length) return;
+      try {
+        const [logo, photo] = await illustrations;
+        if (current !== revision || !section.isConnected) return;
+        const blob = await quoteCard(model, serviceLabel, chosen, logo, photo);
+        if (current !== revision || !section.isConnected) return;
+        if (!blob) throw Error('card');
+        file = new File([blob], 'Orcamento-Rafcell.png', {type:'image/png'});
+        download.disabled = false;
+        share.hidden = !navigator.canShare?.({files:[file]});
+        share.disabled = share.hidden;
+      } catch {
+        feedback.textContent = 'Cartão indisponível neste aparelho. A mensagem continua pronta para copiar.';
+      }
+    }
+    entries.forEach(({checkbox}) => checkbox.addEventListener('change', refresh));
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(preview.value);
+        feedback.textContent = 'Mensagem copiada. Cole na conversa do cliente.';
+      } catch {
+        preview.focus();
+        preview.select();
+        feedback.textContent = 'Selecione e copie a mensagem da prévia.';
+      }
+    });
+    share.addEventListener('click', async () => {
+      if (!file) return;
+      try { await navigator.share({files:[file]}); }
+      catch (error) {
+        if (error.name !== 'AbortError') feedback.textContent = 'Use Salvar cartão (PNG) e anexe a imagem na conversa.';
+      }
+    });
+    download.addEventListener('click', () => {
+      if (!file) return;
+      const link = el('a');
+      link.href = URL.createObjectURL(file);
+      link.download = file.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+    refresh();
+  }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
     result.append(title);
@@ -462,7 +682,6 @@
     const options = Array.isArray(data.options) ? data.options : [];
     const groups = groupOptions(options, requestedService);
     renderPartGuide(data, requestedService, options, groups);
-    const copyLines = [];
     const list = el('div', null, 'ap-ranked-options');
     for (const group of groups) {
       group.section = el('section', null, 'ap-option-group');
@@ -507,7 +726,6 @@
         const reference = marketForPart(o, requestedService, data.marketReferences);
         renderCardPrices(card, estimate, reference, o);
         renderPartShipping(card, o);
-        if (estimate.copy) copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + estimate.text);
         const details = [];
         if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
         if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
@@ -529,18 +747,8 @@
     if (!options.length) status('Nenhuma opção encontrada.');
     if (data.pricing?.description) status(data.pricing.description);
     status('Confirme peça, disponibilidade e valor antes de fechar o serviço.');
-    if (copyLines.length) {
-      const copy = el('button', 'Copiar estimativas para o cliente');
-      copy.type = 'button';
-      const feedback = el('p', '', 'ap-status');
-      copy.addEventListener('click', async () => {
-        const text = 'Rafcell Celulares · ' + device.model + '\n' + choices.find(c => c[0] === requestedService)[1] + '\n' +
-          copyLines.join('\n') + '\nValores estimados, sujeitos à avaliação e disponibilidade.';
-        try { await navigator.clipboard.writeText(text); feedback.textContent = 'Copiado.'; }
-        catch { const field = el('textarea'); field.value = text; field.readOnly = true; result.append(field); field.select(); feedback.textContent = 'Selecione e copie o texto.'; }
-      });
-      result.append(copy, feedback);
-    }
+    renderClientQuote(clientOptions(groups, requestedService), data.model || device.model, requestedService,
+      choices.find(c => c[0] === requestedService)[1]);
   }
   brand.addEventListener('change', () => {
     if (manual.open && brand.value && model.value.trim()) { clearQuote(); runQuote(); }
