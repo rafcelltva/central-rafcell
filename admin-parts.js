@@ -148,6 +148,59 @@
   const money = n => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(n);
   const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   const status = text => result.append(el('p', text, 'ap-status'));
+  const supplierGroups = [
+    ['Maxcell', 'maxcell'], ['X3 Distribuidora', 'x3'], ['Mercado Livre', 'mercado']
+  ];
+  function sourceLink(url, label) {
+    let target;
+    try { target = new URL(url); } catch { return null; }
+    if (target.protocol !== 'https:') return null;
+    const link = el('a', label);
+    link.href = target.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+  function addPartPhoto(card, option, label) {
+    let url;
+    try { url = new URL(option.imageUrl); } catch { return; }
+    const isMax = option.source === 'Maxcell' && url.origin === 'https://consultaestoque.app.br';
+    const isX3 = option.source === 'X3 Distribuidora' && url.origin === 'https://cdn.awsli.com.br';
+    if (!isMax && !isX3) return;
+    const photo = el('img', null, 'ap-photo');
+    photo.alt = label + ' · foto do catálogo ' + option.source;
+    photo.loading = 'lazy';
+    photo.decoding = 'async';
+    photo.referrerPolicy = 'no-referrer';
+    const alternatives = isMax && url.pathname.endsWith('.webp') ?
+      ['png', 'jpg'].map(ext => url.href.replace(/\.webp$/, '.' + ext)) : [];
+    photo.addEventListener('error', () => {
+      if (alternatives.length) photo.src = alternatives.shift();
+      else photo.remove();
+    });
+    photo.src = url.href;
+    card.append(photo);
+  }
+  function renderMarket(data) {
+    if (!Array.isArray(data.marketReferences)) return;
+    const section = el('section', null, 'ap-market');
+    section.append(el('h4', 'Referências de mercado'));
+    if (!data.marketReferences.length) {
+      section.append(el('p', data.marketStatus === 'unavailable' ?
+        'As fontes de preço estão indisponíveis nesta consulta.' :
+        'Nenhum preço publicado para este serviço e modelo nas fontes consultadas.'));
+    }
+    for (const reference of data.marketReferences) {
+      if (!positive(reference.price)) continue;
+      const row = el('div', null, 'ap-market-row');
+      const description = el('div');
+      const link = sourceLink(reference.url, reference.source);
+      description.append(link || el('strong', reference.source), el('small', reference.title));
+      row.append(description, el('strong', (reference.startingAt ? 'A partir de ' : '') + money(reference.price)));
+      section.append(row);
+    }
+    result.append(section);
+  }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
     result.append(title);
@@ -158,55 +211,75 @@
     if (data.state !== 'ok') {
       status(data.state === 'model-unverified' ? 'Modelo ou versão não confirmado. Confira o código do aparelho.' :
         'Nenhuma opção confirmada agora. Confira o modelo ou tente novamente.');
+      renderMarket(data);
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
     const copyLines = [];
+    const grouped = new Map();
     for (const o of options) {
-      const card = el('article', null, 'ap-card');
-      const label = o.label || o.tier || 'Opção';
-      card.append(el('h3', label + (o.frame ? ' · com aro' : '')));
-      if (o.source) card.append(el('p', 'Fornecedor: ' + o.source, 'ap-muted'));
-      const confirmed = positive(o.price) && o.available === true && !o.versionUnconfirmed;
-      if (confirmed) {
-        card.append(el('div', money(o.price), 'ap-price'), el('p', 'Estimativa total com o serviço.'));
-        copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + money(o.price));
-      } else if (positive(o.referencePrice)) {
-        card.append(el('div', money(o.referencePrice), 'ap-price'),
-          el('p', 'Estimativa com instalação. ' +
-            (o.versionUnconfirmed ? 'Compatibilidade a confirmar.' : !o.available ? 'Disponibilidade a confirmar.' : 'Confirme antes de fechar.')));
-      } else if (positive(o.referenceRange?.min) && positive(o.referenceRange?.max)) {
-        card.append(el('div', money(o.referenceRange.min) + ' a ' + money(o.referenceRange.max), 'ap-price'),
-          el('p', requestedService === 'battery' ? 'Faixa com instalação. Gama do aparelho a confirmar.' :
-            'Faixa com instalação. Tipo de conector ou versão a confirmar.'));
-      } else if (positive(o.serviceRange?.min) && positive(o.serviceRange?.max)) {
-        card.append(el('div', money(o.serviceRange.min) + ' a ' + money(o.serviceRange.max), 'ap-price'),
-          el('p', 'Referência do serviço. Total a confirmar.'));
-      } else if (positive(o.startingPrice)) {
-        card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
-        copyLines.push(label + ' — a partir de ' + money(o.startingPrice));
-      } else if (o.available && positive(o.cost)) {
-        card.append(el('div', 'Peça: ' + money(o.cost), 'ap-price'),
-          el('p', 'Custo informado pelo fornecedor. Total com serviço a confirmar.'));
-      } else {
-        card.append(el('div', 'Sob consulta', 'ap-price'));
+      const source = o.source || 'Fornecedor a confirmar';
+      if (!grouped.has(source)) grouped.set(source, []);
+      grouped.get(source).push(o);
+    }
+    const sourceOrder = [...supplierGroups.map(group => group[0]), ...grouped.keys()];
+    for (const source of new Set(sourceOrder)) {
+      if (!grouped.has(source)) continue;
+      const group = el('section', null, 'ap-supplier');
+      group.dataset.supplier = supplierGroups.find(entry => entry[0] === source)?.[1] || 'pending';
+      const heading = el('h4', null, 'ap-supplier-heading');
+      const marker = el('span', null, 'ap-supplier-marker');
+      marker.setAttribute('aria-hidden', 'true');
+      heading.append(marker, el('span', source));
+      group.append(heading);
+      for (const o of grouped.get(source)) {
+        const card = el('article', null, 'ap-card');
+        const label = o.label || o.tier || 'Opção';
+        card.append(el('h5', label + (o.frame ? ' · com aro' : '')));
+        addPartPhoto(card, o, label);
+        const confirmed = positive(o.price) && o.available === true && !o.versionUnconfirmed;
+        if (confirmed) {
+          card.append(el('div', money(o.price), 'ap-price'), el('p', 'Estimativa total com o serviço.'));
+          copyLines.push(label + (o.frame ? ' com aro' : '') + ' — ' + money(o.price));
+        } else if (positive(o.referencePrice)) {
+          card.append(el('div', money(o.referencePrice), 'ap-price'),
+            el('p', 'Estimativa com instalação. ' +
+              (o.versionUnconfirmed ? 'Compatibilidade a confirmar.' : !o.available ? 'Disponibilidade a confirmar.' : 'Confirme antes de fechar.')));
+        } else if (positive(o.referenceRange?.min) && positive(o.referenceRange?.max)) {
+          card.append(el('div', money(o.referenceRange.min) + ' a ' + money(o.referenceRange.max), 'ap-price'),
+            el('p', requestedService === 'battery' ? 'Faixa com instalação. Gama do aparelho a confirmar.' :
+              'Faixa com instalação. Tipo de conector ou versão a confirmar.'));
+        } else if (positive(o.serviceRange?.min) && positive(o.serviceRange?.max)) {
+          card.append(el('div', money(o.serviceRange.min) + ' a ' + money(o.serviceRange.max), 'ap-price'),
+            el('p', 'Referência do serviço. Total a confirmar.'));
+        } else if (positive(o.startingPrice)) {
+          card.append(el('div', 'A partir de ' + money(o.startingPrice), 'ap-price'), el('p', 'Valor inicial sujeito à avaliação.'));
+          copyLines.push(label + ' — a partir de ' + money(o.startingPrice));
+        } else if (o.available && positive(o.cost)) {
+          card.append(el('div', 'Peça: ' + money(o.cost), 'ap-price'),
+            el('p', 'Custo informado pelo fornecedor. Total com serviço a confirmar.'));
+        } else {
+          card.append(el('div', 'Sob consulta', 'ap-price'));
+        }
+        const details = [];
+        if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
+        if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
+        if (!o.available) details.push('Disponibilidade a confirmar');
+        if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
+        if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
+        if (o.marking) details.push('Marcação: ' + o.marking);
+        if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
+        if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
+        if (positive(o.reference)) card.append(el('p', 'Referência de mercado: ' + money(o.reference), 'ap-muted'));
+        const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
+        if (product) card.append(product);
+        group.append(card);
       }
-      const details = [];
-      if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
-      if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
-      if (!o.available) details.push('Disponibilidade a confirmar');
-      if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
-      if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
-      if (o.marking) details.push('Marcação: ' + o.marking);
-      if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
-      if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
-      if (positive(o.reference)) card.append(el('p', 'Referência de mercado: ' + money(o.reference), 'ap-muted'));
-      result.append(card);
+      result.append(group);
     }
     if (!options.length) status('Nenhuma opção encontrada.');
     if (data.pricing?.description) status(data.pricing.description);
-    if (data.marketStatus === 'unavailable') status('Referência de mercado indisponível nesta consulta.');
-    if (data.marketStatus === 'no-match') status('Sem referência de mercado equivalente encontrada.');
+    renderMarket(data);
     status('Confirme peça, disponibilidade e valor antes de fechar o serviço.');
     if (copyLines.length) {
       const copy = el('button', 'Copiar estimativas para o cliente');

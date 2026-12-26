@@ -107,7 +107,10 @@ export function parseRows(html,includeBranchLookup=false) {
     const cost=Number(price[1].replace(/\./g,''))+Number(price[2])/100;
     if(cost>0&&cost<10000) {
       const stockPath=includeBranchLookup?tr[1].match(/\bhx-get="(\/modalestoque\/[A-Z0-9-]+\?codfornecedor=[^"<>]+)"/i)?.[1]:null;
-      rows.push({code:cells[0],description:norm(cells[1]),cost,stock:Number(cells[3]),...(stockPath?{stockPath}:{})});
+      const image=tr[1].match(/<img\b[^>]*\bsrc="(\/static\/img\/[A-Z0-9-]+_1\.(?:webp|png|jpg))"/i)?.[1];
+      const imageUrl=image&&image.split('/').at(-1).startsWith(cells[0]+'_1.')?new URL(image,SUPPLIER).href:null;
+      rows.push({code:cells[0],description:norm(cells[1]),cost,stock:Number(cells[3]),
+        ...(stockPath?{stockPath}:{}),...(imageUrl?{imageUrl}:{})});
     }
   }
   return rows;
@@ -377,6 +380,53 @@ function matchingReference(tier, offers) {
   const p=offers.filter(o=>match.test(o.name+' '+o.description)).map(o=>o.price);
   return p.length?Math.min(...p):null;
 }
+const UP_HELP='https://upehelp.com.br';
+const upServiceNames={
+  tela:/^TROCA (?:DA|DE|DO) (?:TELA|DISPLAY)\b/,
+  bateria:/^TROCA (?:DA|DE|DO) BATERIA\b/,
+  carga:/^TROCA (?:DA|DE|DO) (?:CONECTOR|SUBPLACA|PLACA)(?: DE)? CARGA\b/
+};
+export function parseUpReferences(products,brand,model,codes,service) {
+  if(!Array.isArray(products)||!Object.hasOwn(upServiceNames,service)||!Object.hasOwn(BRANDS,brand))return [];
+  const base=networkStem(model)||matchModel(brand,model);
+  const refs=[];
+  for(const product of products) {
+    if(product?.is_in_stock!==true||product.prices?.currency_code!=='BRL'||
+      product.prices.currency_minor_unit!==2||!/^\d+$/.test(product.prices.price))continue;
+    const name=plain(String(product.name||'').replace(/&(?:ndash|mdash);|&#82(?:11|12);/gi,' '));
+    const title=norm(name);
+    if(!upServiceNames[service].test(title)||Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(title)))continue;
+    const version=supplierMatch(brand,model,title,codes);
+    if(version.unconfirmed||!matchesModel(version.description,base,codes))continue;
+    const price=Number(product.prices.price)/100;
+    if(price<50||price>10000)continue;
+    let url;
+    try { url=new URL(product.permalink); } catch { continue; }
+    if(url.origin!==UP_HELP||!url.pathname.startsWith('/produto/'))continue;
+    refs.push({source:'Up&Help',title:name,price,url:url.origin+url.pathname,startingAt:product.type==='variable'});
+  }
+  return refs;
+}
+async function upMarket(brand,model,codes,service) {
+  const term=networkStem(model)||matchModel(brand,model);
+  const query=new URL('/wp-json/wc/store/v1/products',UP_HELP);
+  query.searchParams.set('search',term);
+  query.searchParams.set('per_page','30');
+  try {
+    const response=await fetch(query.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),
+      headers:{Accept:'application/json'}});
+    const products=JSON.parse(await readLimited(response,500000));
+    return {ok:true,references:parseUpReferences(products,brand,model,codes,service)};
+  } catch { return {ok:false,references:[]}; }
+}
+function serviceMarketSummary(up,consertoOffers=[],consertoUrl=null,consertoAvailable=false) {
+  const conserto=consertoOffers.map(offer=>({source:'Conserto Mania',
+    title:offer.name||'Serviço publicado',price:offer.price,url:consertoUrl,
+    startingAt:/\b(?:VALOR INICIAL|A PARTIR DE)\b/.test(offer.name+' '+offer.description)}));
+  const distinct=new Map([...up.references,...conserto].map(ref=>[ref.source+'|'+ref.title+'|'+ref.price,ref]));
+  const marketReferences=[...distinct.values()].sort((a,b)=>a.price-b.price).slice(0,8);
+  return {marketReferences,marketStatus:marketReferences.length?'matched':up.ok||consertoAvailable?'no-match':'unavailable'};
+}
 async function canonicalModel(env, brand, entered, origin, context=null) {
   entered=String(entered).replace(/\s*\((?:SM[- ]?[A-Z0-9-]+|XT[0-9-]+)\)\s*$/i,'').trim();
   if(brand==='apple') {
@@ -461,6 +511,7 @@ async function review(env, brand, entered, origin, admin) {
   const search=stem||(brand==='motorola'?'MOTO '+base:base);
   const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,3);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
+  const up=admin?upMarket(brand,model,device.codes,'tela'):null;
   const [suppliers,market]=await Promise.all([
     Promise.allSettled([...new Set([search,...codes])].map(term=>supplierPage(brand,term))),
     publicPage(marketUrl).then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
@@ -496,7 +547,7 @@ async function review(env, brand, entered, origin, admin) {
       options.push({tier,...(label!==tier?{label}:{}),price,available:stocked(row),frame:hasScreenFrame(row.description),
         shared:row.version.unconfirmed||row.version.shared||row.shared,versionUnconfirmed:row.version.unconfirmed,
         ...(admin&&price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
-        cost:row.cost,reference,code:row.code,description:row.description,source:'Maxcell',branches:row.branches});
+        cost:row.cost,reference,code:row.code,description:row.description,source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl});
     }
   }
   const fallback=await fallbackPromise;
@@ -504,10 +555,11 @@ async function review(env, brand, entered, origin, admin) {
     const reference=matchingReference(item.tier,offers);
     return {reference,price:suggestedPrice(item.cost,reference)??suggestedPrice(item.cost)};
   },admin);
+  const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
   if(!options.length&&suppliers.every(result=>result.status==='rejected')){
     const reason=String(suppliers[0].reason?.message||'network');
     const detail=/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network';
-    return {state:'supplier-unavailable',detail,options:[]};
+    return {state:'supplier-unavailable',detail,options:[],...marketSummary};
   }
   options.sort(quoteOrder);
   if(!admin) {
@@ -515,7 +567,8 @@ async function review(env, brand, entered, origin, admin) {
     options.sort((a,b)=>quotedPriceOrder(a,b)||screenTiers.indexOf(a.tier)-screenTiers.indexOf(b.tier));
   }
   const marketStatus=options.some(o=>o.reference!==null)?'matched':market.status==='fulfilled'?'no-match':'unavailable';
-  return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
+  return {state:options.length?'ok':'no-verified-options',model,options,marketStatus,...marketSummary,
+    checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
 // Valores de referência da loja. Ajuste aqui quando o custo de serviço mudar.
 // Classificação comercial da Rafcell, aproximada por família e modelo.
@@ -838,6 +891,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
   const terms=[...new Set([base,...codeSearch,...knownCodes].map(term=>'BATERIA '+term))];
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const deviceTier=batteryDeviceTier(brand,model);
+  const up=admin?upMarket(brand,model,device.codes,'bateria'):null;
   const [suppliers,market,releaseYear]=await Promise.all([
     Promise.all(terms.map(batteryCatalogRows)),
     publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
@@ -894,18 +948,20 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
       versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,
       ...(admin&&price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
       ...(admin&&!Number.isFinite(estimate)?{referenceRange:batteryEstimateRange(row.cost)}:{}),
-      kind:'bateria',source:'Maxcell',branches:row.branches});
+      kind:'bateria',source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl});
   }
   const fallback=await fallbackPromise;
   mergeSupplierQuotes(options,fallback,item=>{
     const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
     return {price,reference,...(admin&&price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})};
   },admin);
-  if(!options.length&&!rows.size)return {state:suppliers.some(Boolean)?'no-verified-options':'supplier-unavailable',batteryAddon,options:[]};
+  const marketSummary=admin?serviceMarketSummary(await up,offers,marketUrl,market.status==='fulfilled'):{};
+  if(!options.length&&!rows.size)return {state:suppliers.some(Boolean)?'no-verified-options':'supplier-unavailable',
+    batteryAddon,options:[],...marketSummary};
   options.sort(quoteOrder);
   return {state:options.length?'ok':'no-verified-options',model,deviceTier,pricingTier,releaseYear,pricing:batteryPricing[pricingTier]||null,batteryAddon,options,
     marketStatus:offers.length?'matched':market.status==='fulfilled'?'no-match':'unavailable',
-    checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
+    ...marketSummary,checkedAt:new Date().toISOString(),marketUrl:offers.length?marketUrl:null};
 }
 // Verifica a sessão com uma leitura autenticada que não precisa carregar a agenda.
 // Respostas de erro da integração não são interpretadas como sessão expirada.
@@ -1173,6 +1229,7 @@ export async function handleChargeQuote(request,env,admin=false) {
       'PLACA DE CARGA '+supplierBrand+' '+stem,supplierBrand+' '+stem,stem,
       'PLACA CARGA '+stem,'SUBPLACA '+stem,'CONECTOR CARGA '+stem,
       ...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
+    const up=admin?upMarket(brand,model,deviceCodes,'carga'):null;
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
       brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
@@ -1210,7 +1267,7 @@ export async function handleChargeQuote(request,env,admin=false) {
       pending:!Number.isFinite(connectorPrice),kind:'conector',
       stockStatus:connector&&!stocked(connector)?'out-of-stock':!connector&&valid.length?'not-listed':null,
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
-      ...(connector?{source:'Maxcell',branches:connector.branches}:{}),
+      ...(connector?{source:'Maxcell',branches:connector.branches,imageUrl:connector.imageUrl}:{}),
       ...(admin&&connector?.version.unconfirmed?{versionUnconfirmed:true}:{}),
       ...(!Number.isFinite(connectorPrice)&&Number.isFinite(connectorReference)?{referencePrice:connectorReference}:{}),
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
@@ -1240,7 +1297,7 @@ export async function handleChargeQuote(request,env,admin=false) {
         ...(referenceRange?{referenceRange}:{}),
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
         kind:'subplaca-paralela',source:'Maxcell',...(mark?{marking:mark}:{}),stockStatus:!stocked(row)?'out-of-stock':null,
-        branches:row.branches});
+        branches:row.branches,imageUrl:row.imageUrl});
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description));
     const availableOriginals=originals.filter(r=>!r.version.unconfirmed&&stocked(r));
@@ -1253,7 +1310,7 @@ export async function handleChargeQuote(request,env,admin=false) {
         versionUnconfirmed:row.version.unconfirmed,pending:!Number.isFinite(price),
         ...(admin&&price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
         ...(admin&&!Number.isFinite(estimate)?{referenceRange:chargeReferenceRange(row.cost,tier,hint||explicitChargePort(row.description))}:{}),
-        cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',source:'Maxcell',branches:row.branches,...(mark?{marking:mark}:{})});
+        cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl,...(mark?{marking:mark}:{})});
     }
     if(!originalOptions.length) {
       const original=market.offer;
@@ -1291,9 +1348,11 @@ export async function handleChargeQuote(request,env,admin=false) {
         label:(key==='subplaca-original'?'Com subplaca original informada':'Com subplaca paralela')+(mark?' · marcação '+mark:''),
         price,available:true,frame:false,pending:!Number.isFinite(price),...(mark?{marking:mark}:{})});
     }
-    if(!valid.length&&!market.offer&&!fallback.length&&!Number.isFinite(startingPrice))return json({state:'supplier-unavailable',options:[]});
+    const marketSummary=admin?serviceMarketSummary(await up):{};
+    if(!valid.length&&!market.offer&&!fallback.length&&!Number.isFinite(startingPrice))
+      return json({state:'supplier-unavailable',options:[],...marketSummary});
     const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
-    if(admin)return json({state:'ok',model,options,portType,marketStatus:market.state,checkedAt:new Date().toISOString()});
+    if(admin)return json({state:'ok',model,options,portType,...marketSummary,checkedAt:new Date().toISOString()});
     const publicOptions=await Promise.all(options.map(async o=>({
       ...await publicScreenOption(brand,model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
@@ -1347,7 +1406,13 @@ export function parseX3Product(html) {
   const cost=Number(meta.price),stock=/\/InStock$/i.test(meta.availability||'');
   if(meta.priceCurrency!=='BRL'||!Number.isFinite(cost)||cost<=0||cost>=10000||!stock||
      !/\/NewCondition$/i.test(meta.itemCondition||''))return null;
-  return {title,cost,sku:meta.sku||''};
+  let imageUrl;
+  const imageTag=(html.slice(0,h.index).match(/<meta\b[^>]*>/gi)||[]).find(tag=>x3Attr(tag,'property')==='og:image');
+  try {
+    const url=new URL(x3Attr(imageTag||'','content'));
+    if(url.origin==='https://cdn.awsli.com.br'&&url.pathname.includes('/produto/')&&/\.(?:webp|jpe?g|png)$/i.test(url.pathname))imageUrl=url.href;
+  } catch {}
+  return {title,cost,sku:meta.sku||'',...(imageUrl?{imageUrl}:{})};
 }
 // A classificação usa a descrição publicada. Tecnologia OLED/Incell sozinha
 // não comprova procedência original nem uma linha de qualidade.
@@ -1458,7 +1523,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted) {
           (kind==='battery'&&confirmedX3Battery(product,card.url,brand,model)?{...classifyX3Part(kind,product.title),shared:true}:null);
         if(!confirmed||confirmed.key!==match.key)return null;
         return {...confirmed,cost:product.cost,code:'x3:'+(product.sku||new URL(card.url).pathname),
-          description:product.title,source:'X3 Distribuidora',sourceUrl:card.url,
+          description:product.title,source:'X3 Distribuidora',sourceUrl:card.url,imageUrl:product.imageUrl,
           frame:kind==='screen'&&/\b(?:COM ARO|CA|C A)\b/.test(norm(product.title))&&!/\bSEM ARO\b/.test(norm(product.title))};
       }catch{return null;}
     }));
