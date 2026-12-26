@@ -10,7 +10,7 @@
     if (endpoint.protocol !== 'https:' || endpoint.hostname !== 'script.google.com' ||
         !endpoint.pathname.startsWith('/macros/s/')) return;
     // O aplicativo público também oferece JSONP para navegadores com restrições de CORS.
-    const readReviews = () => new Promise((resolve, reject) => {
+    const readReviewsDirect = () => new Promise((resolve, reject) => {
       const url = new URL(endpoint);
       url.searchParams.set('callback', 'rafcellReceiveReviews');
       const script = document.createElement('script');
@@ -30,6 +30,17 @@
       if (!response.ok) throw new Error('Falha na consulta');
       return response.json();
     });
+    const readReviews = async () => {
+      try {
+        const response = await fetch('/api/public-reviews', {cache: 'no-store'});
+        if (!response.ok) throw new Error('Consulta indisponível');
+        const result = await response.json();
+        if (!result.ok) throw new Error('Resposta indisponível');
+        return result;
+      } catch (_) {
+        return readReviewsDirect();
+      }
+    };
     const data = await readReviews();
     let lastData = JSON.stringify(data);
     if (!data.ok || !Number.isFinite(data.rating) || !Number.isInteger(data.count) ||
