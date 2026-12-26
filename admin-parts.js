@@ -166,6 +166,7 @@
       const card = el('article', null, 'ap-card');
       const label = o.label || o.tier || 'Opção';
       card.append(el('h3', label + (o.frame ? ' · com aro' : '')));
+      if (o.source) card.append(el('p', 'Fornecedor: ' + o.source, 'ap-muted'));
       const confirmed = positive(o.price) && o.available === true && !o.versionUnconfirmed;
       if (confirmed) {
         card.append(el('div', money(o.price), 'ap-price'), el('p', 'Estimativa total com o serviço.'));
@@ -267,7 +268,7 @@
       }
       const data = await response.json();
       if (current !== quoteSequence) return;
-      if (publicMode) status('Exibindo estimativas públicas do site. Custos internos indisponíveis nesta consulta.');
+      if (publicMode) status('Exibindo estimativas públicas do site. Fornecedor e custos internos indisponíveis nesta consulta.');
       render(data, requestedService, device);
     } catch (error) {
       if (current === quoteSequence) { result.replaceChildren(); status(error.name === 'AbortError' ? 'A consulta demorou. Tente novamente.' : 'Não foi possível consultar. Tente novamente.'); }

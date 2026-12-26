@@ -847,7 +847,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='') {
     if(!group.length)continue;
     const row=group[0],price=row.stock>0&&!row.version.unconfirmed?suggestedBatteryPrice(row.cost,reference,pricingTier):null;
     options.push({tier,price,available:row.stock>0,frame:false,shared:row.version.unconfirmed||row.shared,
-      versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria'});
+      versionUnconfirmed:row.version.unconfirmed,cost:row.cost,reference,code:row.code,description:row.description,kind:'bateria',source:'Maxcell'});
   }
   const batteryTiers=['Original informada','Premium','Compatível'];
   const wanted=new Set(batteryTiers.filter(t=>!options.some(o=>o.tier===t&&o.available&&Number.isFinite(o.price))));
@@ -1170,6 +1170,7 @@ export async function handleChargeQuote(request,env,admin=false) {
       pending:!Number.isFinite(connectorPrice),kind:'conector',
       stockStatus:connector?.stock===0?'out-of-stock':!connector&&valid.length?'not-listed':null,
       code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
+      ...(connector?{source:'Maxcell'}:{}),
       cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
       ...(!Number.isFinite(connectorPrice)&&!startingPrice&&connectorRange?
         {referenceRange:connectorRange}:{}),
@@ -1203,7 +1204,7 @@ export async function handleChargeQuote(request,env,admin=false) {
         ...(!Number.isFinite(price)&&Number.isFinite(referencePrice)?{referencePrice,versionUnconfirmed:row.version.unconfirmed}:{}),
         ...(referenceRange?{referenceRange}:{}),
         pending:!Number.isFinite(price),cost:row.cost,code:row.code,description:row.description,
-        kind:'subplaca-paralela',...(mark?{marking:mark}:{}),stockStatus:row.stock===0?'out-of-stock':null,
+        kind:'subplaca-paralela',source:'Maxcell',...(mark?{marking:mark}:{}),stockStatus:row.stock===0?'out-of-stock':null,
         branches:otherBranches.get(row.code)});
     }
     const originals=boards.filter(r=>isOriginalChargeBoard(r.description)&&!r.version.unconfirmed&&r.stock>0);
@@ -1211,13 +1212,14 @@ export async function handleChargeQuote(request,env,admin=false) {
       const price=chargeBoardPrice(row.cost,tier,hint||explicitChargePort(row.description));
       options.push({tier:'Original informada',label:'Com subplaca original informada'+(mark?' · marcação '+mark:''),
         price,available:true,frame:false,shared:row.version.shared||!!mark,pending:!Number.isFinite(price),
-        cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',...(mark?{marking:mark}:{})});
+        cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',source:'Maxcell',...(mark?{marking:mark}:{})});
     }
     if(!originals.length) {
       const original=market.offer;
       const originalPrice=original?chargeBoardPrice(original.price,tier,hint||explicitChargePort(original.title)):null;
       options.push(original?{tier:'Original informada',label:'Com subplaca original informada',price:originalPrice,
-        available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),cost:original.price,code:original.id,description:original.title,kind:'subplaca-original',...(original.source?{source:original.source,sourceUrl:original.sourceUrl}:{})}:
+        available:true,frame:false,shared:original.shared,pending:!Number.isFinite(originalPrice),
+        cost:original.price,code:original.id,description:original.title,kind:'subplaca-original',source:'Mercado Livre'}:
         {tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
           code:'original-sob-consulta',description:'Original sob consulta',kind:'subplaca-original'});
     }
