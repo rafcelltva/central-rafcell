@@ -15,8 +15,8 @@
       "/api/battery-review",
       "/api/charge-quote",
       "/api/charge-review",
-      "/api/device-search"
+      "/api/device-search",
+      "/api/meta/*"
     ]
   }
 }
-
