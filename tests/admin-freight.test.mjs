@@ -1,3 +1,4 @@
+import zakkaCatalog from '../zakka-catalog.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handleScreenQuote,mercadoPart,parseMercadoShipping,parseX3Product,parseX3Shipping} from '../screen-quote-worker.js';
@@ -14,7 +15,7 @@ const mercadoRates={destination:{zip_code:'14720-190'},options:[
 ]};
 const listing={id:'MLB123456789',title:'Frontal Samsung Galaxy S20 FE 5G G781 OLED Super Premium Com Aro',condition:'new',
   price:200,currency_id:'BRL',available_quantity:3,permalink:'https://produto.mercadolivre.com.br/MLB-123456789-frontal'};
-const x3Page='<h1>Frontal Samsung S20 FE 5G G781 OLED Premium</h1><meta itemprop="price" content="200">'+
+const x3Page='<h1>Frontal Samsung S20 FE 5G G781 OLED Original Com Aro</h1><meta itemprop="price" content="200">'+
   '<meta itemprop="priceCurrency" content="BRL"><meta itemprop="availability" content="http://schema.org/InStock">'+
   '<meta itemprop="itemCondition" content="http://schema.org/NewCondition"><meta itemprop="sku" content="05533">'+
   '<div class="acoes-produto disponivel SKU-05533" data-produto-id="251297984"></div>'+
@@ -37,17 +38,21 @@ test('Mercado Livre filtra usados, anúncios de outra versão e publicação ind
   assert.equal(result({...listing,available_quantity:0}),null);
   assert.equal(result({...listing,title:'Frontal Samsung S20 FE 4G G780 OLED Premium'}),null);
 });
-test('painel traz Maxcell, X3 e Mercado Livre com frete privado; 403 mantém atalho público',async t=>{
+test('painel compara originais com frete privado e mantém anúncios de mercado apenas como referência',async t=>{
   const calls=[];
-  let allowMarket=true;
+  const snapshot=zakkaCatalog.products;
+  t.after(()=>{zakkaCatalog.products=snapshot;});
+  zakkaCatalog.products=[];
+  let allowMarket=true,hasStock=true;
   t.mock.method(globalThis,'fetch',async input=>{
     const url=new URL(input);
     calls.push(url);
     if(url.hostname==='script.google.com')return Response.json({ok:true,duracoes:{'troca de tela':30}});
+    if(!hasStock&&['consultaestoque.app.br','www.x3distribuidoraloja.com.br'].includes(url.hostname))return new Response('<table></table>');
     if(url.hostname==='consultaestoque.app.br')return new Response(
       '<table><tr><td>12345</td><td>FRONTAL SAMSUNG S20 FE 5G G781 OLED NACIONAL COM ARO</td><td>R$ 209,90</td><td>2</td></tr></table>');
     if(url.hostname==='www.x3distribuidoraloja.com.br') {
-      if(url.pathname==='/buscar')return new Response('<a class="produto-sobrepor" href="/produto/teste.html" title="Frontal Samsung S20 FE 5G G781 OLED Premium"></a>');
+      if(url.pathname==='/buscar')return new Response('<a class="produto-sobrepor" href="/produto/teste.html" title="Frontal Samsung S20 FE 5G G781 OLED Original Com Aro"></a>');
       if(url.pathname==='/carrinho/frete')return Response.json(x3Rates);
       return new Response(x3Page);
     }
@@ -60,18 +65,23 @@ test('painel traz Maxcell, X3 e Mercado Livre com frete privado; 403 mantém ata
   const env={MELI_ACCESS_TOKEN:'fixture-token',ASSETS:{fetch:async req=>new URL(req.url).pathname==='/rafcell-config.js'
     ?new Response('{"agendaApi":"https://script.google.com/macros/s/test/exec"}')
     :Response.json({samsung:[['Galaxy S20 FE 5G',['SM-G781B']]]})}};
-  const request=()=>new Request('https://rafcell.com.br/api/screen-review',{method:'POST',headers:{Origin:'https://rafcell.com.br'},
+  const request=(origin='https://rafcell.com.br')=>new Request(origin+'/api/screen-review',{method:'POST',headers:{Origin:origin},
     body:JSON.stringify({token:'local-test-token-123',brand:'Samsung',model:'Galaxy S20 FE 5G'})});
   const result=await (await handleScreenQuote(request(),env)).json();
-  assert.equal(result.mercadoLivre.state,'matched');
+  assert.equal(result.mercadoLivre.state,'not-needed');
   assert.equal(result.options.find(o=>o.source==='Maxcell').shipping.lowest.price,20);
   assert.equal(result.options.find(o=>o.source==='X3 Distribuidora').shipping.fastest.price,19.92);
-  assert.equal(result.options.find(o=>o.source==='Mercado Livre').shipping.lowest.price,15);
+  assert(!result.options.some(o=>o.source==='Mercado Livre'));
   assert.ok(result.options.every(o=>!('shippingProductId' in o)));
   assert.ok(calls.some(u=>u.pathname==='/carrinho/frete'&&u.searchParams.get('cep')==='14720-190'&&u.searchParams.get('produto_id')==='251297984'));
-  assert.ok(calls.some(u=>u.pathname.endsWith('/shipping_options')&&u.searchParams.get('zip_code')==='14720190'));
+  hasStock=false;
+  const noStock=await (await handleScreenQuote(request('https://sem-estoque.test'),env)).json();
+  assert.equal(noStock.mercadoLivre.state,'matched');
+  assert.equal(noStock.mercadoLivre.references[0].cost,200);
+  assert.ok(!noStock.options.some(o=>o.source==='Mercado Livre'));
+  assert.ok(!calls.some(u=>u.pathname.endsWith('/shipping_options')));
   allowMarket=false;
-  const fallback=await (await handleScreenQuote(request(),env)).json();
+  const fallback=await (await handleScreenQuote(request('https://sem-acesso.test'),env)).json();
   assert.equal(fallback.mercadoLivre.state,'authorization-required');
   assert.match(fallback.mercadoLivre.searches[0].url,/^https:\/\/lista\.mercadolivre\.com\.br\//);
   const pub=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy+S20+FE+5G'),env)).json();

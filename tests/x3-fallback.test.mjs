@@ -11,7 +11,12 @@ const products=[
   ['Frontal iPhone 12 Incell',60],
   ['Bateria iPhone 12 Premium',90],
   ['Placa de carga iPhone 12 Paralela',45],
-  ['Placa de carga iPhone 12 Original',180]
+  ['Placa de carga iPhone 12 Original',180],
+  ['Bateria iPhone 12 Original',110],
+  ['Frontal iPhone 12 Original',330],
+  ['Conector carga iPhone 12 Original',24],
+  ['Conector carga iPhone 12 tipo original',5],
+  ['Frontal iPhone 12 original premium',90]
 ];
 const escape=s=>s.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
 function mockSources(t,max='') {
@@ -32,37 +37,42 @@ function mockSources(t,max='') {
   });
   return calls;
 }
-function request(path){return new Request('https://rafcell.com.br/api/'+path+'?brand=apple&model=iPhone%2012');}
+function request(path,origin='https://rafcell.com.br'){return new Request(origin+'/api/'+path+'?brand=apple&model=iPhone%2012');}
 
-test('Maxcell tem prioridade na mesma qualidade; X3 complementa as ausentes',async t=>{
-  mockSources(t,'<tr><td>40329</td><td>FRONTAL IPHONE 12 PREMIUM</td><td>R$ 259,90</td><td>5</td></tr>');
+test('tela X3 só entra na faixa original, mesmo se a Premium for mais barata',async t=>{
+  const calls=mockSources(t,'<tr><td>40329</td><td>FRONTAL IPHONE 12 PREMIUM</td><td>R$ 259,90</td><td>5</td></tr>');
   const result=await (await handleScreenQuote(request('screen-quote'),env)).json();
   assert.equal(result.state,'ok');
   assert.equal(result.options.find(x=>x.tier==='Premium').price,suggestedPrice(259.90));
-  assert.equal(result.options.find(x=>x.label==='INCELL').price,suggestedPrice(60));
-  assert(!result.options.some(x=>'cost' in x||'source' in x));
+  assert.equal(result.options.find(x=>x.tier==='Original informada').price,suggestedPrice(330));
+  assert(!result.options.some(x=>x.label==='INCELL'||'cost' in x||'source' in x));
+  assert.deepEqual(calls.filter(u=>u.pathname.startsWith('/product-')).map(u=>u.pathname),['/product-7']);
 });
-test('X3 distingue linha, tecnologia e versão da peça',async t=>{
+test('sem Maxcell, a busca não completa com telas paralelas da X3',async t=>{
   assert.equal(classifyX3Part('screen','Frontal iPhone 12 Incell Diamonds').tier,'Compatível');
   assert.equal(classifyX3Part('screen','Frontal iPhone 12 OLED Premium').tier,'Premium');
   mockSources(t);
-  const result=await (await handleScreenQuote(request('screen-quote'),env)).json();
-  assert.equal(result.options.find(x=>x.tier==='Premium').price,suggestedPrice(120));
-  assert(!result.options.some(x=>x.price===suggestedPrice(180)));
+  const result=await (await handleScreenQuote(request('screen-quote','https://sem-maxcell.test'),env)).json();
+  assert(result.options.length&&result.options.every(o=>o.tier==='Original informada'));
 });
-test('X3 complementa bateria e subplacas sem confundir as categorias',async t=>{
-  mockSources(t);
+test('X3 só complementa bateria, placa e conector explicitamente originais',async t=>{
+  const calls=mockSources(t);
   const battery=await (await handleScreenQuote(request('battery-quote'),env)).json();
-  assert(battery.options.some(x=>x.tier==='Premium'&&x.price===290));
+  assert(battery.options.length&&battery.options.every(o=>o.tier==='Original informada'));
   const charge=await (await handleChargeQuote(request('charge-quote'),env)).json();
-  assert(charge.options.some(x=>x.kind==='subplaca-paralela'&&x.price===245));
+  assert(!charge.options.some(x=>x.kind==='subplaca-paralela'&&x.available));
   assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.price===380));
-  assert(!charge.options.some(x=>x.kind==='conector'&&x.price===245));
+  assert(charge.options.some(x=>x.kind==='conector'&&x.label.includes('original')&&x.price===224));
+  assert(!calls.some(u=>['/product-3','/product-4','/product-9'].includes(u.pathname)));
+  assert.doesNotMatch(JSON.stringify(charge),/Maxcell|X3|Zakka|source|matches|branches|stockStatus|cost/);
 });
 
 test('fonte registrada por peça na consulta administrativa', async t => {
   const rows = [
     ['40329','FRONTAL IPHONE 12 PREMIUM','259,90'],
+    ['40333','BATERIA IPHONE 12 ORIGINAL','125,00'],
+    ['40334','CONECTOR CARGA IPHONE 12 ORIGINAL','28,00'],
+    ['40335','CONECTOR CARGA IPHONE 12','12,00'],
     ['40330','BATERIA IPHONE 12 PREMIUM','95,00'],
     ['40331','PLACA CARGA IPHONE 12 PARALELA','50,00'],
     ['40332','PLACA CARGA IPHONE 12 ORIGINAL','120,00'],
@@ -83,20 +93,28 @@ test('fonte registrada por peça na consulta administrativa', async t => {
   const assets = {ASSETS: {fetch: async request => new URL(request.url).pathname === '/rafcell-config.js'
     ? new Response('{"agendaApi":"https://script.google.com/macros/s/test/exec"}')
     : Response.json(catalog)}};
-  const auth = path => new Request('https://rafcell.com.br/api/' + path, {method:'POST',
-    headers:{Origin:'https://rafcell.com.br','Content-Type':'application/json'},
+  const origin = 'https://painel-teste.rafcell.com.br';
+  const auth = path => new Request(origin+'/api/' + path, {method:'POST',
+    headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify({token:'local-test-token-123',brand:'apple',model:'iPhone 12'})});
   const screen = await (await handleScreenQuote(auth('screen-review'),assets)).json();
   assert(screen.options.some(x=>x.tier==='Premium'&&x.source==='Maxcell'));
-  assert(screen.options.some(x=>x.label==='INCELL'&&x.source==='X3 Distribuidora'));
+  assert(screen.options.some(x=>x.tier==='Original informada'&&x.source==='X3 Distribuidora'));
+  assert(!screen.options.some(x=>x.tier!=='Original informada'&&x.source!=='Maxcell'));
   const battery = await (await handleScreenQuote(auth('battery-review'),assets)).json();
   assert(battery.options.some(x=>x.tier==='Premium'&&x.source==='Maxcell'));
   const charge = await (await handleChargeQuote(auth('charge-review'),assets,true)).json();
   assert(charge.options.some(x=>x.kind==='subplaca-paralela'&&x.source==='Maxcell'));
   assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.source==='Maxcell'));
   assert(charge.options.filter(x=>x.code.endsWith('sob-consulta')).every(x=>!x.source));
+  const selected=review=>review.serviceGroups.map(([i])=>review.options[i]);
+  assert.deepEqual(selected(battery).filter(o=>o.tier==='Original informada').map(o=>o.cost),[110]);
+  assert.deepEqual(selected(charge).filter(o=>o.kind==='subplaca-original').map(o=>o.cost),[120]);
+  assert.deepEqual(selected(charge).filter(o=>o.kind==='conector').map(o=>o.cost),[24,12]);
+  for(const o of [...battery.options,...charge.options].filter(o=>o.source&&o.source!=='Maxcell'))
+    assert.ok(o.tier==='Original informada'||o.connectorOriginal);
   for (const [path,handler] of [['screen-quote',handleScreenQuote],['battery-quote',handleScreenQuote],['charge-quote',handleChargeQuote]]) {
-    const response = await (await handler(request(path),env)).json();
+    const response = await (await handler(request(path,origin),env)).json();
     assert.equal(response.state,'ok');
     assert(response.options.every(x=>!('source' in x)));
   }

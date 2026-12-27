@@ -62,7 +62,9 @@ try {
   assert.deepEqual(a05.options.find(o=>o.kind==='subplaca-paralela').referenceRange,{min:125,max:175});
   const g22=await (await handleChargeQuote(new Request(
     'https://rafcell.com.br/api/charge-quote?'+new URLSearchParams({brand:'motorola',model:'Moto G22'})),env)).json();
-  assert.equal(g22.options.find(o=>o.kind==='conector').startingPrice,150);
+  const connector=g22.options.find(o=>o.kind==='conector');
+  assert.equal(connector.price??connector.startingPrice,150);
+  assert.equal(g22.options.filter(o=>o.kind==='conector').length,1);
   assert.equal(g22.options.find(o=>o.kind==='subplaca-paralela').price,175);
   console.log('Testes de placas de carga concluídos.');
 } finally {globalThis.fetch=original;}

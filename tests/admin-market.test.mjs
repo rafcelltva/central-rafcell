@@ -80,8 +80,9 @@ test('versão 5G usa preço da família apenas como referência indicativa',asyn
   const result=await (await handleScreenQuote(request,assets)).json();
   assert.equal(result.partGuide.factoryScreen.label,'PLS LCD');
   assert.deepEqual(result.marketReferences.map(r=>[r.source,r.price,r.versionUnconfirmed]),[['Conserto Mania',310,true]]);
-  assert.equal(result.options[0].price,270);
-  assert.equal(result.options[0].reference,null);
+  const wefix=result.options.find(o=>o.code==='45837');
+  assert.equal(wefix.price,270);
+  assert.equal(wefix.reference,null);
 });
 
 test('compara o preço da variante exata de tela e sinaliza aro ou variante diferentes', async()=>{

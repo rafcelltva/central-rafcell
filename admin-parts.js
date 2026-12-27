@@ -219,6 +219,15 @@
       if (link) links.append(link);
     }
     box.append(links);
+    if(marketplace?.references?.length){
+      const refs=el('details',null,'ap-supplier-detail');
+      refs.append(el('summary','Referências de mercado fora do orçamento'));
+      for(const ref of marketplace.references){
+        const link=sourceLink(ref.sourceUrl,ref.description+' · '+money(ref.cost));
+        if(link)refs.append(link);
+      }
+      box.append(refs);
+    }
     if (marketplace?.state !== 'matched') {
       const message = marketplace?.reason === 'access-denied' ? 'O Mercado Livre recusou a consulta automática.' :
         marketplace?.state === 'authorization-required' ? 'A busca automática depende da autorização da API do Mercado Livre.' :
@@ -363,7 +372,9 @@
     best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
     connector:'Melhor opção quando a subplaca pode ser mantida', board:'Melhor opção para subplaca'
   };
+  const chargeKey=o=>o.kind==='conector'&&o.connectorOriginal?'conector-original':o.kind;
   const chargeLines = [
+    ['conector-original', 'Troca do conector original'],
     ['conector', 'Troca do conector'],
     ['subplaca-original', 'Subplaca original'],
     ['subplaca-paralela', 'Subplaca paralela']
@@ -384,7 +395,7 @@
       return index < 0 ? supplierGroups.length : index;
     };
     for (const option of options) {
-      const key = service === 'charge' ? option.kind : option.tier;
+      const key = service === 'charge' ? chargeKey(option) : option.tier;
       const ready = option.available === true && positive(option.price) && !option.versionUnconfirmed &&
         !option.pending && !option.marking && option.technologyFit !== 'conflicting' &&
         !(option.tier === 'Original informada' && option.technologyFit === 'different');
@@ -568,7 +579,7 @@
       const options = superPremium ? [...group.options].sort((a, b) => a.price - b.price) : group.options;
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
-        if(service==='screen'&&option.customerVisible===false)continue;
+        if(option.customerVisible===false||option.referenceOnly&&service!=='screen')continue;
         const estimate = cardEstimate(option, service);
         // Referências de versões compartilhadas podem compor uma estimativa,
         // desde que a necessidade de confirmar a peça acompanhe o valor.
@@ -593,7 +604,7 @@
           service==='screen'&&option.frameStatus==='without'?
             'O aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
-        const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? option.kind : option.tier));
+        const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? chargeKey(option) : option.tier));
         choices.set(key, {variant, rank, group:group.pending ? name : group.label, name, kind:option.kind,
           price:estimate.text, value:estimate.value || 0, arrival:provisional ? '' : arrival, details, quality});
       }
@@ -704,12 +715,10 @@
   }
 
   const visuals=window.RafcellScreens;
-  const displayGrade=o=>o.tier==='Original informada'?'Original':o.tier==='Compatível'?'Econômica':o.tier;
   const withVariant=(o,v,line)=>({...o,...v,line});
   const adminChoices=(groups,rows)=>groups.map(g=>g.variants.map(v=>withVariant(rows[v.index],v,g.line)));
   const validScreen=o=>positive(o.price)&&o.available&&!o.versionUnconfirmed&&!o.pending&&!o.marking&&
     o.technologyFit!=='conflicting'&&!(o.tier==='Original informada'&&o.technologyFit==='different');
-  const stockLabel=o=>o.selectedCity?' · '+o.selectedCity:'';
   function showBalances(target,o) {
     const balances=o.locations||[];
     const locations=el('div',null,'ap-balances');
@@ -726,72 +735,75 @@
     target.append(locations);
     if(!o.otherStockChecked)target.append(el('small','Outras filiais a confirmar.','ap-muted'));
   }
-  function renderScreenSupplier(data,items,isMax,use) {
-    if(!items.length)return;
-    const section=el('details',null,'ap-supplier-card');
-    const heading=el('summary');
-    const label=isMax?'Maxcell':'Zakka Cell × X3';
-    const count=new Set(items.map(x=>x.index)).size;
-    heading.append(el('strong',label),el('span',isMax?count+(count===1?' peça':' peças'):'Menor custo por versão'));
-    const select=el('select');
-    select.setAttribute('aria-label','Peças · '+label);
-    const picker=el('div'),info=el('div',null,'ap-stock-detail');
-    const key=o=>[visuals.line(o),visuals.frame(o),visuals.spec(o)].join('|');
-    const groups=new Map();
-    for(const item of items){
-      if(!groups.has(key(item)))groups.set(key(item),[]);
-      groups.get(key(item)).push(item);
+  function stockSummary(o) {
+    const location=o.locations?.find(x=>x.city===o.selectedCity);
+    if(location?.quantity>0)return location.city+' · '+location.quantity+' un.';
+    return o.selectedCity||(o.source==='Zakka Cell'?'Estoque no catálogo':o.available?'Em estoque':'A confirmar');
+  }
+  function compareScreens(section,current,data,pick) {
+    const indexes=current.matches||[current.index];
+    const sources=new Map();
+    for(const index of indexes){
+      const o={...data.options[index],index,matches:indexes,line:current.line,color:current.color,
+        frameStatus:current.frameStatus,technology:current.technology,size:current.size};
+      if(!sources.has(o.source))sources.set(o.source,[]);
+      sources.get(o.source).push(o);
     }
-    const list=[...groups.values()];
-    list.forEach((group,i)=>{
-      const first=group[0],n=new Set(group.map(x=>x.index)).size;
-      const opt=el('option',visuals.title(first)+(n>1?' · '+n+' peças':'')+(!group.some(validScreen)?' · a confirmar':''));
-      opt.value=String(i);select.append(opt);
-    });
-    const codes=el('div',null,'ap-parts-codes');
-    section.append(heading);
-    if(!isMax)section.append(el('p','Menor preço da peça por montagem e cor, antes do frete.','ap-cost-note'));
-    section.append(select,picker,codes,info);
-    function draw(o) {
-      const peers=list[Number(select.value)];
-      visuals.controls(picker,peers,o,draw);
-      const matching=peers.filter(x=>x.color===o.color);
-      codes.replaceChildren();
-      if(matching.length>1)for(const item of matching) {
-        const b=el('button',(isMax?'Cód. '+item.code:item.source)+' · '+money(item.cost)+(!item.available?' · a confirmar':''));
-        b.type='button';b.setAttribute('aria-pressed',String(item===o));
-        b.addEventListener('click',()=>draw(item));codes.append(b);
+    const summary=el('summary',sources.size>1?'Comparar fornecedores':
+      indexes.length>1?'Comparar peças e estoques':'Ver estoque e detalhes');
+    if(sources.size>1)summary.append(el('span',String(sources.size),'ap-count'));
+    const content=el('div',null,'ap-compare-body');
+    section.replaceChildren(summary,content);
+    section.ontoggle=()=>{if(section.open&&!content.childElementCount)fill();};
+    function offer(o,extra=false) {
+      const chosen=o.index===current.index;
+      const button=el('button',null,'ap-offer-row');
+      button.type='button';
+      button.setAttribute('aria-pressed',String(chosen));
+      const info=el('span'),price=el('span');
+      info.append(el('strong',extra?'Cód. '+o.code:o.source),el('small',visuals.line(o)+' · '+stockSummary(o)));
+      price.append(el('strong',money(o.cost)),el('small',chosen?'✓ Escolhida':'Usar esta'));
+      button.append(info,price);
+      button.addEventListener('click',()=>{
+        if(chosen)return;
+        pick(o);
+        section.querySelector('button[aria-pressed="true"]')?.focus({preventScroll:true});
+      });
+      return button;
+    }
+    function fill(){
+      if(indexes.length>1)content.append(el('p','Custos da peça sem frete. Toque para trocar.','ap-muted'));
+      for(const list of sources.values()){
+        if(indexes.length>1)content.append(offer(list[0]));
+        if(list.length>1){
+          const extra=el('details',null,'ap-other-codes');
+          extra.open=list.slice(1).some(o=>o.index===current.index);
+          extra.append(el('summary','Outros códigos · '+list[0].source+' ('+(list.length-1)+')'));
+          for(const item of list.slice(1))extra.append(offer(item,true));
+          content.append(extra);
+        }
       }
-      info.replaceChildren();
-      const top=el('div',null,'ap-card-intro');
-      const desc=el('div');
-      desc.append(el('strong',o.source+(isMax?' · Cód. '+o.code:'')),
-        el('p','Peça '+money(o.cost)+(validScreen(o)?' · Serviço '+money(o.price):' · Serviço a confirmar'),'ap-stock-price'));
-      if(o.versionUnconfirmed||o.shared)desc.append(el('small','Confira a versão e a compatibilidade.'));
-      if(o.technologyFit==='different'||o.technologyFit==='conflicting')desc.append(el('small','Confira a tecnologia da peça.'));
-      top.append(desc);addPartPhoto(top,o,visuals.title(o));info.append(top);
-      if(isMax)showBalances(info,o);
-      if(validScreen(o)){
-        const choose=el('button','Usar no orçamento','ap-primary');
-        choose.type='button';
-        const feedback=el('small');
-        feedback.setAttribute('role','status');
-        choose.addEventListener('click',()=>{
-          feedback.textContent=use(o)?' Opção atualizada · '+money(o.price):' Confira a compatibilidade antes de enviar.';
-        });
-        info.append(choose,feedback);
-      }
-      const link=sourceLink(o.sourceUrl,'Ver anúncio');
+      const details=el('div',null,'ap-selected-details');
+      const top=el('div',null,'ap-card-intro'),info=el('div');
+      info.append(el('strong',current.source+(current.code?' · Cód. '+current.code:'')));
+      if(current.description)info.append(el('p',current.description,'ap-muted'));
+      if(current.shared)info.append(el('small','Confira a versão e a compatibilidade.'));
+      const link=sourceLink(current.sourceUrl,'Ver anúncio');
       if(link)info.append(link);
+      top.append(info);
+      addPartPhoto(top,current,visuals.title(current));
+      details.append(top);
+      if(current.source==='Maxcell')showBalances(details,current);
       const more=el('details',null,'ap-supplier-detail');
-      more.append(el('summary','Frete, anúncio e comparação de mercado'));
-      if(o.description)more.append(el('p',o.description,'ap-muted'));
-      renderPartShipping(more,o);
-      renderCardPrices(more,cardEstimate(o,'screen'),marketForPart(o,'screen',data.marketReferences),o);
-      info.append(more);
+      more.append(el('summary','Frete e referências de mercado'));
+      more.addEventListener('toggle',()=>{
+        if(!more.open||more.childElementCount!==1)return;
+        renderPartShipping(more,current);
+        renderCardPrices(more,cardEstimate(current,'screen'),marketForPart(current,'screen',data.marketReferences),current);
+      });
+      details.append(more);content.append(details);
     }
-    select.addEventListener('change',()=>draw(list[Number(select.value)][0]));
-    draw(list[0][0]);result.append(section);
+    if(section.open)fill();
   }
   function samePriceColors(o,choices) {
     if(!o.color)return [];
@@ -819,50 +831,65 @@
       const link=sourceLink(factory.sourceUrl,'Ver ficha');if(link)note.append(link);
       result.append(note);
     }
-    const max=rows.flatMap((o,index)=>{
-      if(o.source!=='Maxcell')return [];
-      return (o.colors?.length?o.colors:['']).map(color=>withVariant(o,{index,color,technology:o.technology||'',size:o.size||''},displayGrade(o)));
-    }).sort((a,b)=>Number(validScreen(b))-Number(validScreen(a))||
-      Number(a.remoteOnly)-Number(b.remoteOnly)||a.qualityPriority-b.qualityPriority||a.cost-b.cost);
-    const partners=adminChoices(data.partnerGroups||[],rows).flat();
-    let apply;
-    if(max.length||partners.length){
-      const info=el('p','Toque para ver o estoque. Custos e fornecedores ficam só no painel.','ap-muted');result.append(info);
-      renderScreenSupplier(data,max,true,o=>apply?.(o));
-      renderScreenSupplier(data,partners,false,o=>apply?.(o));
-    }
-    if(!lines.length){
-      status('Nenhum preço confirmado para envio. Confira a versão e o estoque.');
-      const pending=rows.filter(o=>o.source!=='Maxcell');
-      if(pending.length){
-        const box=el('details',null,'ap-supplier-card');
-        box.append(el('summary','Referências a confirmar'));
-        for(const o of pending)box.append(el('p',[o.source,o.description||o.label,cardEstimate(o,'screen').text].filter(Boolean).join(' · ')));
-        result.append(box);
+    if(lines.length)renderClientQuote(lines.map(list=>screenOffer(list[0],list)),model,'screen','Troca de tela',data);
+    else status('Nenhum preço confirmado para envio. Confira a versão e o estoque.');
+    const pending=rows.filter(o=>!validScreen(o)||o.referenceOnly);
+    if(pending.length){
+      const box=el('details',null,'ap-supplier-card');
+      box.append(el('summary','Peças e referências a confirmar ('+pending.length+')'));
+      for(const o of pending){
+        const text=[o.source,o.description||o.label,cardEstimate(o,'screen').text].filter(Boolean);
+        if(o.versionUnconfirmed||o.technologyFit==='conflicting'||o.technologyFit==='different')text.push('Conferir versão');
+        else if(!o.available)text.push('Estoque a confirmar');
+        box.append(el('p',text.join(' · '),'ap-muted'));
       }
-    }else{
-      apply=renderClientQuote(lines.map(list=>screenOffer(list[0],list)),model,'screen','Troca de tela');
+      result.append(box);
     }
     const more=el('details',null,'ap-supplier-card');
     more.append(el('summary','Outras referências'));
     renderMercadoSearch(data,'screen',{model},more);
     if(more.children.length>1)result.append(more);
   }
-  function screenEntry(entry,refresh) {
-    const wrap=el('div',null,'ap-screen-entry'),label=el('label'),name=el('strong'),price=el('strong',null,'ap-price');
-    const picker=el('div'),detail=el('div',null,'ap-line-source');
+  function screenEntry(entry,refresh,data,position) {
+    const wrap=el('article',null,'ap-screen-entry');
+    const header=el('div',null,'ap-grade-head'),name=el('strong'),price=el('strong',null,'ap-price');
+    const spec=el('span',null,'ap-spec'),meta=el('div',null,'ap-offer-meta');
+    const source=el('strong'),cost=el('span'),stock=el('span',null,'ap-stock');
+    const picker=el('div'),compare=el('details',null,'ap-compare');
     const all=el('button','Incluir todas as cores deste preço','ap-all-colors');
-    all.type='button';
-    all.addEventListener('click',()=>entry.pick(entry.option.selected,entry.option.colors.length===1));
-    label.append(entry.checkbox,name,price);wrap.append(label,detail,picker,all);
+    const reset=el('button','Voltar ao menor custo','ap-revert');
     const variants=entry.option.choices;
+    const automatic=o=>variants.find(v=>o.frameStatus===v.frameStatus&&o.size===v.size&&o.technology===v.technology&&o.color===v.color);
+    all.type=reset.type='button';
+    all.addEventListener('click',()=>entry.pick(entry.option.selected,entry.option.colors.length===1));
+    reset.addEventListener('click',()=>entry.pick(automatic(entry.option.selected)));
+    header.append(el('span',String(position).padStart(2,'0'),'ap-position'),name,price);
+    price.setAttribute('aria-live','polite');
+    meta.append(source,cost,stock);
+    wrap.append(header,spec,meta,reset,picker,all,compare);
+    const sendName=el('span'),sendPrice=el('strong');
+    entry.label=el('label');
+    entry.label.append(entry.checkbox,sendName,sendPrice);
+    const mark=()=>wrap.dataset.included=String(entry.checkbox.checked);
+    entry.checkbox.addEventListener('change',mark);
     function draw(o) {
-      const pool=variants.includes(o)?variants:[o,...variants.filter(v=>v.frameStatus!==o.frameStatus||v.size!==o.size||
-        v.technology!==o.technology||v.color!==o.color)];
-      name.textContent=visuals.line(o);
-      price.textContent=money(o.price);
-      detail.textContent=[visuals.frame(o),visuals.spec(o),o.source?o.source+stockLabel(o):'',
-        positive(o.cost)?'Custo '+money(o.cost):''].filter(Boolean).join(' · ');
+      const winner=automatic(o);
+      const pool=variants.map(v=>v===winner?o:v);
+      name.textContent=sendName.textContent=o.tier==='Compatível'?'Econômica':visuals.line(o);
+      wrap.setAttribute('aria-label',visuals.line(o));
+      price.textContent=sendPrice.textContent=money(o.price);
+      spec.textContent=[variants.some(v=>v.frameStatus!==o.frameStatus)?'':visuals.frame(o),visuals.spec(o),
+        o.tier==='Compatível'?'Compatível':'',o.shared?'Conferir versão':'',
+        o.technologyFit==='different'?'Tecnologia diferente da original':''].filter(Boolean).join(' · ');
+      meta.hidden=!o.source;
+      source.textContent=o.source||'';
+      cost.textContent=positive(o.cost)?'Custo '+money(o.cost):'';
+      stock.textContent=stockSummary(o);
+      reset.hidden=!winner||winner.index===o.index;
+      if(!reset.hidden)reset.textContent='Voltar ao menor custo · '+money(winner.cost);
+      compare.hidden=!o.source||!Number.isInteger(o.index);
+      if(!compare.hidden)compareScreens(compare,o,data,entry.pick);
+      mark();
       visuals.controls(picker,pool,o,entry.pick);
       const multiple=entry.option.colors.length>1;
       all.hidden=samePriceColors(o,variants).length<2;
@@ -872,21 +899,22 @@
         button.setAttribute('aria-pressed',String(entry.option.colors.includes(button.title)));
     }
     entry.pick=(o,all=false)=>{
+      if(!o||!validScreen(o))return;
       entry.option=screenOffer(o,variants,all);
-      entry.checkbox.checked=true;
       draw(o);refresh();
     };
     draw(entry.option.selected);
     return wrap;
   }
 
-  function renderClientQuote(options, model, service, serviceLabel) {
+  function renderClientQuote(options, model, service, serviceLabel,screenData=null) {
     if (!options.length) return;
     const section = el('section', null, 'ap-client-quote');
+    const screenCards=screenData?el('div',null,'ap-screen-grid'):null;
     const selector = el('fieldset');
     selector.append(el('legend', 'Opções para enviar ao cliente'));
     const selectedVariants = new Set();
-    const entries = options.map(option => {
+    const entries = options.map((option,index) => {
       const label = el('label');
       const checkbox = el('input');
       checkbox.type = 'checkbox';
@@ -894,7 +922,8 @@
       selectedVariants.add(option.variant);
       if(option.choices){
         const entry={checkbox,option};
-        selector.append(screenEntry(entry,refresh));
+        screenCards.append(screenEntry(entry,refresh,screenData,index+1));
+        selector.append(entry.label);
         return entry;
       }
       label.append(checkbox, el('span', option.name + ' · ' + option.price +
@@ -939,7 +968,20 @@
     actions.append(copy, share, download);
     const feedback = el('p', '', 'ap-status');
     feedback.setAttribute('role', 'status');
-    section.append(selector, noticeFields, previewLabel, preview, actions, feedback);
+    if(screenCards){
+      section.classList.add('ap-screen-quote');
+      const intro=el('p',screenData.screenGroups?
+        'Menor custo por opção, sem frete. Só você vê fornecedores, custos e estoques.':
+        'Valores estimados com instalação.','ap-muted');
+      const noticeDetails=el('details',null,'ap-notice');
+      noticeDetails.append(el('summary','Aviso de avaliação técnica'),noticeFields);
+      const previewDetails=el('details',null,'ap-notice');
+      previewDetails.append(el('summary','Prévia da mensagem'),preview);
+      preview.setAttribute('aria-label','Prévia da mensagem');
+      copy.textContent='Copiar orçamento';
+      download.textContent='Salvar cartão';
+      section.append(intro,screenCards,selector,actions,feedback,previewDetails,noticeDetails);
+    }else section.append(selector, noticeFields, previewLabel, preview, actions, feedback);
     result.append(section);
 
     let file = null;
@@ -987,6 +1029,7 @@
         await navigator.clipboard.writeText(preview.value);
         feedback.textContent = 'Mensagem copiada. Cole na conversa do cliente.';
       } catch {
+        if(screenCards)preview.parentElement.open=true;
         preview.focus();
         preview.select();
         feedback.textContent = 'Selecione e copie a mensagem da prévia.';
@@ -1008,13 +1051,6 @@
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     });
     refresh();
-    return offer=>{
-      if(!validScreen(offer))return false;
-      const entry=entries.find(e=>e.option.variant===offer.line);
-      if(!entry?.pick)return false;
-      entry.pick(offer);
-      return true;
-    };
   }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
@@ -1033,8 +1069,11 @@
     if(requestedService==='screen'&&visuals&&(data.screenGroups||options.some(o=>o.line))){
       renderScreenResults(data,data.model||device.model);return;
     }
-    const groups = groupOptions(options, requestedService);
-    renderPartGuide(data, requestedService, options, groups);
+    const visible=data.serviceGroups?data.serviceGroups.map(([first,...others])=>({
+      ...options[first],alternatives:others.map(i=>options[i])
+    })):options;
+    const groups = groupOptions(visible, requestedService);
+    renderPartGuide(data, requestedService, visible, groups);
     const list = el('div', null, 'ap-ranked-options');
     for (const group of groups) {
       group.section = el('section', null, 'ap-option-group');
@@ -1092,6 +1131,21 @@
         if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
         const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
         if (product) card.append(product);
+        if(o.alternatives?.length){
+          const compare=el('details',null,'ap-compare');
+          compare.append(el('summary','Comparar originais ('+(1+o.alternatives.length)+')'));
+          compare.append(el('p','Custos da peça sem frete. O menor já está no orçamento.','ap-muted'));
+          for(const candidate of [o,...o.alternatives]){
+            const line=el('p',null,'ap-muted');
+            line.append(el('strong',candidate.source+' · '+money(candidate.cost)));
+            if(candidate===o)line.append(' ✓');
+            if(candidate.code)line.append(' · '+candidate.code);
+            const link=sourceLink(candidate.sourceUrl,'Ver anúncio');
+            if(link)line.append(' ',link);
+            compare.append(line);
+          }
+          card.append(compare);
+        }
         group.section.append(card);
         group.cards.push({card, option:o});
       }

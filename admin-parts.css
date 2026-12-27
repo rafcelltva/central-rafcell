@@ -79,26 +79,50 @@
 #adminParts .ap-client-quote .ap-status{min-height:0}
 #adminParts .ap-supplier-card{margin:9px 0;border-radius:14px;border:1px solid #39607d;background:#102234;overflow-wrap:anywhere;min-width:0}
 #adminParts .ap-supplier-card>summary{padding:14px;cursor:pointer;color:#b8e5ff}
-#adminParts .ap-supplier-card>summary span{margin-left:9px;font-size:.87rem;color:#c2d7e6}
-#adminParts .ap-supplier-card>select{max-width:calc(100% - 24px);width:calc(100% - 24px);font-size:.94rem;margin:0 12px 6px;padding:10px 8px}
-#adminParts .ap-supplier-card>.rc-pickers,#adminParts .ap-stock-detail,#adminParts .ap-parts-codes{padding:0 12px}
-#adminParts .ap-parts-codes{display:flex;gap:5px;flex-wrap:wrap}
-#adminParts .ap-parts-codes button{width:auto;margin:0;font-size:.84rem;padding:9px 10px}
-#adminParts .ap-stock-detail{margin:12px 0}
-#adminParts .ap-stock-detail .ap-primary{font-size:.9rem;padding:9px 12px;width:auto;margin:10px 8px 6px 0}
-#adminParts .ap-stock-detail>a{display:inline-block;font-size:.9rem}
-#adminParts .ap-stock-detail .ap-stock-price{font-weight:700;color:#92d9ff}
 #adminParts .ap-supplier-detail{margin-top:8px;color:#b6d6ed;font-size:.9rem}
 #adminParts .ap-supplier-detail summary{cursor:pointer}
 #adminParts .ap-balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(123px,100%),1fr));gap:6px;margin:9px 0}
 #adminParts .ap-balance{background:#1c3449;display:grid;padding:9px;border-radius:9px;color:#c0d4e7;font-size:.86rem;gap:3px}
 #adminParts .ap-balance[data-stock="yes"]{background:#133c37;color:#adf3d4}
 #adminParts .ap-balance strong{font-size:1rem}
-#adminParts .ap-screen-entry{border-top:1px solid #43617b;padding:9px 0}
-#adminParts .ap-client-quote .ap-screen-entry label{align-items:center;gap:7px;cursor:pointer;padding:3px 0 6px}
-#adminParts .ap-screen-entry .ap-price{margin-left:auto;white-space:nowrap;font-size:1.08rem}
-#adminParts .ap-screen-entry:has(input:not(:checked)) .ap-price{color:#b0bfd0}
-#adminParts .ap-line-source{font-size:.86rem;line-height:1.55;color:#c6d9e9;overflow-wrap:anywhere}
 #adminParts .ap-supplier-card:focus-within{border-color:#70bfff}
-#adminParts .ap-supplier-card .ap-cost-note{font-size:.88rem;margin:0 12px 10px;color:#c2d7e6}
 #adminParts .ap-screen-entry button.ap-all-colors{margin:3px 0 1px;padding:6px 10px;width:auto;font-size:.82rem}
+#adminParts .ap-screen-quote{border:0;padding:0;margin:8px 0;background:none}
+#adminParts .ap-screen-grid{display:grid;gap:12px;margin:14px 0 20px;grid-template-columns:minmax(0,1fr);align-items:start}
+#adminParts .ap-screen-grid>.ap-screen-entry{margin:0;background:#102437;border:1px solid #355570;border-radius:15px;padding:14px;min-width:0;overflow-wrap:anywhere}
+#adminParts .ap-screen-grid>.ap-screen-entry:first-child{border-color:#4d9d92}
+#adminParts .ap-grade-head{display:flex;align-items:center;gap:8px;color:#f2f8ff;font-size:1.08rem;line-height:1.28}
+#adminParts .ap-position{white-space:nowrap;flex:none;font-weight:700;color:#a5d8f8;background:#1d405c;padding:4px 7px;border-radius:7px;font-size:.78rem}
+#adminParts .ap-screen-entry:first-child .ap-position{background:#17423e;color:#a6f1dd}
+#adminParts .ap-grade-head .ap-price{margin-left:auto;color:#91dbff;font-size:clamp(1.07rem,3.8vw,1.35rem);white-space:nowrap}
+#adminParts .ap-screen-entry[data-included=false] .ap-price{color:#acc2d2;text-decoration:line-through}
+#adminParts .ap-spec{display:block;font-size:.85rem;color:#bdccdb;margin:4px 0 9px}
+#adminParts .ap-spec:empty{display:none}
+#adminParts .ap-offer-meta{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;font-size:.89rem;color:#d1e4f3;line-height:1.42;margin:8px 0 6px}
+#adminParts .ap-offer-meta strong{color:#edf9ff}
+#adminParts .ap-stock{color:#98e6c9;display:flex;align-items:center;font-size:.85rem;gap:6px}
+#adminParts .ap-stock:before{content:"";width:7px;height:7px;background:#70ddab;border-radius:50%}
+#adminParts .ap-compare{border-top:1px solid #325069;margin-top:12px}
+#adminParts .ap-compare>summary,#adminParts .ap-notice>summary,#adminParts .ap-other-codes>summary{cursor:pointer;font-weight:600;font-size:.9rem;color:#a9dcff;padding:12px 0 1px;line-height:1.36}
+#adminParts summary:focus-visible{outline:2px solid #6edbff}
+#adminParts .ap-count{display:inline-block;background:#25465e;font-size:.8rem;padding:2px 8px;border-radius:15px;margin-left:8px}
+#adminParts .ap-screen-entry .ap-offer-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:7px;background:#18344d;color:#eef7ff;border:1px solid #426481;border-radius:10px;font-size:.92rem;text-align:left;line-height:1.4;margin:8px 0 0;padding:9px 10px}
+#adminParts .ap-screen-entry .ap-offer-row[aria-pressed=true]{background:#123d37;color:#ebfff5;border-color:#61d6aa}
+#adminParts .ap-offer-row span:last-child{text-align:right;white-space:nowrap}
+#adminParts .ap-offer-row small{display:block;color:inherit;opacity:.92;font-size:.82rem;font-weight:400}
+#adminParts .ap-compare .ap-muted,#adminParts .ap-supplier-card p.ap-muted{font-size:.84rem;line-height:1.45;margin:9px 0}
+#adminParts .ap-supplier-card p.ap-muted{padding:0 14px}
+#adminParts .ap-selected-details{font-size:.9rem;margin-top:14px}
+#adminParts .ap-screen-entry .ap-revert{margin:4px 0;padding:6px 8px;border:1px solid #9b8151;color:#ffe3a7;background:#342d1e;font-size:.82rem;width:auto}
+#adminParts .ap-screen-quote>fieldset{background:#142c40;border:1px solid #3b5b74;border-radius:13px;padding:9px 14px}
+#adminParts .ap-screen-quote>fieldset legend{padding:0 4px;margin:0;font-size:1rem}
+#adminParts .ap-screen-quote>fieldset label{display:flex;align-items:center;cursor:pointer;line-height:1.3;padding:10px 0}
+#adminParts .ap-screen-quote>fieldset label+label{border-top:1px solid #36526a}
+#adminParts .ap-screen-quote>fieldset strong{margin-left:auto;white-space:nowrap;font-size:.97rem;color:#a2e0ff}
+#adminParts .ap-screen-quote>fieldset input{margin:0}
+#adminParts .ap-screen-quote>fieldset label:has(input:not(:checked)){opacity:.62}
+#adminParts .ap-screen-quote .ap-actions button{margin:0;flex:1 1 142px;font-size:.94rem;padding:12px 5px}
+#adminParts .ap-screen-quote .ap-notice{border-top:1px solid #334f68;padding-bottom:10px}
+#adminParts .ap-screen-quote .ap-notice[open]>summary{padding-bottom:10px}
+@media(min-width:900px){#adminParts .ap-screen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){#adminParts .ap-screen-grid>.ap-screen-entry{padding:12px}#adminParts .ap-grade-head{font-size:1rem;gap:6px}#adminParts .ap-screen-quote .ap-actions button{flex-basis:125px}}

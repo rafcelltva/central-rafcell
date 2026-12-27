@@ -13,6 +13,7 @@ globalThis.fetch=async (url,options)=>{
  return new Response('',{status:503});
 };
 const cases=[
+ ['samsung','A54 5G','screen'],['motorola','G3','battery'],['motorola','G22','charge'],
  ['samsung','A17 4G','screen'],['samsung','A17 5G','screen'],['samsung','A20','charge'],
  ['motorola','G8 Power','battery'],['motorola','E7 Plus','screen'],
  ['apple','iPhone XS','screen'],['apple','iPhone 11','charge'],
@@ -27,6 +28,7 @@ for(const [brand,model,kind] of cases){
  const found=(data.options||[]).filter(o=>o.source==='Zakka Cell');
  for(const o of found){
   assert.equal(o.available,true,brand+' '+model);
+  assert.ok(o.tier==='Original informada'||o.kind==='conector'&&o.connectorOriginal, o.description);
   assert.ok(o.price>0||o.referencePrice>0||o.referenceRange||o.pending,brand+' '+model+' sem valor');
   passed++;
  }
