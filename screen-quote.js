@@ -181,13 +181,17 @@
       comparisonList.append(row);
     }
   }
-  function qualityNote(tier, label) {
+  function frameText(o) {
+    return o.frameStatus==='with'?'Com aro':o.frameStatus==='without'?'Sem aro':'Aro a confirmar';
+  }
+  function qualityNote(tier, label, frameStatus) {
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
     note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional informada pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade.':'Anunciada como original pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade antes do serviço.'):info
       ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
+    if(screen()&&frameStatus==='without')note.textContent+=' O aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.';
     return note;
   }
   const canSelectPart=option=>!!option.quoteId&&(option.pending===true||Number.isFinite(option.price)&&option.price>0);
@@ -312,13 +316,13 @@
       b.append(title);
       if(o===recommended)addRecommendation(b);
       const detail=document.createElement('small');
-      detail.textContent=(o.frame?'Com aro · ':'')+(canSelectPart(o)&&!o.pending?money(o.price):
+      detail.textContent=(screen()?frameText(o)+' · ':'')+(canSelectPart(o)&&!o.pending?money(o.price):
         Number.isFinite(o.referencePrice)?'Referência · '+money(o.referencePrice)+' · a confirmar':
         o.referenceRange?'Referência · '+rangeText(o.referenceRange)+' · a confirmar':
         o.serviceRange?'Referência do serviço · '+rangeText(o.serviceRange)+' · a confirmar':'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
-      b.append(detail,qualityNote(o.tier,o.label));choices.push(b);
+      b.append(detail,qualityNote(o.tier,o.label,o.frameStatus));choices.push(b);
       if(canSelectPart(o))b.onclick=()=>{chosen={...o};noPreference=false;markSelected(choices,b);alert('');summary();};
       else b.disabled=true;
       panel.append(b);
@@ -387,9 +391,10 @@
     const hist=historyText();
     if(hist)message+='\n🔋 *Bateria já trocada:* '+hist;
     const health=healthText();if(health)message+='\n🔋 *Saúde informada:* '+health;
-    if(chosen&&signature===key())message+='\n'+(charge()?'🔌':battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(chosen.frame?' com aro':'')+
+    if(chosen&&signature===key())message+='\n'+(charge()?'🔌':battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(screen()?' · '+frameText(chosen):'')+
       '\n💰 *Estimativa:* '+quoteAmount(chosen)+(chosen.available?'':' (disponibilidade a confirmar)')+
-      (chosen.shared?' (compatibilidade a confirmar)':'')+'\nValor sujeito à confirmação da equipe.';
+      (chosen.shared?' (compatibilidade a confirmar)':'')+
+      (screen()&&chosen.frameStatus==='without'?'\nO aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.':'')+'\nValor sujeito à confirmação da equipe.'
     if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; o aviso pode permanecer).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
     return message;
   };
