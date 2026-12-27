@@ -1274,13 +1274,15 @@ export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
 export async function handleScreenQuote(request,env) {
   const diagnosticUrl=new URL(request.url);
   if(request.method==='GET'&&diagnosticUrl.pathname==='/api/screen-quote'&&diagnosticUrl.searchParams.get('source-check')==='zakka-a17') {
-    try {
-      const response=await fetch('https://zakkacell.com/wp-json/wc/store/v1/products?search=A17&per_page=50',
-        {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
-      let count=null;
-      if(response.ok)try{const data=await response.json();count=Array.isArray(data)?data.length:null;}catch{}
-      return json({source:'Zakka Cell',httpStatus:response.status,productCount:count});
-    }catch(error){return json({source:'Zakka Cell',error:error.name==='TimeoutError'?'timeout':error.name==='AbortError'?'aborted':'network-or-redirect'});}
+    const checks=await Promise.all(['error','manual','follow'].map(async redirect=>{
+      try {
+        const response=await fetch('https://zakkacell.com/wp-json/wc/store/v1/products?search=A17&per_page=50',
+          {redirect,cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
+        let count=null;if(response.ok)try{const data=await response.json();count=Array.isArray(data)?data.length:null;}catch{}
+        return {redirect,status:response.status,count};
+      }catch(error){return {redirect,error:error.name,message:String(error.message).slice(0,180)};}
+    }));
+    return json({checks});
   }
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
     admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
