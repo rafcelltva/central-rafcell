@@ -65,7 +65,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v4-zakka'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v5-priority'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -603,14 +603,24 @@ function matchingScreenPrice(option,offers) {
   const match=screenMarketSelection(option,references);
   return match?.fit==='match'?references[match.index].price:null;
 }
+export function supplierPriority(source) {
+  return ['Maxcell','Zakka Cell','X3 Distribuidora','Mercado Livre'].indexOf(source) < 0 ? 4 :
+    ['Maxcell','Zakka Cell','X3 Distribuidora','Mercado Livre'].indexOf(source);
+}
+export function comparePartSources(a,b) {
+  // Para peças anunciadas como originais, compare o custo da peça antes da preferência de fornecedor.
+  const original=a.tier==='Original informada'&&b.tier==='Original informada';
+  const cost=option=>Number.isFinite(option.cost)?option.cost:Infinity;
+  return (original?cost(a)-cost(b):0)||supplierPriority(a.source)-supplierPriority(b.source)||
+    Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||cost(a)-cost(b)||0;
+}
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
-  const tiers=kind==='screen'?['Original informada','Super Premium','Premium','Compatível','Econômica']:
+  const tiers=kind==='screen'?['Original informada','Super Premium','Premium','Econômica','Compatível']:
     kind==='battery'?batteryTiers:['Conector','Original informada','Paralela'];
   const grade=option=>tiers.includes(option.tier)?tiers.indexOf(option.tier):tiers.length;
   const canRecommend=option=>quoteReady(option)&&!option.pending&&!option.marking;
-  const order=(a,b)=>grade(a)-grade(b)||Number(!!a.shared)-Number(!!b.shared)||
-    Number(b.source==='Maxcell')-Number(a.source==='Maxcell')||Number(!!b.frame)-Number(!!a.frame)||a.price-b.price;
+  const order=(a,b)=>grade(a)-grade(b)||comparePartSources(a,b);
   const assessed=options.map(option=>{
     const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
     if(kind!=='screen')return {...option,qualityPriority};
@@ -1228,7 +1238,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v4',origin);
+  const key=new URL('/__rafcell_internal_catalog_v5',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
