@@ -539,6 +539,19 @@
     return hasQualityPercent ? quoteFooter + ' Percentuais estimados pela Rafcell em relação à tela original.' : quoteFooter;
   }
 
+  function clientArrival(option) {
+    const rate=option.shipping?.fastest||option.shipping?.quickest?.[0]||option.shipping?.lowest;
+    if(rate?.date&&/^\d{4}-\d{2}-\d{2}$/.test(rate.date))return 'Previsão de chegada · '+rate.date.split('-').reverse().join('/');
+    if(Number.isInteger(rate?.days)&&rate.days>0)return 'Previsão de chegada · '+rate.days+(rate.days===1?' dia útil':' dias úteis');
+    return 'Disponibilidade e prazo a confirmar';
+  }
+  function clientScreenName(option) {
+    const line=option.label?.startsWith('Nacional informada')?'Nacional informada · confirmar originalidade':
+      option.label==='Original nacional informada'?'Original nacional informada':
+      option.tier==='Premium'&&['OLED','AMOLED'].includes(option.screenTechnology)?'Premium '+option.screenTechnology:option.tier;
+    const frame=option.frameStatus==='with'?'com aro':option.frameStatus==='without'?'sem aro':'aro a confirmar';
+    return line+' · '+frame;
+  }
   function clientOptions(groups, service) {
     const choices = new Map();
     const superPremiumPrices = groups.flatMap(group => group.options)
@@ -550,6 +563,7 @@
       const options = superPremium ? [...group.options].sort((a, b) => a.price - b.price) : group.options;
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
+        if(service==='screen'&&option.customerVisible===false)continue;
         const estimate = cardEstimate(option, service);
         // Referências de versões compartilhadas podem compor uma estimativa,
         // desde que a necessidade de confirmar a peça acompanhe o valor.
@@ -559,18 +573,20 @@
           option.technologyFit !== 'conflicting' &&
           !(option.tier === 'Original informada' && option.technologyFit === 'different');
         if ((!estimate.copy && !provisional && !referenceOnly) || (group.pending && !estimate.startingAt && !provisional && !referenceOnly)) continue;
-        const name = (option.label || (group.pending ? option.tier : group.label) || 'Opção') +
-          (option.frame ? ' · com aro' : '');
+        const name = service==='screen'?clientScreenName(option):
+          (option.label || (group.pending ? option.tier : group.label) || 'Opção');
         const technology = service === 'screen' ? option.screenTechnology : '';
         const quality = service === 'screen' ? (provisional && option.tier === 'Super Premium' ?
           'Qualidade estimada da linha Super Premium' : clientScreenQuality(option, highestSuperPremium)) : '';
         const variant = [name, technology, option.kind, quality].join('|');
-        const arrival = partArrival(option);
-        const key = [variant, estimate.text, arrival].join('|');
+        const arrival = clientArrival(option);
+        const key = service==='screen'?variant:[variant, estimate.text, arrival].join('|');
         if (choices.has(key)) continue;
         if (estimate.startingAt && [...choices.values()].some(item => item.kind === option.kind)) continue;
         const details = referenceOnly ? 'Referência de serviço de mercado. Valor Rafcell e peça a confirmar.' :
           provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
+          service==='screen'&&option.frameStatus==='without'?
+            'O aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
         const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? option.kind : option.tier));
         choices.set(key, {variant, rank, group:group.pending ? name : group.label, name, kind:option.kind,
@@ -834,7 +850,8 @@
         const label = o.label || o.tier || 'Opção';
         const intro = el('div', null, 'ap-card-intro');
         const productInfo = el('div');
-        productInfo.append(el('h5', label + (o.frame ? ' · com aro' : '')));
+        productInfo.append(el('h5', label + (requestedService==='screen'?
+          (o.frameStatus==='with'?' · com aro':o.frameStatus==='without'?' · sem aro':' · aro a confirmar'):'')));
         if (recommendationLabels[o.recommendation]) {
           const text = o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
           const badge = el('span', text, 'ap-recommendation');
