@@ -237,7 +237,11 @@
   function partArrival(option) {
     if (option.available !== true || option.versionUnconfirmed) return '';
     if (option.source === 'Maxcell') return 'Peça disponível · chegada geralmente em 1 dia útil';
-    if (option.source === 'Zakka Cell') return 'Frete e prazo a confirmar com a Zakka Cell';
+    if (option.source === 'Zakka Cell') {
+      const date = option.catalogUpdatedAt && new Date(option.catalogUpdatedAt);
+      const stamp = date && Number.isFinite(date.getTime()) ? ' · catálogo de ' + date.toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}) : '';
+      return 'Estoque, frete e prazo a confirmar com a Zakka Cell' + stamp;
+    }
     if (option.source !== 'X3 Distribuidora' && option.source !== 'Mercado Livre') return '';
     const rate = option.shipping?.quickest?.[0] || option.shipping?.fastest || option.shipping?.lowest;
     if (rate?.date) return 'Sob encomenda · chegada prevista para ' + rate.date.split('-').reverse().join('/');
@@ -401,7 +405,7 @@
       }
       for (const [price, options] of byPrice) ranked.push({label:group.label, price, options});
     }
-    ranked.sort((a, b) => b.price - a.price);
+    ranked.sort((a, b) => Number(b.options.some(o => o.recommendation === 'best')) - Number(a.options.some(o => o.recommendation === 'best')) || b.price - a.price);
     if (pending.options.length) ranked.push(pending);
     return ranked;
   }
