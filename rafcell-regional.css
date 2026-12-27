@@ -1,0 +1,82 @@
+:root{color-scheme:dark;--ink:#eff8ff;--muted:#a9bed0;--blue:#79d8ff;--line:#254157;--panel:#0e2132;--bg:#07121d}
+*{box-sizing:border-box} html{scroll-padding-top:20px} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+a{color:inherit} a:focus-visible,button:focus-visible{outline:2px solid #a2e6ff;outline-offset:4px}
+.wrap{width:min(1120px,calc(100% - 48px));margin-inline:auto}
+.hero{
+ position:relative;isolation:isolate;overflow:hidden;
+ margin-top:18px;padding:20px clamp(18px,4vw,46px) 36px;
+ border:1px solid #2f5673;border-radius:22px;background:#0a1926;
+ box-shadow:0 14px 35px #0003
+}
+.hero::before{
+ position:absolute;content:"";inset:0;z-index:-1;pointer-events:none;
+ background:
+  linear-gradient(180deg,#081623de 0%,#08162358 33%,#08162310 57%,#081623b5 100%),
+  linear-gradient(90deg,#081623f5 4%,#081623db 34%,#08162360 72%,#08162322 100%),
+  url("https://rafcell.com.br/snapdragon.png") center 54%/cover no-repeat
+}
+.hero-brand{display:flex;justify-content:center;align-items:center;margin-bottom:21px}
+.logo{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.logo svg{display:block;width:clamp(125px,32vw,155px);height:auto;filter:drop-shadow(0 3px 9px #030a10)}
+.hero-copy{max-width:660px}
+.hero h1{margin:0;max-width:650px;font-size:clamp(40px,5.2vw,60px);letter-spacing:-.055em;line-height:1.04;text-wrap:balance}
+.hero h1 em{color:var(--blue);font-style:normal}
+.hero p{margin:16px 0 0;color:#c2d6e6;font-size:18px;max-width:500px}
+.hero-buttons{display:flex;flex-wrap:wrap;gap:9px;margin-top:23px}
+.button{display:inline-flex;min-height:48px;justify-content:center;align-items:center;gap:7px;padding:8px 16px;border:1px solid #72d3ff;border-radius:10px;background:#72d3ff;color:#062033;text-align:center;text-decoration:none;font:750 15px/1.25 system-ui,sans-serif;cursor:pointer}
+.button:hover{filter:brightness(1.12)}
+.button.secondary{border-color:#3b6580;background:#10263a;color:var(--ink)}
+.button.green{border-color:#4da88d;background:#12453e;color:#e0fff1}
+.hero-buttons .pickup{padding:4px 12px}
+.hero-buttons .directions{background:#79d8ff;border-color:#9ce8ff;min-width:150px}
+.map-pin{position:relative;display:inline-block;width:13px;height:13px;flex:none;border:2px solid currentColor;border-radius:50% 50% 50% 0;transform:rotate(-45deg);margin-right:2px}
+.map-pin::after{content:"";position:absolute;inset:2px;border-radius:50%;background:currentColor}
+.hero-buttons .pickup img{width:73px;height:42px;object-fit:contain;display:block;flex:none;filter:brightness(1.23)}
+.content{padding:28px 0 33px}
+.section-head{margin-bottom:16px}
+h2{margin:0;color:var(--ink);font-size:clamp(24px,3.3vw,34px);line-height:1.16;letter-spacing:-.035em}
+.regional-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:0}
+.regional-grid li{min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #345771;border-radius:16px;background:#102438}
+.regional-grid li:is(:hover,:focus-within){border-color:#69caff}
+.regional-service{position:relative;display:flex;align-items:flex-end;min-height:124px;padding:13px;color:#fff;text-decoration:none;background:linear-gradient(0deg,#06121ff5,transparent 82%),var(--regional-photo) center/cover no-repeat}
+.regional-service strong{font-size:17px;line-height:1.16;text-shadow:0 1px 4px #06121f}
+.regional-card-link{display:flex;flex:1;flex-direction:column;text-decoration:none}
+.regional-card-link:is(:hover,:focus-visible) .regional-service strong{text-decoration:underline;text-underline-offset:3px}
+.regional-card-description{display:block;padding:11px 12px 13px;color:#c5d9eb;font-size:14px;line-height:1.35}
+.regional-grid a:focus-visible{outline:2px solid #8edfff;outline-offset:-3px}
+.regional-more{margin:15px 0 0;color:var(--muted)}
+.regional-more a{color:#98dfff;text-underline-offset:3px}
+.visit{padding:20px;border:1px solid var(--line);border-radius:15px;background:var(--panel);margin-bottom:24px}
+.visit h2{font-size:24px}.visit p{margin:6px 0 0;color:#c2d6e6}
+.regional-dialog{box-sizing:border-box;width:min(460px,calc(100% - 28px));padding:20px;border:1px solid #479bc7;border-radius:18px;background:#102438;color:#f0f8ff;box-shadow:0 14px 45px #0009}
+.regional-dialog::backdrop{background:#020812ba}
+.regional-dialog-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.regional-dialog h2{font-size:24px}.regional-dialog form{margin:0}
+.regional-dialog button{min-width:44px;min-height:44px;font-size:22px;line-height:1}
+.regional-dialog-actions{display:grid;gap:10px;margin-top:15px}
+.regional-dialog [hidden]{display:none}
+.regional-about{color:#98dfff;text-underline-offset:3px;font-weight:650}
+.regional-dialog p{color:#c5d9eb;margin:10px 0 0}
+@media(max-width:850px){.regional-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){
+ .wrap{width:calc(100% - 28px)}
+ .hero{margin-top:12px;padding:14px 15px 17px;border-radius:17px}
+ .hero::before{
+  background:
+   linear-gradient(180deg,#081623b5 0%,#08162342 36%,#081623bb 67%,#081623f0 100%),
+   linear-gradient(90deg,#081623dd 0%,#0816239e 52%,#0816233a 100%),
+   url("https://rafcell.com.br/snapdragon.png") 62% center/cover no-repeat
+ }
+ .hero-brand{margin-bottom:12px}
+ .hero h1{font-size:clamp(29px,7.8vw,42px);max-width:520px;text-wrap:initial}
+ .hero p{font-size:16px;margin-top:10px}
+ .hero-buttons{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:7px;margin-top:17px}
+ .hero-buttons .directions{min-width:0}
+ .hero-buttons .button{padding:4px 7px;white-space:nowrap;font-size:14px}
+ .hero-buttons .pickup img{width:clamp(39px,13vw,60px);height:36px}
+ .content{padding:21px 0}
+ .regional-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .regional-service{min-height:100px;padding:10px}
+ .regional-service strong{font-size:16px}
+ .regional-card-description{padding-inline:9px}
+}
