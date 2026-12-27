@@ -27,7 +27,7 @@ body:has(#login:not(.hidden)) main > header{display:none}
 <div class="admin-hero-brand"><img src="/rafcell-logo.jpg" alt="Rafcell Celulares" width="1170" height="895"></div>
 <div class="admin-hero-copy"><small>RAFCELL CELULARES · ÁREA RESTRITA</small><h1>Central administrativa</h1><p>Agenda, clientes e consulta de peças</p>
 <nav aria-label="Seções do painel"><a id="adminAgendaJump" href="#adminAgendaView" aria-current="page">Agenda</a><a id="adminPartsJump" href="#adminParts">Consulta de peças</a></nav></div>
-</header><section id="login" class="panel" aria-labelledby="loginTitle"><div class="admin-login-brand"><img class="login-brand" src="/rafcell-logo.jpg" alt="Rafcell Celulares" width="1170" height="895" decoding="async"></div><small class="login-eyebrow">ÁREA RESTRITA</small><h2 id="loginTitle">Acesso administrativo</h2><p class="login-intro">Entre para consultar a agenda e os atendimentos.</p><label for="pin">Senha administrativa<input id="pin" type="password" autocomplete="current-password" placeholder="Digite sua senha"></label><button id="enter" type="button">Entrar no painel</button><p id="loginMsg" class="status" role="status"></p><small class="login-footer">Rafcell Celulares</small></section><section id="app" class="hidden"><div id="adminAgendaView"><details class="panel" id="durationPanel"><summary>Tempo reservado por serviço</summary><p>Altere a duração prevista. A agenda acrescenta 15 minutos de margem a cada reserva. Alterações valem para novas reservas.</p><form id="durationForm"><div id="durationFields"></div><button type="submit">Salvar tempos</button><p id="durationMsg" role="status"></p></form></details><section id="liveAlert" class="live-alert" aria-label="Avisos de agendamento"><strong id="alertTitle">Próximos agendamentos</strong><p id="alertText" aria-live="polite">Consultando a agenda…</p><div class="actions"><button id="alertOpen" type="button">Ver agenda</button><button id="alertSeen" type="button" class="hidden">Marcar como visto</button></div></section><div class="bar"><h2 id="agendaTitle">Próximos agendamentos</h2><input type="date" id="day" aria-label="Data"></div><div class="bar tabs"><button id="agendaTab" aria-pressed="true">Agenda</button><button id="historyTab" aria-pressed="false">Histórico</button><button id="reportTab" aria-pressed="false">Relatório mensal</button></div><h3 id="summaryTitle">Resumo do mês</h3><div class="stats" id="stats"></div><p class="muted"><small>Toque em Concluídos ou Cancelados para consultar os registros. Cancelamentos recentes aparecem por até 5 dias.</small></p><section class="panel" id="monthPanel"><div class="bar"><button id="prevMonth" aria-label="Mês anterior">‹</button><strong id="monthTitle"></strong><button id="nextMonth" aria-label="Próximo mês">›</button></div><div id="monthGrid" class="monthGrid"></div><p class="muted"><small>Verde: sem reservas registradas • Âmbar: agendamentos • Vermelho: bloqueios • Cinza: domingo. Consulte os horários para confirmar disponibilidade.</small></p></section><div id="featureNotice" class="status"></div><div class="actions hidden" id="manualActions"><button id="newManual" class="good">＋ Agendar cliente</button><button id="blockAllDay">Bloquear dia inteiro</button></div><section id="reportContent" class="panel hidden"></section><label id="historyFilter" class="hidden">Filtrar histórico<select id="historyStatus"><option value="">Todos os atendimentos</option><option>Reservado</option><option>Aguardando peça</option><option>Concluído</option><option>Cancelado</option><option>Não compareceu</option></select></label><div class="bar"><input id="search" placeholder="Buscar nome, telefone, aparelho" aria-label="Buscar clientes"><button id="refresh">Atualizar</button><button id="upcoming">Ver dia selecionado</button><button id="logout">Sair</button></div><p id="msg" class="status"></p><div id="notice" class="notice hidden"></div><section id="list" tabindex="-1"></section><details class="panel" id="blockPanel"><summary style="cursor:pointer;font-weight:bold">Bloquear horário manualmente</summary><div class="bar"><label style="width:100%">Data para bloqueio<input type="date" id="blockDate" required></label><label style="width:100%">Horário disponível<select id="blockHour" required><option value="">Escolha a data</option></select></label><input id="reason" placeholder="Motivo (opcional)"></div><button id="block">Bloquear 30 minutos</button></details></div></section></main><dialog id="manualDlg"><form id="manualForm"><h3>Novo agendamento manual</h3><label>Nome *<input id="manualName" required maxlength="100"></label><label>WhatsApp *<input id="manualPhone" type="tel" required maxlength="30"></label><label>E-mail (opcional)<input id="manualEmail" type="email" maxlength="120"></label><label>Aparelho *<input id="manualDevice" required maxlength="100"></label><label>Serviço *<select id="manualService" required><option value="">Selecione</option><option>Troca de tela</option><option>Troca de bateria</option><option>Troca de conector</option><option>Reparo de placa</option><option>Reparo de software</option><option>Microsoldagem</option><option>Recuperação de oxidados</option><option>Diagnóstico técnico</option><option>Outro serviço</option></select></label><label>Defeito relatado pelo cliente *<textarea id="manualIssue" required maxlength="500" placeholder="Descreva o problema informado"></textarea></label><label style="display:flex"><input id="manualPickup" type="checkbox" disabled> Retirada e entrega no endereço do cliente</label><small id="manualPickupHint">Aguardando a atualização da agenda.</small><div id="manualPickupFields" class="hidden"></div><label>Data *<input id="manualDate" type="date" required></label><label>Horário *<select id="manualHour" required></select></label><label style="display:flex"><input id="manualNotify" type="checkbox" checked> Enviar confirmação por e-mail, se informado</label><p id="manualMsg" class="status"></p><div class="actions"><button type="button" onclick="document.getElementById('manualDlg').close()">Voltar</button><button id="manualSave" type="submit" class="good">Salvar agendamento</button></div></form></dialog><dialog id="dayBlockDlg"><form id="dayBlockForm"><h3>Bloquear dia inteiro</h3><p>Não cancela atendimentos existentes. Se houver reservas, será necessário remarcá-las primeiro.</p><label>Data<input id="dayBlockDate" type="date" required></label><label>Motivo<input id="dayBlockReason" maxlength="150" placeholder="Feriado, compromisso, férias…"></label><p id="dayBlockMsg" class="status"></p><div class="actions"><button type="button" onclick="document.getElementById('dayBlockDlg').close()">Voltar</button><button type="submit" id="dayBlockSave" class="danger">Bloquear dia</button></div></form></dialog><dialog id="moveDlg" style="background:#101f31;color:white;border:1px solid #36516d;border-radius:14px"><form method="dialog" id="moveForm"><h3>Remarcar atendimento</h3><label>Nova data<input type="date" id="moveDate" required></label><label>Novo horário<input type="time" id="moveHour" step="900" required></label><label>Motivo (opcional)<input id="moveReason"></label><label style="display:flex"><input type="checkbox" id="moveNotify" checked> Avisar pelo WhatsApp</label><label style="display:flex"><input type="checkbox" id="moveEmail"> Avisar por e-mail</label><div class="actions"><button value="cancel">Voltar</button><button id="saveMove" value="default">Salvar alteração</button></div></form></dialog><dialog id="cancelDlg"><h3>Cancelar agendamento</h3><p id="cancelInfo"></p><label>Motivo<select id="cancelReason"><option>Imprevisto no atendimento</option><option>Peça indisponível</option><option>Solicitação do cliente</option><option>Necessidade de reagendamento</option><option>Outro motivo</option></select></label><label>Observação (opcional)<input id="cancelExtra" maxlength="200"></label><label style="display:flex"><input type="checkbox" id="cancelNotify" checked> Avisar pelo WhatsApp</label><label style="display:flex"><input type="checkbox" id="cancelEmail"> Avisar por e-mail</label><p id="cancelPreview" style="white-space:pre-wrap"></p><div class="actions"><button onclick="document.getElementById('cancelDlg').close()">Voltar</button><button class="danger" id="confirmCancel">Cancelar e liberar horário</button></div></dialog><script>
+</header><section id="login" class="panel" aria-labelledby="loginTitle"><div class="admin-login-brand"><img class="login-brand" src="/rafcell-logo.jpg" alt="Rafcell Celulares" width="1170" height="895" decoding="async"></div><small class="login-eyebrow">ÁREA RESTRITA</small><h2 id="loginTitle">Acesso administrativo</h2><p class="login-intro">Entre para consultar a agenda e os atendimentos.</p><label for="pin">Senha administrativa<input id="pin" type="password" autocomplete="current-password" placeholder="Digite sua senha"></label><button id="enter" type="button">Entrar no painel</button><p id="loginMsg" class="status" role="status"></p><small class="login-footer">Rafcell Celulares</small></section><section id="app" class="hidden"><div id="adminAgendaView"><details class="panel" id="durationPanel"><summary>Tempo reservado por serviço</summary><p>Altere a duração prevista. A agenda acrescenta 15 minutos de margem a cada reserva. Alterações valem para novas reservas.</p><form id="durationForm"><div id="durationFields"></div><button type="submit">Salvar tempos</button><p id="durationMsg" role="status"></p></form></details><div class="bar"><h2 id="agendaTitle">Próximos agendamentos</h2><input type="date" id="day" aria-label="Data"></div><div class="bar tabs"><button id="agendaTab" aria-pressed="true">Agenda</button><button id="historyTab" aria-pressed="false">Histórico</button><button id="reportTab" aria-pressed="false">Relatório mensal</button></div><h3 id="summaryTitle">Resumo do mês</h3><div class="stats" id="stats"></div><p class="muted"><small>Toque em Concluídos ou Cancelados para consultar os registros. Cancelamentos recentes aparecem por até 5 dias.</small></p><section class="panel" id="monthPanel"><div class="bar"><button id="prevMonth" aria-label="Mês anterior">‹</button><strong id="monthTitle"></strong><button id="nextMonth" aria-label="Próximo mês">›</button></div><div id="monthGrid" class="monthGrid"></div><p class="muted"><small>Verde: sem reservas registradas • Âmbar: agendamentos • Vermelho: bloqueios • Cinza: domingo. Consulte os horários para confirmar disponibilidade.</small></p></section><div id="featureNotice" class="status"></div><div class="actions hidden" id="manualActions"><button id="newManual" class="good">＋ Agendar cliente</button><button id="blockAllDay">Bloquear dia inteiro</button></div><section id="reportContent" class="panel hidden"></section><label id="historyFilter" class="hidden">Filtrar histórico<select id="historyStatus"><option value="">Todos os atendimentos</option><option>Reservado</option><option>Aguardando peça</option><option>Concluído</option><option>Cancelado</option><option>Não compareceu</option></select></label><div class="bar"><input id="search" placeholder="Buscar nome, telefone, aparelho" aria-label="Buscar clientes"><button id="refresh">Atualizar</button><button id="upcoming">Ver dia selecionado</button><button id="logout">Sair</button></div><p id="msg" class="status"></p><div id="notice" class="notice hidden"></div><section id="list" tabindex="-1"></section><section id="liveAlert" class="live-alert" aria-label="Avisos de agendamento"><strong id="alertTitle">Próximos agendamentos</strong><p id="alertText" aria-live="polite">Consultando a agenda…</p><div class="actions"><button id="alertOpen" type="button">Ver agenda</button><button id="alertSeen" type="button" class="hidden">Marcar como visto</button></div></section><details class="panel" id="blockPanel"><summary style="cursor:pointer;font-weight:bold">Bloquear horário manualmente</summary><div class="bar"><label style="width:100%">Data para bloqueio<input type="date" id="blockDate" required></label><label style="width:100%">Horário disponível<select id="blockHour" required><option value="">Escolha a data</option></select></label><input id="reason" placeholder="Motivo (opcional)"></div><button id="block">Bloquear 30 minutos</button></details></div></section></main><dialog id="manualDlg"><form id="manualForm"><h3>Novo agendamento manual</h3><label>Nome *<input id="manualName" required maxlength="100"></label><label>WhatsApp *<input id="manualPhone" type="tel" required maxlength="30"></label><label>E-mail (opcional)<input id="manualEmail" type="email" maxlength="120"></label><label>Aparelho *<input id="manualDevice" required maxlength="100"></label><label>Serviço *<select id="manualService" required><option value="">Selecione</option><option>Troca de tela</option><option>Troca de bateria</option><option>Troca de conector</option><option>Reparo de placa</option><option>Reparo de software</option><option>Microsoldagem</option><option>Recuperação de oxidados</option><option>Diagnóstico técnico</option><option>Outro serviço</option></select></label><label>Defeito relatado pelo cliente *<textarea id="manualIssue" required maxlength="500" placeholder="Descreva o problema informado"></textarea></label><label style="display:flex"><input id="manualPickup" type="checkbox" disabled> Retirada e entrega no endereço do cliente</label><small id="manualPickupHint">Aguardando a atualização da agenda.</small><div id="manualPickupFields" class="hidden"></div><label>Data *<input id="manualDate" type="date" required></label><label>Horário *<select id="manualHour" required></select></label><label style="display:flex"><input id="manualNotify" type="checkbox" checked> Enviar confirmação por e-mail, se informado</label><p id="manualMsg" class="status"></p><div class="actions"><button type="button" onclick="document.getElementById('manualDlg').close()">Voltar</button><button id="manualSave" type="submit" class="good">Salvar agendamento</button></div></form></dialog><dialog id="dayBlockDlg"><form id="dayBlockForm"><h3>Bloquear dia inteiro</h3><p>Não cancela atendimentos existentes. Se houver reservas, será necessário remarcá-las primeiro.</p><label>Data<input id="dayBlockDate" type="date" required></label><label>Motivo<input id="dayBlockReason" maxlength="150" placeholder="Feriado, compromisso, férias…"></label><p id="dayBlockMsg" class="status"></p><div class="actions"><button type="button" onclick="document.getElementById('dayBlockDlg').close()">Voltar</button><button type="submit" id="dayBlockSave" class="danger">Bloquear dia</button></div></form></dialog><dialog id="moveDlg" style="background:#101f31;color:white;border:1px solid #36516d;border-radius:14px"><form method="dialog" id="moveForm"><h3>Remarcar atendimento</h3><label>Nova data<input type="date" id="moveDate" required></label><label>Novo horário<input type="time" id="moveHour" step="900" required></label><label>Motivo (opcional)<input id="moveReason"></label><label style="display:flex"><input type="checkbox" id="moveNotify" checked> Avisar pelo WhatsApp</label><label style="display:flex"><input type="checkbox" id="moveEmail"> Avisar por e-mail</label><div class="actions"><button value="cancel">Voltar</button><button id="saveMove" value="default">Salvar alteração</button></div></form></dialog><dialog id="cancelDlg"><h3>Cancelar agendamento</h3><p id="cancelInfo"></p><label>Motivo<select id="cancelReason"><option>Imprevisto no atendimento</option><option>Peça indisponível</option><option>Solicitação do cliente</option><option>Necessidade de reagendamento</option><option>Outro motivo</option></select></label><label>Observação (opcional)<input id="cancelExtra" maxlength="200"></label><label style="display:flex"><input type="checkbox" id="cancelNotify" checked> Avisar pelo WhatsApp</label><label style="display:flex"><input type="checkbox" id="cancelEmail"> Avisar por e-mail</label><p id="cancelPreview" style="white-space:pre-wrap"></p><div class="actions"><button onclick="document.getElementById('cancelDlg').close()">Voltar</button><button class="danger" id="confirmCancel">Cancelar e liberar horário</button></div></dialog><script>
 const API=window.RAFCELL_CONFIG.agendaApi,$=id=>document.getElementById(id);let token='',events=[],moveId='',cancelEvent=null,moveEvent=null,upcoming=true,view='agenda',monthEvents=[],feriadosMes={},monthKey='',loadSeq=0,features={},alertEvents=[],alertSelection=new Set(),alertPending=new Set();const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());$('day').value=today;monthKey=today.slice(0,7);
 async function post(data){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data)});return r.json()}
 async function get(params){const u=new URL(API);Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));const r=await fetch(u);return r.json()}
@@ -79,161 +79,6 @@ $('blockAllDay').onclick=()=>{$('dayBlockForm').reset();$('dayBlockMsg').textCon
 $('dayBlockForm').onsubmit=async e=>{e.preventDefault();if(!confirm('Bloquear o dia inteiro?'))return;const b=$('dayBlockSave');b.disabled=true;try{const j=await post({action:'adminBlockDay',token,date:$('dayBlockDate').value,reason:$('dayBlockReason').value});if(!j.ok)throw Error(j.mensagem);$('dayBlockDlg').close();await load();$('msg').textContent=j.mensagem;}catch(e){$('dayBlockMsg').textContent=e.message||'Erro ao bloquear.'}finally{b.disabled=false}};
 token=sessionStorage.getItem('rafcellAdminToken')||'';if(token){$('login').classList.add('hidden');$('app').classList.remove('hidden');load()}
 </script><script>
-(()=>{
-const panel=document.createElement('details');
-panel.id='pushPanel';
-panel.className='panel';
-panel.innerHTML='<summary>Notificações no celular</summary><p>Ative neste dispositivo e use Testar para conferir a entrega.</p><div class="actions"><button type="button" id="pushEnable">Ativar notificações</button> <button type="button" id="pushTest">Testar</button> <button type="button" id="pushDisable">Desativar</button> <button type="button" id="pushCheck">Verificar automático</button></div><p id="pushMsg" role="status" aria-live="polite"></p><p id="pushHealthMsg" role="status" aria-live="polite"></p>';
-document.getElementById('adminAgendaView').prepend(panel);
-const el=id=>document.getElementById(id);
-const msg=t=>el('pushMsg').textContent=t;
-const health=t=>el('pushHealthMsg').textContent=t;
-let prepared=null,preparing=false,busy=false,generation=0;
-const ios=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const standalone=()=>navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches||window.matchMedia('(display-mode: fullscreen)').matches;
-function controls(){
-  el('pushEnable').disabled=!token||preparing||busy;
-  for(const id of ['pushTest','pushDisable','pushCheck'])el(id).disabled=!token||preparing||busy;
-}
-function friendly(e){
-  const errors={
-    NotAllowedError:'Permissão de notificações bloqueada. Confira Ajustes > Notificações > Rafcell Agenda e tente novamente.',
-    InvalidStateError:'A inscrição de notificações não está pronta. Feche e abra o painel e tente novamente.',
-    AbortError:'O serviço de notificações não respondeu. Tente novamente.',
-    NotSupportedError:'Este navegador não oferece suporte às notificações.',
-    SecurityError:'Abra o painel seguro pelo ícone instalado na tela inicial.',
-    TimeoutError:'O serviço demorou a responder. Tente novamente.'
-  };
-  return errors[e?.name]||e?.message||'Não foi possível concluir. Tente novamente.';
-}
-function limited(p,ms=20000){
-  let timer;
-  return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new DOMException('Tempo esgotado','TimeoutError')),ms);})]).finally(()=>clearTimeout(timer));
-}
-async function api(action,endpoint,subscription,auth=token){
-  if(!auth)throw Error('Entre novamente no painel.');
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),20000);
-  try{
-    const r=await fetch(window.RAFCELL_CONFIG.pushApi+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:auth,endpoint,subscription}),signal:controller.signal});
-    if(r.status===401||r.status===403)throw Error('Sessão expirada. Saia e entre novamente no painel.');
-    let j;
-    try{j=await r.json();}catch{throw Error('Resposta inválida do serviço de notificações.');}
-    if(!r.ok||!j.ok)throw Error(j.error||'O serviço de notificações não concluiu a operação.');
-    return j;
-  }catch(e){
-    if(e?.name==='AbortError')throw Error('O serviço de notificações demorou a responder. Tente novamente.');
-    if(e?.name==='TypeError')throw Error('Sem conexão com o serviço de notificações. Tente novamente.');
-    throw e;
-  }finally{clearTimeout(timer);}
-}
-function decodeKey(key){
-  if(typeof key!=='string')throw Error('Chave de notificações indisponível.');
-  const raw=atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));
-  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
-  if(bytes.length!==65||bytes[0]!==4)throw Error('Chave de notificações inválida.');
-  return bytes;
-}
-async function prepare(){
-  const auth=token,gen=++generation;
-  prepared=null;preparing=false;health('');
-  if(!auth){controls();return;}
-  if(ios()&&!standalone()){
-    msg('No iPhone, adicione o painel à Tela de Início e abra pelo ícone Rafcell Agenda para ativar.');
-    controls();return;
-  }
-  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
-    msg('Este navegador não oferece suporte às notificações. No iPhone, abra o app pela Tela de Início.');
-    controls();return;
-  }
-  preparing=true;controls();msg('Preparando notificações neste dispositivo…');
-  try{
-    const work=(async()=>{
-      const registration=await navigator.serviceWorker.register('/sw.js');
-      const reg=registration.active?registration:await navigator.serviceWorker.ready;
-      const j=await api('key',undefined,undefined,auth);
-      const key=decodeKey(j.key);
-      const sub=await reg.pushManager.getSubscription();
-      return {reg,key,sub,auth};
-    })();
-    const value=await limited(work,30000);
-    if(gen!==generation||token!==auth)return;
-    prepared=value;
-    if(value.sub){
-      msg('Inscrição encontrada. Verificando cadastro…');
-      await api('subscribe',value.sub.endpoint,value.sub.toJSON(),auth);
-      if(gen===generation&&token===auth)msg('Notificações cadastradas neste dispositivo. Toque em Testar para conferir a entrega.');
-    }else if(Notification.permission==='denied'){
-      msg('Permissão bloqueada. Confira Ajustes > Notificações > Rafcell Agenda.');
-    }else{
-      msg('Pronto para ativar. Toque em Ativar notificações.');
-    }
-  }catch(e){
-    if(gen===generation&&token===auth)msg(friendly(e)+(prepared?.sub?' O cadastro pode ser tentado novamente.':' Toque em Ativar para tentar novamente.'));
-  }finally{
-    if(gen===generation){preparing=false;controls();}
-  }
-}
-function run(id,fn){
-  el(id).onclick=async()=>{
-    if(busy||preparing)return;
-    busy=true;controls();
-    try{await fn();}catch(e){msg(friendly(e));}
-    finally{busy=false;controls();}
-  };
-}
-run('pushEnable',async()=>{
-  if(!prepared||prepared.auth!==token){
-    await prepare();
-    if(prepared&&!prepared.sub)msg('Pronto. Toque novamente em Ativar notificações para autorizar.');
-    return;
-  }
-  if(Notification.permission==='denied')throw Error('Permissão bloqueada. Confira Ajustes > Notificações > Rafcell Agenda.');
-  const p=prepared;
-  // Subscribe directly in the click handler while user activation is still available.
-  const pending=p.sub||p.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:p.key});
-  msg('Aguardando autorização e cadastro…');
-  const sub=await pending;
-  p.sub=sub;
-  await api('subscribe',sub.endpoint,sub.toJSON(),p.auth);
-  msg('Notificações ativadas neste dispositivo. Toque em Testar para conferir a entrega.');
-});
-run('pushTest',async()=>{
-  if(!prepared){await prepare();if(!prepared)return;}
-  const p=prepared,s=await p.reg.pushManager.getSubscription();
-  if(!s)throw Error('Ative as notificações primeiro.');
-  msg('Enviando teste para este dispositivo…');
-  await api('subscribe',s.endpoint,s.toJSON(),p.auth);
-  await api('test',s.endpoint,undefined,p.auth);
-  msg('Teste aceito pelo serviço push. Confira se o aviso chegou neste dispositivo.');
-});
-run('pushCheck',async()=>{
-  health('Verificando configuração…');
-  try{
-    const j=await post({action:'adminPushStatus',token});
-    if(!j.ok)throw Error(j.mensagem||'Entre novamente no painel.');
-    const h=j.push||{};
-    if(h.ok){health(h.hasSubscribers?'Configuração conectada e dispositivo cadastrado. O envio automático ainda precisa ser confirmado em um agendamento.':'Configuração conectada, sem dispositivo cadastrado. Ative as notificações.');return;}
-    const reasons={missing_secret:'Segredo ausente no Apps Script.',unauthorized:'As credenciais do servidor não coincidem.',configuration:'Configuração do serviço push indisponível.',request_failed:'Não foi possível consultar o serviço push.'};
-    health(reasons[h.reason]||'Não foi possível verificar a configuração do servidor.');
-  }catch(e){health(friendly(e));}
-});
-run('pushDisable',async()=>{
-  if(!prepared){await prepare();if(!prepared)return;}
-  const p=prepared,s=await p.reg.pushManager.getSubscription();
-  if(s){
-    await api('unsubscribe',s.endpoint,undefined,p.auth);
-    if(!await s.unsubscribe())throw Error('Não foi possível remover a inscrição deste dispositivo.');
-    p.sub=null;
-  }
-  msg('Notificações desativadas neste dispositivo.');
-});
-window.addEventListener('rafcell-admin-ready',prepare);
-el('logout')?.addEventListener('click',()=>{generation++;prepared=null;preparing=false;msg('');health('');controls();});
-if(token)prepare();else controls();
-})();
-</script>
-<script>
 let alertCache=null,alertBusy=false;
 const alertStoreKey='rafcellAgendaAvisosV1';
 function alertDateNow(){
@@ -454,5 +299,5 @@ form.addEventListener('submit',async e=>{e.preventDefault();const duracoes={};fo
  };
 })();
 </script>
-<script src="/admin-parts.js?v=22"></script><script src="/admin-sections.js?v=1"></script>
+<script src="/admin-parts.js?v=23"></script><script src="/admin-sections.js?v=1"></script>
 </body></html>
