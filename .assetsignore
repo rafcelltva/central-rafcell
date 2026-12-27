@@ -12,3 +12,7 @@ screen-quote-worker.js
 scripts/test-screen-quote.mjs
 docs/screen-quote.md
 scripts/test-battery-quote.mjs
+
+zakka-catalog.json
+scripts/refresh-zakka-catalog.mjs
+.github/
