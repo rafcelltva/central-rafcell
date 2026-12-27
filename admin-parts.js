@@ -542,22 +542,30 @@
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
         const estimate = cardEstimate(option, service);
-        if (!estimate.copy || (group.pending && !estimate.startingAt)) continue;
+        // Referências de versões compartilhadas podem compor uma estimativa,
+        // desde que a necessidade de confirmar a peça acompanhe o valor.
+        const provisional = service === 'screen' && group.pending &&
+          positive(option.referencePrice) && option.available === true &&
+          option.technologyFit !== 'conflicting' &&
+          !(option.tier === 'Original informada' && option.technologyFit === 'different');
+        if ((!estimate.copy && !provisional) || (group.pending && !estimate.startingAt && !provisional)) continue;
         const name = (option.label || (group.pending ? option.tier : group.label) || 'Opção') +
           (option.frame ? ' · com aro' : '');
         const technology = service === 'screen' ? option.screenTechnology : '';
-        const quality = service === 'screen' ? clientScreenQuality(option, highestSuperPremium) : '';
+        const quality = service === 'screen' ? (provisional && option.tier === 'Super Premium' ?
+          'Qualidade estimada da linha Super Premium' : clientScreenQuality(option, highestSuperPremium)) : '';
         const variant = [name, technology, option.kind, quality].join('|');
         const arrival = partArrival(option);
         const key = [variant, estimate.text, arrival].join('|');
         if (choices.has(key)) continue;
         if (estimate.startingAt && [...choices.values()].some(item => item.kind === option.kind)) continue;
-        const details = estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
+        const details = provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
+          estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
         choices.set(key, {variant, group:group.pending ? name : group.label, name, kind:option.kind,
-          price:estimate.text, arrival, details, quality});
+          price:estimate.text, value:estimate.value || 0, arrival:provisional ? '' : arrival, details, quality});
       }
     }
-    return [...choices.values()];
+    return [...choices.values()].sort((a, b) => b.value - a.value);
   }
 
   function quoteCard(model, serviceLabel, groups, logo, photo, notice='') {
