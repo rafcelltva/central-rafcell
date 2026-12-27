@@ -150,7 +150,7 @@
   const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   const status = text => result.append(el('p', text, 'ap-status'));
   const supplierGroups = [
-    ['Maxcell', 'maxcell'], ['X3 Distribuidora', 'x3'], ['Mercado Livre', 'mercado']
+    ['Maxcell', 'maxcell'], ['X3 Distribuidora', 'x3'], ['Zakka Cell', 'zakka'], ['Mercado Livre', 'mercado']
   ];
   const destination = 'Taiúva · 14720-190';
   function sourceLink(url, label) {
@@ -168,8 +168,9 @@
     try { url = new URL(option.imageUrl); } catch { return; }
     const isMax = option.source === 'Maxcell' && url.origin === 'https://consultaestoque.app.br';
     const isX3 = option.source === 'X3 Distribuidora' && url.origin === 'https://cdn.awsli.com.br';
+    const isZakka = option.source === 'Zakka Cell' && url.origin === 'https://zakkacell.com' && url.pathname.startsWith('/wp-content/uploads/');
     const isMercado = option.source === 'Mercado Livre' && url.protocol === 'https:' && /^http2?\.mlstatic\.com$/.test(url.hostname);
-    if (!isMax && !isX3 && !isMercado) return;
+    if (!isMax && !isX3 && !isZakka && !isMercado) return;
     const photo = el('img', null, 'ap-photo');
     photo.alt = label + ' · foto do catálogo ' + option.source;
     photo.loading = 'lazy';
@@ -203,6 +204,7 @@
   }
   function renderMercadoSearch(data, service, device) {
     const marketplace = data.mercadoLivre;
+    if (marketplace?.state === 'not-needed') return;
     const terms = {screen:['tela'],battery:['bateria'],charge:['subplaca carga','conector carga']};
     const searches = marketplace?.searches || terms[service].map(term => ({
       label:term,
@@ -235,6 +237,7 @@
   function partArrival(option) {
     if (option.available !== true || option.versionUnconfirmed) return '';
     if (option.source === 'Maxcell') return 'Peça disponível · chegada geralmente em 1 dia útil';
+    if (option.source === 'Zakka Cell') return 'Frete e prazo a confirmar com a Zakka Cell';
     if (option.source !== 'X3 Distribuidora' && option.source !== 'Mercado Livre') return '';
     const rate = option.shipping?.quickest?.[0] || option.shipping?.fastest || option.shipping?.lowest;
     if (rate?.date) return 'Sob encomenda · chegada prevista para ' + rate.date.split('-').reverse().join('/');
@@ -544,11 +547,12 @@
         const estimate = cardEstimate(option, service);
         // Referências de versões compartilhadas podem compor uma estimativa,
         // desde que a necessidade de confirmar a peça acompanhe o valor.
+        const referenceOnly = option.referenceOnly === true && positive(option.referencePrice);
         const provisional = service === 'screen' && group.pending &&
           positive(option.referencePrice) && option.available === true &&
           option.technologyFit !== 'conflicting' &&
           !(option.tier === 'Original informada' && option.technologyFit === 'different');
-        if ((!estimate.copy && !provisional) || (group.pending && !estimate.startingAt && !provisional)) continue;
+        if ((!estimate.copy && !provisional && !referenceOnly) || (group.pending && !estimate.startingAt && !provisional && !referenceOnly)) continue;
         const name = (option.label || (group.pending ? option.tier : group.label) || 'Opção') +
           (option.frame ? ' · com aro' : '');
         const technology = service === 'screen' ? option.screenTechnology : '';
@@ -559,7 +563,8 @@
         const key = [variant, estimate.text, arrival].join('|');
         if (choices.has(key)) continue;
         if (estimate.startingAt && [...choices.values()].some(item => item.kind === option.kind)) continue;
-        const details = provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
+        const details = referenceOnly ? 'Referência de serviço de mercado. Valor Rafcell e peça a confirmar.' :
+          provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
         choices.set(key, {variant, group:group.pending ? name : group.label, name, kind:option.kind,
           price:estimate.text, value:estimate.value || 0, arrival:provisional ? '' : arrival, details, quality});
