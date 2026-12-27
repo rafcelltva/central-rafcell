@@ -66,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v8-zakka-catalog'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v9-zakka-stock'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -1252,7 +1252,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v8',origin);
+  const key=new URL('/__rafcell_internal_catalog_v9',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1959,7 +1959,7 @@ export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
   try{const image=new URL(item.images?.[0]?.src);
     if(image.origin==='https://zakkacell.com'&&image.pathname.startsWith('/wp-content/uploads/'))imageUrl=image.href;
   }catch{}
-  return {...part,cost,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
+  return {...part,cost,available:true,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
     sourceUrl:url.origin+url.pathname,versionUnconfirmed:!!match.unconfirmed,shared:!!match.shared,
     frame:kind==='screen'&&hasScreenFrame(d),...(imageUrl?{imageUrl}:{})};
 }
