@@ -66,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v12-frame-comparison'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v13-frame-comparison'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -644,13 +644,23 @@ export function customerScreenChoices(options,brand,model) {
     Number(!!a.versionUnconfirmed)-Number(!!b.versionUnconfirmed)||
     ((Number.isFinite(a.cost)?a.cost:Infinity)-(Number.isFinite(b.cost)?b.cost:Infinity))||
     ((a.price??Infinity)-(b.price??Infinity))||comparePartSources(a,b);
-  for(const o of options) {
-    const tech=advertisedScreen(o.description||o.label||'');
-    if(tech?.conflicting||(o.tier==='Original informada'&&factory&&tech&&tech.family!==factory.family))continue;
-    const frame=screenFrameStatus(o);
-    const provenance=o.label?.startsWith('Nacional informada')?'nacional-a-confirmar':'linha';
-    const key=[o.tier,frame,tech?.family||'unknown',provenance,!!o.referenceOnly].join('|');
-    const old=chosen.get(key);
+  const candidates=options.map(o=>({o,tech:advertisedScreen(o.description||o.label||''),frame:screenFrameStatus(o)}))
+    .filter(({o,tech})=>!tech?.conflicting&&!(o.tier==='Original informada'&&factory&&tech&&tech.family!==factory.family));
+  const baseKey=({o,frame})=>[o.tier,frame,!!o.referenceOnly].join('|');
+  const families=new Map(),originals=new Set();
+  for(const item of candidates) {
+    const {o,tech}=item,key=baseKey(item);
+    if(tech?.family) {
+      if(!families.has(key))families.set(key,new Set());
+      families.get(key).add(tech.family);
+    }
+    if(usable(o)&&o.tier==='Original informada'&&!o.label?.startsWith('Nacional informada'))originals.add(key);
+  }
+  for(const item of candidates) {
+    const {o,tech}=item,base=baseKey(item),known=families.get(base);
+    if(o.label?.startsWith('Nacional informada')&&originals.has(base))continue;
+    const family=tech?.family||(known?.size===1?[...known][0]:'unknown');
+    const key=[base,family].join('|'),old=chosen.get(key);
     if(!old||cheaper(o,old)<0)chosen.set(key,o);
   }
   return [...chosen.values()];
@@ -1296,7 +1306,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v12',origin);
+  const key=new URL('/__rafcell_internal_catalog_v13',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
