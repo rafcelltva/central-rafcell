@@ -504,6 +504,7 @@
   }
 
   function clientScreenQuality(option, highestSuperPremium) {
+    if (option.label?.startsWith('Nacional informada')) return 'Linha nacional informada · procedência a confirmar';
     if (option.tier === 'Original informada') return 'Padrão original · referência de 100%';
     if (option.tier === 'Super Premium')
       return option.price === highestSuperPremium ? 'Qualidade estimada · até 95%' : 'Qualidade estimada · até 90%';
