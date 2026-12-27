@@ -33,7 +33,7 @@ const baseModel = s => norm(s).replace(/^(?:(?:GALAXY|SAMSUNG|MOTOROLA|MOTO|APPL
 // Algumas frontais do G35 5G são cadastradas pelo fornecedor apenas como G35.
 const matchModel = (brand, model) => brand==='motorola' && /^(G34|G35) 5G$/.test(baseModel(model)) ? baseModel(model).replace(/ 5G$/,'') : baseModel(model);
 // Apenas nomes comerciais confirmados podem dispensar o sufixo no catálogo do fornecedor.
-const verified5GNames=new Set(['motorola:G35','samsung:A56']);
+const verified5GNames=new Set(['motorola:G35','samsung:A56','samsung:A54']);
 const explicit4GLabels=new Set(['A06','A13','A14','A15','A16','A17','A22','A23','A32','A52'].map(n=>'samsung:'+n));
 const networkModel = model => baseModel(model).match(/^(.*) (4G|5G)$/);
 const networkStem = model => networkModel(model)?.[1] || null;
@@ -66,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v9-zakka-stock'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v10-variation-price'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -615,10 +615,9 @@ export function supplierPriority(source) {
     ['Maxcell','Zakka Cell','X3 Distribuidora','Mercado Livre'].indexOf(source);
 }
 export function comparePartSources(a,b) {
-  // Para peças anunciadas como originais, compare o custo da peça antes da preferência de fornecedor.
-  const original=a.tier==='Original informada'&&b.tier==='Original informada';
+  // Compare custos dentro da mesma faixa de qualidade antes da preferência de fornecedor.
   const cost=option=>Number.isFinite(option.cost)?option.cost:Infinity;
-  return (original?cost(a)-cost(b):0)||supplierPriority(a.source)-supplierPriority(b.source)||
+  return (cost(a)-cost(b))||supplierPriority(a.source)-supplierPriority(b.source)||
     Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||cost(a)-cost(b)||0;
 }
 export function assessAdminParts(options,kind,brand,model) {
@@ -638,7 +637,7 @@ export function assessAdminParts(options,kind,brand,model) {
   });
   const choose=pool=>pool.filter(canRecommend).sort(order)[0];
   const best=kind==='charge'?null:choose(kind==='screen'?assessed.filter(option=>
-    option.technologyFit==='same'||option.tier==='Original informada'&&option.technologyFit==='unknown'):assessed);
+    option.technologyFit==='same'||option.technologyFit==='unknown'):assessed);
   const connector=kind==='charge'?choose(assessed.filter(option=>option.kind==='conector')):null;
   const board=kind==='charge'?choose(assessed.filter(option=>option.kind?.startsWith('subplaca-'))):null;
   for(const option of assessed) {
@@ -652,8 +651,10 @@ export function assessAdminParts(options,kind,brand,model) {
   }
   return {options:assessed,partGuide:{factoryScreen,hasBest:!!best}};
 }
-const quotedPriceOrder=(a,b)=>Number(b.tier==='Original informada')-Number(a.tier==='Original informada')||
-  (b.price??-1)-(a.price??-1);
+const qualityOrder=['Conector','Original informada','Super Premium','Premium','Econômica','Compatível','Paralela'];
+const qualityRank=tier=>qualityOrder.includes(tier)?qualityOrder.indexOf(tier):qualityOrder.length;
+const quotedPriceOrder=(a,b)=>qualityRank(a.tier)-qualityRank(b.tier)||
+  ((a.price??Infinity)-(b.price??Infinity))||0;
 const quoteOrder=(a,b)=>Number(quoteReady(b))-Number(quoteReady(a))||
   Number(b.available)-Number(a.available)||Number(a.versionUnconfirmed)-Number(b.versionUnconfirmed)||
   quotedPriceOrder(a,b);
@@ -1252,7 +1253,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v9',origin);
+  const key=new URL('/__rafcell_internal_catalog_v10',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1953,14 +1954,19 @@ export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
     if(!match)return null;
     const version=supplierMatch(brand,model,description,codes);
     if(version.conflicting)return null;
-    match.unconfirmed=match.unconfirmed||version.unconfirmed;
+    const network=networkModel(model);
+    const related=network?(rows||[]).filter(([name])=>
+      (networkStem(name)||baseModel(name))===network[1]):[];
+    const uniqueNetwork=network&&related.length>0&&related.every(([name])=>(networkModel(name)?.[2]||'4G')===network[2]);
+    match.unconfirmed=match.unconfirmed||(version.unconfirmed&&!uniqueNetwork);
   }
   let imageUrl;
   try{const image=new URL(item.images?.[0]?.src);
     if(image.origin==='https://zakkacell.com'&&image.pathname.startsWith('/wp-content/uploads/'))imageUrl=image.href;
   }catch{}
   return {...part,cost,available:true,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
-    sourceUrl:url.origin+url.pathname,versionUnconfirmed:!!match.unconfirmed,shared:!!match.shared,
+    sourceUrl:url.origin+url.pathname,...(Array.isArray(item.variantLabels)?{supplierVariants:item.variantLabels.slice(0,20)}:{}),
+    versionUnconfirmed:!!match.unconfirmed,shared:!!match.shared,
     frame:kind==='screen'&&hasScreenFrame(d),...(imageUrl?{imageUrl}:{})};
 }
 async function zakkaSupplier(kind,brand,model,codes,rows) {
