@@ -66,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v10-variation-price'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v11-national-classification'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -180,6 +180,13 @@ function reportedOriginalScreen(description) {
   return isScreenPart(d)&&/\bORIGINAL\b/.test(d)&&
     !/\b(?:WEFIX|EFIX|IFIX|DIAMONDS?|NACIONAL|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(d);
 }
+// A Maxcell também anuncia frontais apenas como NACIONAL. Essa indicação
+// não comprova procedência de fábrica. Exiba a ressalva na opção.
+function maxNationalScreen(row) {
+  const d=norm(row.description);
+  return row.source==='Maxcell'&&isScreenPart(d)&&/\bNACIONAL\b/.test(d)&&
+    !/\b(?:WEFIX|EFIX|IFIX|DIAMONDS?|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(d);
+}
 function nationalOriginalScreen(description) {
   const d=norm(description);
   return isScreenPart(d)&&/\bORIGINAL NACIONAL\b|\bNACIONAL ORIGINAL\b/.test(d)&&
@@ -187,7 +194,7 @@ function nationalOriginalScreen(description) {
 }
 export function tierFor(row) {
   const d=row.description;
-  if(nationalOriginalScreen(d)||reportedOriginalScreen(d))return 'Original informada';
+  if(nationalOriginalScreen(d)||reportedOriginalScreen(d)||maxNationalScreen(row))return 'Original informada';
   if(/\bINCELL\b/.test(d))return /\b(?:ECONOMICA?|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(d)?'Econômica':'Compatível';
   if(/\b(WEFIX|EFIX|IFIX|DIAMONDS?|NACIONAL|SUPER PREMIUM)\b/.test(d))return 'Super Premium';
   if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
@@ -198,6 +205,7 @@ const hasScreenFrame=description=>/\b(CA|C A|COM ARO)\b/.test(description)&&!/\b
 function variantFor(row) {
   const tier=tierFor(row);
   if(nationalOriginalScreen(row.description))return 'Original nacional informada';
+  if(maxNationalScreen(row))return 'Nacional informada · confirmar originalidade';
   return tier==='Premium'&&/\b(?:AMOLED|OLED)\b/.test(row.description)?'Premium OLED':tier;
 }
 export function isScreenPart(description) {
@@ -404,6 +412,7 @@ const UP_HELP='https://upehelp.com.br';
 function publishedQuality(title) {
   const text=norm(title);
   if(/\b(?:ECONOMICA|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(text))return 'Econômica';
+  if(/\bORIGINAL\b/.test(text)&&!/\b(?:WEFIX|EFIX|IFIX|DIAMONDS?|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(text))return 'Original informada';
   if(/\b(?:NACIONAL|WEFIX|EFIX|IFIX|DIAMONDS?|SUPER PREMIUM)\b/.test(text))return 'Super Premium';
   if(/\b(?:PREMIUM|VIVID)\b/.test(text))return 'Premium';
   if(/\b(?:COMPATIVEL|PARALELA?|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(text))return 'Compatível';
@@ -669,8 +678,11 @@ async function addMaxBranchStock(rows, classify, tiers) {
   const candidates=[];
   for(const tier of tiers) {
     const group=rows.filter(row=>classify(row)===tier);
+    // Consulte as variações nacionais separadamente para não perder estoque por cor.
+    const national=group.filter(row=>maxNationalScreen(row)&&row.stock===0&&row.stockPath);
+    candidates.push(...national.slice(0,10));
     if(group.some(row=>row.stock>0&&!row.version.unconfirmed))continue;
-    candidates.push(...group.filter(row=>row.stock===0&&row.stockPath)
+    candidates.push(...group.filter(row=>!maxNationalScreen(row)&&row.stock===0&&row.stockPath)
       .sort(supplierRowOrder).slice(0,2));
   }
   await Promise.all(candidates.map(async row=>{row.branches=await supplierBranchStock(row);}));
@@ -705,7 +717,7 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
   ]);
   const rows=[...new Map(suppliers.flatMap(result=>result.status==='fulfilled'?parseRows(result.value,true):[]).map(row=>[row.code,row])).values()];
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
-  const matches=rows.map(r=>({...r,version:supplierMatch(brand,model,r.description,device.codes),shared:sharedModels(r.description,base)}))
+  const matches=rows.map(r=>({...r,source:'Maxcell',version:supplierMatch(brand,model,r.description,device.codes),shared:sharedModels(r.description,base)}))
     .filter(r=>{
       if(!isScreenPart(r.description)||!matchesModel(r.version.description,base,device.codes,true))return false;
       if(BRANDS[brand][1].test(r.description))return true;
@@ -725,7 +737,7 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
     const variants=new Set();
     for(const row of group) {
       const variant=variantFor(row);
-      const optionKey=admin?variant+'|'+(advertisedScreen(row.description)?.family||'unknown'):variant;
+      const optionKey=admin&&maxNationalScreen(row)?variant+'|'+row.code:admin?variant+'|'+(advertisedScreen(row.description)?.family||'unknown'):variant;
       if(variants.has(optionKey))continue;
       variants.add(optionKey);
       const reference=matchingReference(tier,offers);
@@ -1253,7 +1265,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v10',origin);
+  const key=new URL('/__rafcell_internal_catalog_v11',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
