@@ -66,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v11-national-classification'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v12-frame-comparison'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -590,6 +590,12 @@ function advertisedScreen(description) {
   if(lcd)return {family:'LCD',label:/^IN ?CELL$/.test(lcd)?'Incell (LCD)':lcd};
   return null;
 }
+export function screenFrameStatus(option) {
+  const d=norm(option.description||'');
+  if(/\b(?:SEM ARO|S A|SARO|WITHOUT FRAME)\b/.test(d))return 'without';
+  if(option.frame===true||/\b(?:COM ARO|C A|CA|WITH FRAME)\b/.test(d))return 'with';
+  return 'unknown';
+}
 function screenCharacteristics(description,withFrame=false) {
   const text=norm(description);
   const frame=/\b(?:SEM ARO|S A|SARO)\b/.test(text)?'without':
@@ -629,6 +635,26 @@ export function comparePartSources(a,b) {
   return (cost(a)-cost(b))||supplierPriority(a.source)-supplierPriority(b.source)||
     Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||cost(a)-cost(b)||0;
 }
+// Uma opção por linha, tecnologia e montagem. A procedência declarada como
+// nacional permanece separada quando a originalidade ainda precisa de confirmação.
+export function customerScreenChoices(options,brand,model) {
+  const factory=factoryScreenFor(brand,model), chosen=new Map();
+  const usable=o=>quoteReady(o)&&!o.pending&&!o.marking;
+  const cheaper=(a,b)=>Number(usable(b))-Number(usable(a))||
+    Number(!!a.versionUnconfirmed)-Number(!!b.versionUnconfirmed)||
+    ((Number.isFinite(a.cost)?a.cost:Infinity)-(Number.isFinite(b.cost)?b.cost:Infinity))||
+    ((a.price??Infinity)-(b.price??Infinity))||comparePartSources(a,b);
+  for(const o of options) {
+    const tech=advertisedScreen(o.description||o.label||'');
+    if(tech?.conflicting||(o.tier==='Original informada'&&factory&&tech&&tech.family!==factory.family))continue;
+    const frame=screenFrameStatus(o);
+    const provenance=o.label?.startsWith('Nacional informada')?'nacional-a-confirmar':'linha';
+    const key=[o.tier,frame,tech?.family||'unknown',provenance,!!o.referenceOnly].join('|');
+    const old=chosen.get(key);
+    if(!old||cheaper(o,old)<0)chosen.set(key,o);
+  }
+  return [...chosen.values()];
+}
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
   const tiers=kind==='screen'?['Original informada','Super Premium','Premium','Econômica','Compatível']:
@@ -640,7 +666,7 @@ export function assessAdminParts(options,kind,brand,model) {
     const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
     if(kind!=='screen')return {...option,qualityPriority};
     const part=advertisedScreen(option.description||option.label||'');
-    return {...option,qualityPriority,screenTechnology:part?.label||null,
+    return {...option,qualityPriority,frameStatus:screenFrameStatus(option),screenTechnology:part?.label||null,
       technologyFit:part?.conflicting?'conflicting':!part||!factoryScreen?'unknown':
         part.family===factoryScreen.family?'same':'different'};
   });
@@ -657,6 +683,10 @@ export function assessAdminParts(options,kind,brand,model) {
       option.technologyFit==='different'&&option.tier!=='Original informada'||
       option.technologyFit==='unknown'&&option.tier==='Original informada'))option.recommendation='alternative';
     else option.recommendation='review';
+  }
+  if(kind==='screen') {
+    const visible=new Set(customerScreenChoices(assessed,brand,model));
+    for(const option of assessed)option.customerVisible=visible.has(option);
   }
   return {options:assessed,partGuide:{factoryScreen,hasBest:!!best}};
 }
@@ -690,7 +720,7 @@ async function addMaxBranchStock(rows, classify, tiers) {
 function mergeSupplierQuotes(options,fallback,priceFor,admin,keepScreenTechnologies=false) {
   const tiers=new Set();
   for(const item of fallback) {
-    const key=keepScreenTechnologies?item.key+'|'+(advertisedScreen(item.description)?.family||'unknown'):item.key;
+    const key=keepScreenTechnologies?item.key+'|'+(advertisedScreen(item.description)?.family||'unknown')+'|'+screenFrameStatus(item):item.key;
     if(tiers.has(key))continue;
     const financials=priceFor(item);
     if(!admin&&!Number.isFinite(financials.price))continue;
@@ -737,7 +767,7 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
     const variants=new Set();
     for(const row of group) {
       const variant=variantFor(row);
-      const optionKey=admin&&maxNationalScreen(row)?variant+'|'+row.code:admin?variant+'|'+(advertisedScreen(row.description)?.family||'unknown'):variant;
+      const optionKey=variant+'|'+(advertisedScreen(row.description)?.family||'unknown')+'|'+screenFrameStatus(row)+(maxNationalScreen(row)?'|'+row.code:'');
       if(variants.has(optionKey))continue;
       variants.add(optionKey);
       const reference=matchingReference(tier,offers);
@@ -1253,6 +1283,7 @@ export async function publicScreenOption(brand, model, option) {
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
   return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId,
+    ...(isScreenPart(option.description||'')?{frameStatus:screenFrameStatus(option)}:{}),
     ...(option.pending?{pending:true}:{}),
     ...(option.versionUnconfirmed?{versionUnconfirmed:true}:{}),
     ...(option.referenceOnly?{referenceOnly:true}:{}),
@@ -1265,7 +1296,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v11',origin);
+  const key=new URL('/__rafcell_internal_catalog_v12',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1324,7 +1355,7 @@ export async function handleScreenQuote(request,env) {
       if(!battery)for(const option of options)option.marketSelection=screenMarketSelection(option,result.marketReferences||[]);
       return json({...result,...assessAdminParts(options,battery?'battery':'screen',brand,result.model)});
     }
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o)))});
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all((battery?result.options:customerScreenChoices(result.options,brand,result.model)).map(o=>publicScreenOption(brand,result.model,o)))});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 
@@ -2067,7 +2098,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
     cards.sort((a,b)=>techRank(b.card.title)-techRank(a.card.title));
     const counts=new Map(),selected=[];
     for(const item of cards) {
-      const key=keepScreenTechnologies?item.match.key+'|'+(advertisedScreen(item.card.title)?.family||'unknown'):item.match.key;
+      const key=keepScreenTechnologies?item.match.key+'|'+(advertisedScreen(item.card.title)?.family||'unknown')+'|'+screenFrameStatus({description:item.card.title}):item.match.key;
       const n=counts.get(key)||0;
       if(n>=4||selected.length>=12)continue;
       counts.set(key,n+1);selected.push(item);
@@ -2084,7 +2115,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
           frame:kind==='screen'&&/\b(?:COM ARO|CA|C A)\b/.test(norm(product.title))&&!/\bSEM ARO\b/.test(norm(product.title))};
       }catch{return null;}
     }));
-    return checked.filter(Boolean).sort((a,b)=>techRank(b.description)-techRank(a.description)||Number(b.frame)-Number(a.frame)||a.cost-b.cost);
+    return checked.filter(Boolean).sort((a,b)=>a.cost-b.cost||techRank(b.description)-techRank(a.description));
   }catch{return [];}
 }
 
