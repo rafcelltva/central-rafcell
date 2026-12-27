@@ -44,7 +44,7 @@ test('tela X3 só entra na faixa original, mesmo se a Premium for mais barata',a
   const result=await (await handleScreenQuote(request('screen-quote'),env)).json();
   assert.equal(result.state,'ok');
   assert.equal(result.options.find(x=>x.tier==='Premium').price,suggestedPrice(259.90));
-  assert.equal(result.options.find(x=>x.tier==='Original informada').price,suggestedPrice(330));
+  assert.equal(result.options.find(x=>x.tier==='Original informada').price,suggestedPrice(330)+60);
   assert(!result.options.some(x=>x.label==='INCELL'||'cost' in x||'source' in x));
   assert.deepEqual(calls.filter(u=>u.pathname.startsWith('/product-')).map(u=>u.pathname),['/product-7']);
 });
@@ -61,8 +61,8 @@ test('X3 só complementa bateria, placa e conector explicitamente originais',asy
   assert(battery.options.length&&battery.options.every(o=>o.tier==='Original informada'));
   const charge=await (await handleChargeQuote(request('charge-quote'),env)).json();
   assert(!charge.options.some(x=>x.kind==='subplaca-paralela'&&x.available));
-  assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.price===380));
-  assert(charge.options.some(x=>x.kind==='conector'&&x.label.includes('original')&&x.price===224));
+  assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.price===380+60));
+  assert(charge.options.some(x=>x.kind==='conector'&&x.label.includes('original')&&x.price===224+60));
   assert(!calls.some(u=>['/product-3','/product-4','/product-9'].includes(u.pathname)));
   assert.doesNotMatch(JSON.stringify(charge),/Maxcell|X3|Zakka|source|matches|branches|stockStatus|cost/);
 });
@@ -108,9 +108,9 @@ test('fonte registrada por peça na consulta administrativa', async t => {
   assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.source==='Maxcell'));
   assert(charge.options.filter(x=>x.code.endsWith('sob-consulta')).every(x=>!x.source));
   const selected=review=>review.serviceGroups.map(([i])=>review.options[i]);
-  assert.deepEqual(selected(battery).filter(o=>o.tier==='Original informada').map(o=>o.cost),[110]);
+  assert.deepEqual(selected(battery).filter(o=>o.tier==='Original informada').map(o=>o.cost),[125]);
   assert.deepEqual(selected(charge).filter(o=>o.kind==='subplaca-original').map(o=>o.cost),[120]);
-  assert.deepEqual(selected(charge).filter(o=>o.kind==='conector').map(o=>o.cost),[24,12]);
+  assert.deepEqual(selected(charge).filter(o=>o.kind==='conector').map(o=>o.cost),[28,12]);
   for(const o of [...battery.options,...charge.options].filter(o=>o.source&&o.source!=='Maxcell'))
     assert.ok(o.tier==='Original informada'||o.connectorOriginal);
   for (const [path,handler] of [['screen-quote',handleScreenQuote],['battery-quote',handleScreenQuote],['charge-quote',handleChargeQuote]]) {
@@ -151,7 +151,7 @@ test('mostra estimativas no painel mesmo com versão ou disponibilidade pendente
   assert.deepEqual(screen.options.find(x=>x.code==='35692').branches,['Franca']);
   const battery=await (await handleScreenQuote(auth('battery-review'),assets)).json();
   assert.equal(battery.options.find(x=>x.code==='47921').price,271.9);
-  assert(battery.options.some(x=>x.source==='X3 Distribuidora'&&x.price===489));
+  assert(battery.options.some(x=>x.source==='X3 Distribuidora'&&x.price===489+60));
   const charge=await (await handleChargeQuote(auth('charge-review'),assets,true)).json();
   assert(charge.options.some(x=>x.code==='16593'&&x.available&&x.price>0));
   const publicScreen=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy+S20+FE+5G'),assets)).json();

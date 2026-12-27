@@ -67,7 +67,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v16-original-nacional'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v17-frete'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -398,6 +398,7 @@ export function parseMarket(html, brand, model, service='tela') {
       if(!source || !matchesModel(source,wanted) || !BRANDS[brand][1].test(source))continue;
       for(const o of (Array.isArray(s.offers)?s.offers:s.offers?[s.offers]:[])) {
         const price=Number(o.price);
+        if(excludesInstallation((o.name||'')+' '+(o.description||'')))continue;
         if(o.priceCurrency==='BRL'&&price>=50&&price<=10000)out.push({price,name:norm(o.name||''),
           variantTitle:plain(String(o.name||'')).split(/\s+[—–]\s+/).at(-1),description:norm(o.description||'')});
       }
@@ -405,6 +406,9 @@ export function parseMarket(html, brand, model, service='tela') {
   }
   return out.map(offer=>initialScreens.has(offer.price+'|'+norm(offer.variantTitle))?
     {...offer,initialOffer:true}:offer);
+}
+function excludesInstallation(text) {
+  return /\b(?:SEM (?:A )?(?:INSTALACAO|MAO DE OBRA|MONTAGEM)|(?:SOMENTE|APENAS|SO) (?:A )?(?:PECA|MAO DE OBRA)|SEM (?:A )?PECA|INSTALACAO (?:A PARTE|NAO INCLUSA))\b/.test(norm(text));
 }
 function matchingReference(tier, offers) {
   if(tier==='Compatível')return null;
@@ -437,7 +441,7 @@ export function parseUpReferences(products,brand,model,codes,service,includeRela
       product.prices.currency_minor_unit!==2||!/^\d+$/.test(product.prices.price))continue;
     const name=plain(String(product.name||'').replace(/&(?:ndash|mdash);|&#82(?:11|12);/gi,' '));
     const title=norm(name);
-    if(!upServiceNames[service].test(title)||Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(title)))continue;
+    if(excludesInstallation(title)||!upServiceNames[service].test(title)||Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(title)))continue;
     const version=supplierMatch(brand,model,title,codes);
     const exact=!version.unconfirmed&&matchesModel(version.description,base,codes);
     const stem=networkStem(model);
@@ -622,15 +626,23 @@ function compareScreenReference(option,reference) {
   if(option.versionUnconfirmed)return 'compatibility';
   const part=screenCharacteristics(option.description||option.label||'',option.frame);
   const other=reference.screenSpec||screenCharacteristics(reference.title||'');
+  const colors=screenColors({description:reference.title});
+  const color=option.color||screenColors(option)[0];
+  if(colors.length&&color&&!colors.includes(color))return 'color';
+  if(colors.length&&!color)return 'unspecified-color';
   if(part.frame&&other.frame&&part.frame!==other.frame)return 'frame';
   if(part.technology&&other.technology&&part.technology!==other.technology)return 'technology';
   if(part.variant!==other.variant&&(part.variant||other.variant))return 'variant';
   if(reference.quality&&reference.quality!==option.tier)return 'quality';
+  if(nationalOnly(option))return 'unspecified';
   return reference.quality===option.tier&&part.frame&&other.frame&&part.technology&&other.technology?'match':'unspecified';
 }
 export function screenMarketSelection(option,references) {
   const fits=references.map((reference,index)=>({index,fit:compareScreenReference(option,reference)}));
-  return fits.find(item=>item.fit==='match')||fits.find(item=>item.fit==='unspecified')||
+  return fits.find(item=>item.fit==='match'&&!references[item.index].startingAt&&!references[item.index].initialOffer)||
+    fits.find(item=>item.fit==='match')||
+    fits.find(item=>item.fit==='unspecified'&&references[item.index].quality===option.tier)||
+    fits.find(item=>item.fit==='unspecified')||
     fits.find(item=>!references[item.index].versionUnconfirmed&&references[item.index].quality===option.tier)||
     fits.find(item=>!references[item.index].versionUnconfirmed)||fits[0];
 }
@@ -643,11 +655,32 @@ export function supplierPriority(source) {
   return ['Maxcell','Zakka Cell','X3 Distribuidora','Mercado Livre'].indexOf(source) < 0 ? 4 :
     ['Maxcell','Zakka Cell','X3 Distribuidora','Mercado Livre'].indexOf(source);
 }
+const partnerFreight=60;
+const fixedFreight=source=>source==='Maxcell'?20:
+  source==='Zakka Cell'||source==='X3 Distribuidora'?partnerFreight:0;
+const addFreight=(amount,freight)=>Math.round((amount+freight)*100)/100;
+const purchaseTotal=option=>Number.isFinite(option.cost)?
+  addFreight(option.cost,fixedFreight(option.source)):Infinity;
+
+// Preserve o custo de catálogo. A tabela da Maxcell já contempla a logística local.
+// O frete dos parceiros entra uma vez, depois da margem, sem alterar preços de mercado.
+export function priceWithFreight(option) {
+  const freight=fixedFreight(option.source);
+  if(!freight||!Number.isFinite(option.cost)||option.cost<=0||option.referenceOnly||
+    Number.isFinite(option.deliveredCost))return option;
+  const priced={...option,deliveredCost:purchaseTotal(option)};
+  if(option.source==='Maxcell')return priced;
+  const total=value=>Number.isFinite(value)&&value>0?addFreight(value,freight):value;
+  for(const field of ['price','referencePrice'])if(field in option)priced[field]=total(option[field]);
+  if(option.referenceRange) {
+    const {min,max}=option.referenceRange;
+    priced.referenceRange={min:total(min),max:total(max)};
+  }
+  return priced;
+}
 export function comparePartSources(a,b) {
-  // Compare custos dentro da mesma faixa de qualidade antes da preferência de fornecedor.
-  const cost=option=>Number.isFinite(option.cost)?option.cost:Infinity;
-  return (cost(a)-cost(b))||supplierPriority(a.source)-supplierPriority(b.source)||
-    Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||cost(a)-cost(b)||0;
+  return purchaseTotal(a)-purchaseTotal(b)||supplierPriority(a.source)-supplierPriority(b.source)||
+    Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||0;
 }
 // Apenas cores normalizadas podem sair no orçamento. Os rótulos livres e os
 // códigos de catálogo ficam no painel, inclusive quando várias cores têm o mesmo preço.
@@ -673,7 +706,7 @@ const screenLines=['Original','Super Premium','Premium','Econômica'];
 const screenLine=o=>o.tier==='Original informada'?'Original':o.tier==='Compatível'?'Econômica':o.tier;
 const nationalOnly=o=>!!o.label?.startsWith('Nacional informada');
 const cityRank=city=>city==='Bebedouro'?0:city==='Barretos'?1:2;
-const screenOrder=(a,b)=>a.cost-b.cost||supplierPriority(a.source)-supplierPriority(b.source)||
+const screenOrder=(a,b)=>purchaseTotal(a)-purchaseTotal(b)||supplierPriority(a.source)-supplierPriority(b.source)||
   cityRank(a.selectedCity)-cityRank(b.selectedCity)||Number(!!a.shared)-Number(!!b.shared)||
   Number(!!b.frame)-Number(!!a.frame)||a.price-b.price||String(a.code||'').localeCompare(String(b.code||''));
 const screenReady=o=>quoteReady(o)&&o.price>0&&Number.isFinite(o.cost)&&o.cost>0&&!o.pending&&!o.marking&&!o.referenceOnly;
@@ -709,7 +742,7 @@ export function screenGroups(options,brand,model,partnersOnly=false) {
     // Se não oferece economia nem outra montagem, basta exibir as cores conhecidas.
     const visible=variants.filter(v=>v.color||!variants.some(x=>x.color&&x.frameStatus===v.frameStatus&&
       x.size===v.size&&x.technology===v.technology&&nationalOnly(options[x.index])===nationalOnly(options[v.index])&&
-      options[x.index].cost<=options[v.index].cost));
+      purchaseTotal(options[x.index])<=purchaseTotal(options[v.index])));
     return {line,variants:visible};
   }).filter(g=>g.variants.length);
 }
@@ -1045,9 +1078,9 @@ export function batteryDeviceTier(brand,model) {
   return null;
 }
 const batteryPricing={
-  basico:{serviceFee:100,minimum:180,description:'Gama baixa. Adicional de R$ 100, incluindo frete estimado. Valor mínimo com troca de R$ 180.'},
-  intermediario:{serviceFee:150,description:'Gama média. Adicional de R$ 150, incluindo frete estimado.'},
-  avancado:{serviceFee:200,description:'Gama alta. Adicional de R$ 200, incluindo frete estimado.'}
+  basico:{serviceFee:100,minimum:180,description:'Gama baixa. Adicional base de R$ 100. Valor mínimo com troca de R$ 180.'},
+  intermediario:{serviceFee:150,description:'Gama média. Adicional base de R$ 150.'},
+  avancado:{serviceFee:200,description:'Gama alta. Adicional base de R$ 200.'}
 };
 export function suggestedBatteryPrice(cost, reference=null, deviceTier=null) {
   if(!Number.isFinite(cost)||cost<=0||!Object.hasOwn(batteryPricing,deviceTier))return null;
@@ -1422,7 +1455,7 @@ export async function publicScreenGroups(options,brand,model) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v16',origin);
+  const key=new URL('/__rafcell_internal_catalog_v17',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1432,7 +1465,9 @@ export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
       const hit=await cache.match(new Request(id));
       if(hit)return await hit.json();
     }catch{}
-    const result=await load();
+    const catalog=await load();
+    const result=Array.isArray(catalog?.options)?
+      {...catalog,options:catalog.options.map(priceWithFreight)}:catalog;
     if(result?.state==='ok' && cache)try {
       await cache.put(new Request(id),new Response(JSON.stringify(result),{
         headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=180'}
@@ -1485,7 +1520,12 @@ export async function handleScreenQuote(request,env) {
     if(admin) {
       if(result.state!=='ok')return json(result);
       const options=await adminShipping(result.options.map(option=>({...option})),env);
-      if(!battery)for(const option of options)option.marketSelection=screenMarketSelection(option,result.marketReferences||[]);
+      if(!battery)for(const option of options) {
+        const offers=result.marketReferences||[],colors=screenColors(option);
+        option.marketSelection=screenMarketSelection(option,offers);
+        if(colors.length>1&&offers.length)option.marketByColor=Object.fromEntries(
+          colors.map(color=>[color,screenMarketSelection({...option,color},offers)]));
+      }
       return json({...result,...assessAdminParts(options,battery?'battery':'screen',brand,result.model)});
     }
     const options=battery?await Promise.all(customerServiceChoices(result.options,'battery').map(o=>publicScreenOption(brand,result.model,o))):
@@ -1617,7 +1657,6 @@ export function originalChargeOffer(item,brand,model,codes=[],rows=[]) {
   return {price,shared:!!match.shared,id:String(item.id||''),title};
 }
 const storePostalCode='14720190';
-const maxcellFreight=20;
 const x3Origin='https://www.x3distribuidoraloja.com.br';
 const mercadoApi='https://api.mercadolibre.com';
 const noShipping={status:'unavailable'};
@@ -1665,14 +1704,9 @@ export function parseMercadoShipping(data) {
   return summarizeShipping(rates);
 }
 async function quotePartShipping(option,env) {
-  if(option.source==='Maxcell')return {status:'fixed',lowest:{price:maxcellFreight}};
+  const freight=fixedFreight(option.source);
+  if(freight)return {status:'fixed',lowest:{price:freight}};
   try {
-    if(option.source==='X3 Distribuidora'&&/^\d{1,14}$/.test(option.shippingProductId||'')) {
-      const url=new URL('/carrinho/frete',x3Origin);
-      url.search=new URLSearchParams({cep:'14720-190',produto_id:option.shippingProductId,quantidade:'1'});
-      const response=await fetch(url.href,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
-      if(response.ok)return parseX3Shipping(JSON.parse(await readLimited(response,100000)));
-    }
     if(option.source==='Mercado Livre'&&env.MELI_ACCESS_TOKEN&&/^MLB\d{6,16}$/.test(option.shippingProductId||'')) {
       const url=new URL('/items/'+option.shippingProductId+'/shipping_options',mercadoApi);
       url.searchParams.set('zip_code',storePostalCode);
@@ -2069,7 +2103,7 @@ function confirmedX3Battery(product,url,brand,model) {
   });
 }
 // O catálogo público da Zakka usa a API de leitura do WooCommerce.
-// Preço de varejo por unidade. Frete e procedência precisam ser confirmados com a loja.
+// Preço de varejo por unidade, antes do frete. Confirmar a procedência com a loja.
 export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
   if(!item||item.type!=='simple'||!item.is_in_stock||!item.is_purchasable||item.has_options)return null;
   const title=String(item.name||''), d=norm(title), p=item.prices||{};

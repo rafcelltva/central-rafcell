@@ -63,7 +63,8 @@ try {
   const g22=await (await handleChargeQuote(new Request(
     'https://rafcell.com.br/api/charge-quote?'+new URLSearchParams({brand:'motorola',model:'Moto G22'})),env)).json();
   const connector=g22.options.find(o=>o.kind==='conector');
-  assert.equal(connector.price??connector.startingPrice,150);
+  // A peça original do catálogo da Zakka tem entrega fixa até Taiúva.
+  assert.equal(connector.price,150+60);
   assert.equal(g22.options.filter(o=>o.kind==='conector').length,1);
   assert.equal(g22.options.find(o=>o.kind==='subplaca-paralela').price,175);
   console.log('Testes de placas de carga concluídos.');

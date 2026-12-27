@@ -28,7 +28,11 @@ for(const [kind,title,key] of scenarios){
       const isNational=suffix.includes('Nacional')||suffix.includes('NACIONAL');
       assert.deepEqual(admin.options.map(o=>!!o.originalNational),[isNational,false,isNational]);
       const matches=kind==='screen'?screenGroups(list,'samsung',model)[0].variants[0].matches:serviceGroups(list,kind)[0];
-      assert.deepEqual(matches,[2,1,0]);
+      // Maxcell 99 + 20, X3 95 + 60, Zakka 100 + 60.
+      assert.deepEqual(matches,[1,2,0]);
+      max.cost=140;
+      const other=kind==='screen'?screenGroups(list,'samsung',model)[0].variants[0].matches:serviceGroups(list,kind)[0];
+      assert.deepEqual(other,[2,1,0]);
     }
     for(const suffix of ['Nacional','Premium','Tipo Original Nacional','Original Nacional (Retirada)','Original Nacional Premium']){
       const desc=title+' '+suffix;

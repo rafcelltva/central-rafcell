@@ -1,7 +1,7 @@
 import zakkaCatalog from '../zakka-catalog.json' with {type:'json'};
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {handleScreenQuote,mercadoPart,parseMercadoShipping,parseX3Product,parseX3Shipping} from '../screen-quote-worker.js';
+import {handleScreenQuote,priceWithFreight,sharedRepairCatalog,suggestedPrice,mercadoPart,parseMercadoShipping,parseX3Product,parseX3Shipping} from '../screen-quote-worker.js';
 
 const x3Rates=[
   {name:'Loggi',price:19.85,deliveryTime:'12',msgErro:null},
@@ -70,10 +70,17 @@ test('painel compara originais com frete privado e mantém anúncios de mercado 
   const result=await (await handleScreenQuote(request(),env)).json();
   assert.equal(result.mercadoLivre.state,'not-needed');
   assert.equal(result.options.find(o=>o.source==='Maxcell').shipping.lowest.price,20);
-  assert.equal(result.options.find(o=>o.source==='X3 Distribuidora').shipping.fastest.price,19.92);
+  const x3=result.options.find(o=>o.source==='X3 Distribuidora');
+  assert.deepEqual(x3.shipping,{status:'fixed',lowest:{price:60}});
+  assert.equal(x3.deliveredCost,260);
+  assert.equal(x3.price,suggestedPrice(200)+60);
+  const max=result.options.find(o=>o.source==='Maxcell');
+  assert.equal(max.deliveredCost,229.90);
+  assert.equal(max.price,suggestedPrice(209.90));
+  assert.equal(result.options[result.screenGroups[0].variants[0].index].source,'Maxcell');
   assert(!result.options.some(o=>o.source==='Mercado Livre'));
   assert.ok(result.options.every(o=>!('shippingProductId' in o)));
-  assert.ok(calls.some(u=>u.pathname==='/carrinho/frete'&&u.searchParams.get('cep')==='14720-190'&&u.searchParams.get('produto_id')==='251297984'));
+  assert.ok(!calls.some(u=>u.pathname==='/carrinho/frete'));
   hasStock=false;
   const noStock=await (await handleScreenQuote(request('https://sem-estoque.test'),env)).json();
   assert.equal(noStock.mercadoLivre.state,'matched');
@@ -86,5 +93,36 @@ test('painel compara originais com frete privado e mantém anúncios de mercado 
   assert.match(fallback.mercadoLivre.searches[0].url,/^https:\/\/lista\.mercadolivre\.com\.br\//);
   const pub=await (await handleScreenQuote(new Request('https://rafcell.com.br/api/screen-quote?brand=Samsung&model=Galaxy+S20+FE+5G'),env)).json();
   assert.equal(pub.mercadoLivre,undefined);
-  assert.ok(pub.options.every(o=>!('shipping' in o)));
+  assert.equal(pub.options[0].price,max.price);
+  assert.doesNotMatch(JSON.stringify(pub),/shipping|deliveredCost|source|freight|marketReferences|Maxcell|X3|Zakka/i);
+});
+
+test('o frete soma uma vez ao serviço e preserva a cotação da internet e o custo bruto',async()=>{
+  for(const source of ['Zakka Cell','X3 Distribuidora']) {
+    const item={source,cost:159.90,price:500,reference:510};
+    const calculated=priceWithFreight(item);
+    assert.deepEqual(calculated,{...item,price:560,deliveredCost:219.90});
+    assert.deepEqual(priceWithFreight(calculated),calculated);
+    assert.equal(item.price,500);
+    const pending=priceWithFreight({...item,price:null,referencePrice:500,referenceRange:{min:400,max:500}});
+    assert.equal(pending.price,null);
+    assert.equal(pending.referencePrice,560);
+    assert.deepEqual(pending.referenceRange,{min:460,max:560});
+    assert.equal(priceWithFreight({...item,referenceOnly:true}).price,500);
+    assert.equal(priceWithFreight({source,cost:null,price:null,startingPrice:150}).startingPrice,150);
+    assert.equal(priceWithFreight({...item,source:'Maxcell'}).price,500);
+    assert.equal(priceWithFreight({...item,source:'Mercado Livre'}).price,500);
+    for(const kind of ['screen','battery','charge']) {
+      let count=0;
+      const read=()=>sharedRepairCatalog(kind,'samsung','A54',source,'https://frete.test',async()=>{
+        count++;
+        return {state:'ok',options:[item],marketReferences:[{price:530}]};
+      });
+      for(const data of await Promise.all([read(),read(),read()])) {
+        assert.equal(data.options[0].price,560);
+        assert.equal(data.marketReferences[0].price,530);
+      }
+      assert.equal(count,1);
+    }
+  }
 });

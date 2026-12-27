@@ -126,3 +126,15 @@
 #adminParts .ap-screen-quote .ap-notice[open]>summary{padding-bottom:10px}
 @media(min-width:900px){#adminParts .ap-screen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){#adminParts .ap-screen-grid>.ap-screen-entry{padding:12px}#adminParts .ap-grade-head{font-size:1rem;gap:6px}#adminParts .ap-screen-quote .ap-actions button{flex-basis:125px}}
+
+#adminParts .ap-service-market{background:#0c1d2c;border-left:3px solid #c6a15c;border-radius:8px;margin:9px 0;padding:9px 11px;line-height:1.4}
+#adminParts .ap-internet-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;color:#deebf9;font-size:.91rem}
+#adminParts .ap-internet-row .ap-market-price{font-size:1.06rem;margin-left:auto}
+#adminParts .ap-service-market small{display:block;font-size:.81rem;color:#bfd1e1}
+#adminParts .ap-service-market a,#adminParts .ap-online-offers summary{color:#a6dcff;cursor:pointer;font-size:.84rem}
+#adminParts .ap-service-market a{text-decoration:underline;text-underline-offset:2px}
+#adminParts .ap-card-price-delta{margin:4px 0 0;line-height:1.35}
+#adminParts .ap-card-price-delta[data-direction="same"]{color:#c0e9ff}
+#adminParts .ap-online-offers summary{margin:5px 0 0;padding:3px 0}
+#adminParts .ap-offer-meta>span:not(.ap-stock){order:3;width:100%;font-size:.86rem}
+#adminParts .ap-offer-meta b{white-space:nowrap;color:#eff8ff}

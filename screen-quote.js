@@ -190,7 +190,7 @@
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
-    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional. Confirme a versão para o seu aparelho.':''):info
+    note.textContent=charge()?(tier==='Original informada'?'A equipe confirma a procedência e a compatibilidade da peça original.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional. Confirme a versão para o seu aparelho.':''):info
       ? info.use+' Qualidade estimada em '+info.range+' da original.'
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     if(screen()&&frameStatus==='without')note.textContent+=' A equipe vai avaliar se o aro atual pode ser reaproveitado. Uma troca do aro depende da sua aprovação.';
@@ -375,7 +375,7 @@
     }
     addNoPreference(choices,'Sem preferência',!recommended);
     renderFlex(panel);
-    const note=document.createElement('small');note.textContent=charge()?'Valores estimados com a troca. A equipe confirma a causa da falha, a peça e o valor antes do serviço. O frete da peça pode variar.':battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'Os percentuais são estimativas da Rafcell. Confirmamos a peça, a cor e o valor antes do serviço. Testamos áudio, microfone e sensores conforme o modelo.';panel.append(note);
+    const note=document.createElement('small');note.textContent=charge()?'Valores estimados com a troca. A equipe confirma a causa da falha, a peça e o valor antes do serviço.':battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'Os percentuais são estimativas da Rafcell. Confirmamos a peça, a cor e o valor antes do serviço. Testamos áudio, microfone e sensores conforme o modelo.';panel.append(note);
     summary();
   }
   async function query() {

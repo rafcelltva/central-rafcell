@@ -17,7 +17,9 @@ const rows=[
   product('Troca de Tela S20 FE 5G (SM-G781B) Original','50000',{permalink:'https://example.org/produto/aparelho/'})
 ];
 test('referência de serviço exige modelo, versão, disponibilidade, moeda e origem',()=>{
-  const screen=parseUpReferences(rows,'samsung',model,['SM-G781B'],'tela');
+  const excluded=['sem instalação','sem peça','somente mão de obra','apenas a peça'].map(note=>
+    product('Troca de Tela S20 FE 5G (SM-G781B) Original '+note,'15000'));
+  const screen=parseUpReferences([...rows,...excluded],'samsung',model,['SM-G781B'],'tela');
   assert.deepEqual(screen.map(r=>[r.price,r.startingAt,r.quality]),[[842,true,'Original informada']]);
   assert.deepEqual(parseUpReferences(rows,'samsung',model,['SM-G781B'],'bateria').map(r=>r.price),[420.95]);
   assert.deepEqual(parseUpReferences(rows,'samsung',model,['SM-G781B'],'carga'),[]);
@@ -99,6 +101,12 @@ test('compara o preço da variante exata de tela e sinaliza aro ou variante dife
   const exactPrice={title:'OLED com aro Premium',price:540,quality:'Premium'};
   assert.deepEqual(screenMarketSelection(withFrame,[...prices,exactPrice]),{index:4,fit:'match'});
   assert.notEqual(screenMarketSelection(withFrame,prices).fit,'match');
+  const colorPrices=['Verde','Roxo'].map(color=>({...exactPrice,title:exactPrice.title+' '+color}));
+  assert.deepEqual(screenMarketSelection({...withFrame,color:'Roxo'},colorPrices),{index:1,fit:'match'});
+  assert.equal(screenMarketSelection({...withFrame,color:'Preto'},colorPrices).fit,'color');
+  assert.deepEqual(screenMarketSelection(withFrame,[{...exactPrice,startingAt:true,price:490},exactPrice]),
+    {index:1,fit:'match'});
+  assert.deepEqual(screenMarketSelection(withFrame,[{title:'Tela',price:300},prices[2]]),{index:1,fit:'unspecified'});
   assert.equal(screenMarketSelection(withFrame,[{...exactPrice,versionUnconfirmed:true}]).fit,'version');
 });
 

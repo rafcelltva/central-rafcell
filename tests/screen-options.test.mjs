@@ -10,9 +10,9 @@ const group=(parts,external=false)=>screenGroups(parts,'samsung','Galaxy A54 5G'
 const priceList=parts=>publicScreenGroups(parts,'samsung','Galaxy A54 5G');
 const rows=[
   part(z,400,'ORIGINAL NACIONAL COM ARO',{supplierVariants:['Cor: ROXA','CORES: VERDE','COR: PRETO']}),
-  part(x,375,'ORIGINAL COM ARO PRETO'),
+  part(x,335,'ORIGINAL COM ARO PRETO'),
   part(x,485,'ORIGINAL COM ARO VERDE'),
-  part(z,315,'ORIGINAL SEM ARO'),
+  part(z,305,'ORIGINAL SEM ARO'),
   part(m,375,'ORIGINAL COM ARO PRETO'),
   part(x,90,'ORIGINAL COM ARO ROXO',{available:false}),
   part(z,80,'ORIGINAL COM ARO VERDE',{versionUnconfirmed:true}),
@@ -96,7 +96,9 @@ test('Nacional da Maxcell concorre com as originais sem mudar de nome',async()=>
   assert.equal(selected.price,suggestedPrice(320));
   assert.doesNotMatch(JSON.stringify(selected),/matches|source|cost|locations|index|Maxcell|Zakka|X3/);
   for(const source of [z,x]){
-    assert.equal(group([...catalog,part(source,300,'ORIGINAL COM ARO PRETO')])[0].variants[0].index,5);
+    assert.equal(group([...catalog,part(source,279.99,'ORIGINAL COM ARO PRETO')])[0].variants[0].index,5);
+    assert.equal(group([...catalog,part(source,280,'ORIGINAL COM ARO PRETO')])[0].variants[0].index,2);
+    assert.equal(group([...catalog,part(source,300,'ORIGINAL COM ARO PRETO')])[0].variants[0].index,2);
     assert.equal(group([...catalog,part(source,320,'ORIGINAL COM ARO PRETO')])[0].variants[0].index,2);
   }
   assert.deepEqual(group([{...national,cost:0},{...national,cost:null},{...national,versionUnconfirmed:true}]),[]);

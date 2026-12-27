@@ -146,7 +146,7 @@
   });
 
   const money = n => new Intl.NumberFormat('pt-BR', {style:'currency',currency:'BRL'}).format(n);
-  const percent = new Intl.NumberFormat('pt-BR', {style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'});
+  const percent = new Intl.NumberFormat('pt-BR', {style:'percent',maximumFractionDigits:1});
   const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   const status = text => result.append(el('p', text, 'ap-status'));
   const supplierGroups = [
@@ -186,21 +186,19 @@
     card.append(photo);
   }
   function marketForPart(option, service, references) {
+    const offers = (Array.isArray(references) ? references : []).filter(item => positive(item.price) &&
+      (service !== 'charge' || item.serviceKind === (option.kind === 'conector' ? 'conector' : 'subplaca')));
     if (service === 'screen') {
-      const publishedOffers = (Array.isArray(references) ? references : []).filter(item => positive(item.price));
-      const selected = references?.[option.marketSelection?.index];
-      const equivalent = option.marketSelection?.fit === 'match' && positive(selected?.price) ? selected : null;
-      return {publishedOffers, equivalent};
+      const selection = option.marketByColor?.[option.color] || option.marketSelection;
+      const fit = selection?.fit;
+      const selected = references?.[selection?.index];
+      const related = (fit === 'match' || fit === 'unspecified') && offers.includes(selected);
+      return {offers, reference:related ? selected : null, exact:related && fit === 'match'};
     }
-    const candidates = (Array.isArray(references) ? references : []).filter(item => {
-      if (!positive(item.price)) return false;
-      if (service !== 'charge') return true;
-      return item.serviceKind === (option.kind === 'conector' ? 'conector' : 'subplaca');
-    });
-    const exact = candidates.filter(item => !item.versionUnconfirmed);
-    return exact.find(item => item.quality === option.tier) ||
-      exact.find(item => !item.quality) || exact[0] ||
-      candidates.find(item => item.quality === option.tier) || candidates[0];
+    const tier = option.connectorOriginal ? 'Original informada' : option.tier;
+    const verified = offers.filter(item => !item.versionUnconfirmed && !option.versionUnconfirmed);
+    const equivalent = verified.find(item => item.quality === tier);
+    return {offers, reference:equivalent || verified.find(item => !item.quality), exact:!!equivalent};
   }
   function renderMercadoSearch(data, service, device, target=result) {
     const marketplace = data.mercadoLivre;
@@ -249,7 +247,7 @@
     if (option.source === 'Zakka Cell') {
       const date = option.catalogUpdatedAt && new Date(option.catalogUpdatedAt);
       const stamp = date && Number.isFinite(date.getTime()) ? ' · catálogo de ' + date.toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}) : '';
-      return 'Estoque, frete e prazo a confirmar com a Zakka Cell' + stamp;
+      return 'Estoque e prazo a confirmar com a Zakka Cell' + stamp;
     }
     if (option.source !== 'X3 Distribuidora' && option.source !== 'Mercado Livre') return '';
     const rate = option.shipping?.quickest?.[0] || option.shipping?.fastest || option.shipping?.lowest;
@@ -258,17 +256,21 @@
       return 'Sob encomenda · chegada em ' + rate.days + (rate.days === 1 ? ' dia útil' : ' dias úteis');
     return 'Sob encomenda · prazo da peça a confirmar';
   }
+  const delivered = o => positive(o.deliveredCost) ? o.deliveredCost : o.cost;
+  function costDetail(o) {
+    if (!positive(o.cost)) return '';
+    const freight = o.shipping?.lowest?.price;
+    return 'Peça ' + money(o.cost) + (positive(freight) ? ' + frete ' + money(freight) : '');
+  }
   function renderPartShipping(card, option) {
     if (!option.shipping) return;
     const shipping = el('div', null, 'ap-part-shipping');
     shipping.append(el('strong', 'Frete para ' + destination));
     const arrival = partArrival(option);
     if (arrival) shipping.append(el('small', arrival));
-    const {lowest, fastest, quickest, status} = option.shipping;
-    if (option.source === 'X3 Distribuidora' && quickest?.length) {
-      quickest.forEach((rate, index) => shipping.append(el('div', (index + 1) +
-        'º mais rápido · ' + shippingRateText(rate))));
-      if (positive(option.cost)) shipping.append(el('small', 'Peça + frete mais rápido · ' + money(option.cost + quickest[0].price)));
+    const {lowest, fastest, status} = option.shipping;
+    if (status === 'fixed' && positive(option.deliveredCost)) {
+      shipping.append(el('div', costDetail(option)), el('strong','Custo total · ' + money(option.deliveredCost)));
     } else if (lowest) {
       shipping.append(el('div', (fastest ? 'Mais econômico · ' : '') + shippingRateText(lowest)));
       if (fastest) shipping.append(el('div', 'Mais rápido · ' + shippingRateText(fastest)));
@@ -298,7 +300,7 @@
       return {text:'Sob consulta',note:'Total com instalação a confirmar.'};
     return {text:'Sob consulta'};
   }
-  function renderPublishedScreens(market, offers, equivalent) {
+  function renderPublishedServices(market, offers, equivalent) {
     const variants = el('ul', null, 'ap-published-offers');
     for (const offer of offers) {
       if (offer === equivalent) continue;
@@ -312,46 +314,61 @@
     }
     if (variants.childElementCount) market.append(variants);
   }
-  function renderCardPrices(card, estimate, reference, option) {
+  function renderMarket(market, estimate, match, option, service, model) {
+    const {offers, reference, exact} = match;
+    const row = el('div', null, 'ap-internet-row');
+    row.append(el('span', 'Troca na internet'));
+    market.append(row);
+    if (reference) {
+      const initial = reference.startingAt || reference.initialOffer;
+      row.append(el('strong', (initial ? 'A partir de ' : '') + money(reference.price), 'ap-market-price'));
+      const source = sourceLink(reference.url, reference.source) || el('span', reference.source);
+      source.title = reference.title || reference.source;
+      const note = el('small');
+      note.append(source, exact ? ' · Mesma versão com instalação' : ' · Referência aproximada. Confira a versão da peça.');
+      market.append(note);
+      if (estimate.value && exact) {
+        const diff = Math.round((estimate.value - reference.price) * 100) / 100;
+        const description = diff === 0 ? 'Mesmo valor · 0%' :
+          'Rafcell ' + money(Math.abs(diff)) + (diff < 0 ? ' abaixo' : ' acima') +
+          ' · ' + percent.format(Math.abs(diff) / reference.price);
+        const delta = el('p', description, 'ap-card-price-delta');
+        delta.dataset.direction = diff < 0 ? 'below' : diff > 0 ? 'above' : 'same';
+        market.append(delta);
+        if (initial || estimate.startingAt) market.append(el('small', 'Diferença sobre o preço inicial.'));
+      }
+    } else {
+      row.append(el('small', offers.length ? 'Sem equivalente confirmado' : 'Sem preço publicado'));
+    }
+    if (offers.length > Number(!!reference)) {
+      const more = el('details', null, 'ap-online-offers');
+      more.append(el('summary', 'Outros preços de serviço (' + (offers.length - Number(!!reference)) + ')'));
+      renderPublishedServices(more, offers, reference);
+      market.append(more);
+    }
+    if (!exact && model) {
+      const part = service === 'screen' ? 'tela' : service === 'battery' ? 'bateria' :
+        option.kind === 'conector' ? 'conector de carga' : 'subplaca de carga';
+      const grade = service === 'screen' ? screenLineName(option) :
+        option.connectorOriginal || option.tier === 'Original informada' ? 'original' : '';
+      const frame = option.frameStatus === 'with' ? 'com aro' : option.frameStatus === 'without' ? 'sem aro' : '';
+      const query = ['troca de',part,model,grade,option.technology,frame,option.size,option.color,'preço com instalação']
+        .filter(Boolean).join(' ');
+      market.append(sourceLink('https://www.google.com/search?q=' + encodeURIComponent(query), 'Pesquisar troca com instalação'));
+    }
+  }
+  function renderCardPrices(card, estimate, match, option, service, model) {
     const columns = el('div', null, 'ap-card-prices');
     const rafcell = el('div', null, 'ap-card-price-column');
     rafcell.append(el('span', 'Estimativa Rafcell'), el('strong', estimate.text, 'ap-price'));
     if (estimate.note) rafcell.append(el('small', estimate.note));
     const market = el('div', null, 'ap-card-price-column');
-    market.append(el('span', 'Referência de mercado'));
-    if (reference?.publishedOffers) {
-      const {publishedOffers, equivalent} = reference;
-      reference = equivalent;
-      if (equivalent) {
-        market.append(el('small', 'Peça equivalente'), el('strong',
-          (equivalent.startingAt ? 'A partir de ' : '') + money(equivalent.price), 'ap-market-price'));
-        const name = equivalent.title + ' · ' + equivalent.source;
-        market.append(sourceLink(equivalent.url, name) || el('small', name));
-        if (equivalent.initialOffer) market.append(el('small', 'Preço inicial publicado'));
-      } else if (publishedOffers.length) {
-        market.append(el('strong', 'Sem equivalente confirmado'));
-      } else {
-        market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado nas fontes consultadas.'));
-      }
-      renderPublishedScreens(market, publishedOffers, equivalent);
-    } else if (reference) {
-      const link = sourceLink(reference.url, reference.source);
-      market.append(el('strong', (reference.startingAt?'A partir de ':'')+money(reference.price), 'ap-market-price'));
-      if(link) market.append(link);
-      else if(reference.source) market.append(el('small', reference.source));
-      if (reference.quality && reference.quality !== option.tier)
-        market.append(el('small', 'Outra categoria · ' + reference.quality));
-      if (!reference.quality) market.append(el('small', 'Categoria não informada'));
-      if (reference.versionUnconfirmed)
-        market.append(el('small', 'Referência da linha. Versão do aparelho a confirmar.', 'ap-reference-warning'));
-    } else {
-      market.append(el('strong', 'Sem referência'), el('small', 'Nenhum preço publicado para esta opção nas fontes consultadas.'));
-    }
+    renderMarket(market, estimate, match, option, service, model);
     columns.append(rafcell, market);
     card.append(columns);
-    if (!estimate.value || !reference || reference.versionUnconfirmed) return;
-    const maximum = Math.max(estimate.value,reference.price);
-    for (const [column,value] of [[rafcell,estimate.value],[market,reference.price]]) {
+    if (!estimate.value || !match.exact) return;
+    const maximum = Math.max(estimate.value, match.reference.price);
+    for (const [column,value] of [[rafcell,estimate.value],[market,match.reference.price]]) {
       const track = el('div', null, 'ap-card-price-track');
       track.setAttribute('aria-hidden', 'true');
       const fill = el('span');
@@ -359,14 +376,6 @@
       track.append(fill);
       column.append(track);
     }
-    const difference = Math.round((estimate.value-reference.price)*100)/100;
-    const description = difference===0?'Mesmo valor · 0%':
-      money(Math.abs(difference))+(difference<0?' abaixo':' acima')+' · '+percent.format(difference/reference.price);
-    const delta = el('p', description, 'ap-card-price-delta');
-    delta.dataset.direction = difference<0?'below':difference>0?'above':'same';
-    card.append(delta);
-    if (estimate.startingAt || reference.startingAt || reference.initialOffer)
-      card.append(el('small','Diferença sobre o valor inicial anunciado.','ap-muted'));
   }
   const recommendationLabels = {
     best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
@@ -763,7 +772,8 @@
       button.setAttribute('aria-pressed',String(chosen));
       const info=el('span'),price=el('span');
       info.append(el('strong',extra?'Cód. '+o.code:o.source),el('small',screenLineName(o)+' · '+stockSummary(o)));
-      price.append(el('strong',money(o.cost)),el('small',chosen?'✓ Escolhida':'Usar esta'));
+      info.append(el('small',costDetail(o)));
+      price.append(el('strong',money(delivered(o))),el('small',chosen?'✓ Escolhida':'Usar esta'));
       button.append(info,price);
       button.addEventListener('click',()=>{
         if(chosen)return;
@@ -773,7 +783,7 @@
       return button;
     }
     function fill(){
-      if(indexes.length>1)content.append(el('p','Custos da peça sem frete. Toque para trocar.','ap-muted'));
+      if(indexes.length>1)content.append(el('p','Custo com frete até Taiúva. Toque para trocar.','ap-muted'));
       for(const list of sources.values()){
         if(indexes.length>1)content.append(offer(list[0]));
         if(list.length>1){
@@ -795,14 +805,9 @@
       addPartPhoto(top,current,visuals.title(current));
       details.append(top);
       if(current.source==='Maxcell')showBalances(details,current);
-      const more=el('details',null,'ap-supplier-detail');
-      more.append(el('summary','Frete e referências de mercado'));
-      more.addEventListener('toggle',()=>{
-        if(!more.open||more.childElementCount!==1)return;
-        renderPartShipping(more,current);
-        renderCardPrices(more,cardEstimate(current,'screen'),marketForPart(current,'screen',data.marketReferences),current);
-      });
-      details.append(more);content.append(details);
+      const arrival=partArrival(current);
+      if(arrival)details.append(el('small',arrival,'ap-muted'));
+      content.append(details);
     }
     if(section.open)fill();
   }
@@ -856,6 +861,8 @@
     const header=el('div',null,'ap-grade-head'),name=el('strong'),price=el('strong',null,'ap-price');
     const spec=el('span',null,'ap-spec'),meta=el('div',null,'ap-offer-meta');
     const source=el('strong'),cost=el('span'),stock=el('span',null,'ap-stock');
+    const market=el('div',null,'ap-service-market');
+    market.setAttribute('aria-live','polite');
     const picker=el('div'),compare=el('details',null,'ap-compare');
     const all=el('button','Incluir todas as cores deste preço','ap-all-colors');
     const reset=el('button','Voltar ao menor custo','ap-revert');
@@ -867,7 +874,7 @@
     header.append(el('span',String(position).padStart(2,'0'),'ap-position'),name,price);
     price.setAttribute('aria-live','polite');
     meta.append(source,cost,stock);
-    wrap.append(header,spec,meta,reset,picker,all,compare);
+    wrap.append(header,spec,market,meta,reset,picker,all,compare);
     const sendName=el('span'),sendPrice=el('strong');
     entry.label=el('label');
     entry.label.append(entry.checkbox,sendName,sendPrice);
@@ -884,10 +891,15 @@
         o.technologyFit==='different'?'Tecnologia diferente da original':''].filter(Boolean).join(' · ');
       meta.hidden=!o.source;
       source.textContent=o.source||'';
-      cost.textContent=positive(o.cost)?'Custo '+money(o.cost):'';
+      cost.textContent=costDetail(o);
+      if(positive(o.deliveredCost))cost.append(el('b',' = '+money(o.deliveredCost)));
+      market.hidden=!o.source;
+      market.replaceChildren();
+      if(!market.hidden)renderMarket(market,cardEstimate(o,'screen'),marketForPart(o,'screen',data.marketReferences),
+        o,'screen',data.model);
       stock.textContent=stockSummary(o);
       reset.hidden=!winner||winner.index===o.index;
-      if(!reset.hidden)reset.textContent='Voltar ao menor custo · '+money(winner.cost);
+      if(!reset.hidden)reset.textContent='Voltar ao menor custo · '+money(delivered(winner));
       compare.hidden=!o.source||!Number.isInteger(o.index);
       if(!compare.hidden)compareScreens(compare,o,data,entry.pick);
       mark();
@@ -972,7 +984,7 @@
     if(screenCards){
       section.classList.add('ap-screen-quote');
       const intro=el('p',screenData.screenGroups?
-        'Menor custo por opção, sem frete. Só você vê fornecedores, custos e estoques.':
+        'Valores com instalação. O menor custo já inclui o frete. Só você vê custos, fornecedores e comparações.':
         'Valores estimados com instalação.','ap-muted');
       const noticeDetails=el('details',null,'ap-notice');
       noticeDetails.append(el('summary','Aviso de avaliação técnica'),noticeFields);
@@ -1120,10 +1132,10 @@
         card.append(intro);
         const estimate = cardEstimate(o, requestedService);
         const reference = marketForPart(o, requestedService, data.marketReferences);
-        renderCardPrices(card, estimate, reference, o);
+        renderCardPrices(card, estimate, reference, o, requestedService, data.model || device.model);
         renderPartShipping(card, o);
         const details = [];
-        if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
+        if (positive(o.cost) && !positive(o.deliveredCost)) details.push('Custo informado: ' + money(o.cost));
         if (o.supplierVariants?.length) details.push('Variações disponíveis no catálogo: ' + o.supplierVariants.join(', '));
         if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
         if (!o.available) details.push('Disponibilidade a confirmar');
@@ -1137,10 +1149,10 @@
         if(o.alternatives?.length){
           const compare=el('details',null,'ap-compare');
           compare.append(el('summary','Comparar originais ('+(1+o.alternatives.length)+')'));
-          compare.append(el('p','Custos da peça sem frete. O menor já está no orçamento.','ap-muted'));
+          compare.append(el('p','Custos com frete até Taiúva. O menor já está no orçamento.','ap-muted'));
           for(const candidate of [o,...o.alternatives]){
             const line=el('p',null,'ap-muted');
-            line.append(el('strong',candidate.source+' · '+money(candidate.cost)));
+            line.append(el('strong',candidate.source+' · '+money(delivered(candidate))), ' · '+costDetail(candidate));
             if(candidate===o)line.append(' ✓');
             line.append(candidate.originalNational?' · Original Nacional':' · Original');
             if(candidate.code)line.append(' · '+candidate.code);
