@@ -193,9 +193,9 @@
   const canSelectPart=option=>!!option.quoteId&&(option.pending===true||Number.isFinite(option.price)&&option.price>0);
   const hasAvailablePrice=option=>canSelectPart(option)&&option.available&&!option.pending&&option.price>0;
   function recommendedPart(options) {
-    const tiers=battery()?['Original informada','Premium','Compatível']:['Original informada','Super Premium','Premium','Compatível','Econômica'];
+    const tiers=battery()?['Original informada','Premium','Compatível']:['Original informada','Super Premium','Premium','Econômica','Compatível'];
     return options.filter(option=>tiers.includes(option.tier)&&hasAvailablePrice(option)).sort((a,b)=>
-      tiers.indexOf(a.tier)-tiers.indexOf(b.tier)||Number(a.shared)-Number(b.shared)||a.price-b.price)[0];
+      tiers.indexOf(a.tier)-tiers.indexOf(b.tier)||a.price-b.price||Number(a.shared)-Number(b.shared))[0];
   }
   function addRecommendation(button,label='Melhor opção') {
     button.classList.add('is-recommended');
