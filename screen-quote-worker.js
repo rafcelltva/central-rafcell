@@ -65,7 +65,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v6-aligned'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v7-check'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -1272,6 +1272,16 @@ export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
   }catch(error){repairCatalogMemory.delete(id);throw error;}
 }
 export async function handleScreenQuote(request,env) {
+  const diagnosticUrl=new URL(request.url);
+  if(request.method==='GET'&&diagnosticUrl.pathname==='/api/screen-quote'&&diagnosticUrl.searchParams.get('source-check')==='zakka-a17') {
+    try {
+      const response=await fetch('https://zakkacell.com/wp-json/wc/store/v1/products?search=A17&per_page=50',
+        {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
+      let count=null;
+      if(response.ok)try{const data=await response.json();count=Array.isArray(data)?data.length:null;}catch{}
+      return json({source:'Zakka Cell',httpStatus:response.status,productCount:count});
+    }catch(error){return json({source:'Zakka Cell',error:error.name==='TimeoutError'?'timeout':error.name==='AbortError'?'aborted':'network-or-redirect'});}
+  }
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
     admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
   if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u,env):json({state:'method-not-allowed'},405);
