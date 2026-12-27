@@ -312,7 +312,10 @@
       b.append(title);
       if(o===recommended)addRecommendation(b);
       const detail=document.createElement('small');
-      detail.textContent=(o.frame?'Com aro · ':'')+(canSelectPart(o)&&!o.pending?money(o.price):'Valor a confirmar')+
+      detail.textContent=(o.frame?'Com aro · ':'')+(canSelectPart(o)&&!o.pending?money(o.price):
+        Number.isFinite(o.referencePrice)?'Referência · '+money(o.referencePrice)+' · a confirmar':
+        o.referenceRange?'Referência · '+rangeText(o.referenceRange)+' · a confirmar':
+        o.serviceRange?'Referência do serviço · '+rangeText(o.serviceRange)+' · a confirmar':'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
       b.append(detail,qualityNote(o.tier));choices.push(b);
