@@ -175,17 +175,17 @@
       const description=document.createElement('dd');
       title.textContent=label;
       description.textContent=tier==='Original informada'
-        ? 'Informada como original pelo fornecedor. A Rafcell confirma a procedência e a compatibilidade antes da troca.'
+        ? (label.startsWith('Nacional informada') ? 'O fornecedor informa linha nacional. A Rafcell confirma a procedência e a compatibilidade antes da troca.' : 'Informada como original pelo fornecedor. A Rafcell confirma a procedência e a compatibilidade antes da troca.')
         : lineInfo[tier]?.use||'Peça de reposição. A Rafcell confirma a tecnologia e as características da tela antes da troca.';
       row.append(title,description);
       comparisonList.append(row);
     }
   }
-  function qualityNote(tier) {
+  function qualityNote(tier, label) {
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
-    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?'Anunciada como original pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade antes do serviço.':info
+    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional informada pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade.':'Anunciada como original pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade antes do serviço.'):info
       ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
     return note;
@@ -318,7 +318,7 @@
         o.serviceRange?'Referência do serviço · '+rangeText(o.serviceRange)+' · a confirmar':'Valor a confirmar')+
         (o.tier==='Compatível'?' · Linha a confirmar':'')+(o.tier==='Econômica'?' · Linha básica para uso pontual':'')+(o.shared?' · Versão ou compatibilidade a confirmar':'')+
         (o.available?'':' · Sob consulta · Disponibilidade a confirmar');
-      b.append(detail,qualityNote(o.tier));choices.push(b);
+      b.append(detail,qualityNote(o.tier,o.label));choices.push(b);
       if(canSelectPart(o))b.onclick=()=>{chosen={...o};noPreference=false;markSelected(choices,b);alert('');summary();};
       else b.disabled=true;
       panel.append(b);
