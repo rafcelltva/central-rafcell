@@ -1451,7 +1451,14 @@ export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
 export async function handleScreenQuote(request,env) {
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
     admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
-  if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u,env):json({state:'method-not-allowed'},405);
+  if(u.pathname==='/api/device-search') {
+    // Internal device lookup is never a search landing page.
+    const response=request.method!=='GET'?json({state:'method-not-allowed'},405):
+      !u.search?json({models:[]}):await searchSupplierModels(u,env);
+    const headers=new Headers(response.headers);
+    headers.set('X-Robots-Tag','noindex, nofollow');
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+  }
   if(!['/api/screen-quote','/api/screen-review','/api/battery-quote','/api/battery-review'].includes(u.pathname))return null;
   if((admin&&request.method!=='POST')||(!admin&&request.method!=='GET'))return json({state:'method-not-allowed'},405);
   let p;
