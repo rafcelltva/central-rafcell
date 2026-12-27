@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /api/device-search
 Sitemap: https://rafcell.com.br/sitemap.xml
