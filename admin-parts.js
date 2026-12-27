@@ -372,8 +372,8 @@
     ['Original informada', 'Original'],
     ['Super Premium', 'Super Premium'],
     ['Premium', 'Premium'],
-    ['Compatível', 'Compatível'],
-    ['Econômica', 'Econômica']
+    ['Econômica', 'Econômica'],
+    ['Compatível', 'Compatível']
   ];
   function groupOptions(options, service) {
     const lines = service === 'charge' ? chargeLines : partLines;
@@ -391,21 +391,22 @@
       (ready && groups.get(key) || pending).options.push(option);
     }
     for (const group of groups.values()) {
-      group.options.sort((a, b) => supplierRank(a.source) - supplierRank(b.source) || a.price - b.price);
+      group.options.sort((a, b) => a.price - b.price || supplierRank(a.source) - supplierRank(b.source));
     }
     if (service === 'charge') return [...groups.values(), pending].filter(group => group.options.length);
     // Uma faixa por preço mantém a ordem decrescente mesmo quando há várias
     // peças da mesma linha com valores diferentes.
     const ranked = [];
-    for (const group of groups.values()) {
+    for (const [tier, group] of groups) {
       const byPrice = new Map();
       for (const option of group.options) {
         if (!byPrice.has(option.price)) byPrice.set(option.price, []);
         byPrice.get(option.price).push(option);
       }
-      for (const [price, options] of byPrice) ranked.push({label:group.label, price, options});
+      for (const [price, options] of byPrice) ranked.push({label:group.label, tier, price, options});
     }
-    ranked.sort((a, b) => Number(b.options.some(o => o.recommendation === 'best')) - Number(a.options.some(o => o.recommendation === 'best')) || b.price - a.price);
+    ranked.sort((a, b) => Number(b.options.some(o => o.recommendation === 'best')) - Number(a.options.some(o => o.recommendation === 'best')) ||
+      [...groups.keys()].indexOf(a.tier) - [...groups.keys()].indexOf(b.tier) || a.price - b.price);
     if (pending.options.length) ranked.push(pending);
     return ranked;
   }
@@ -545,7 +546,7 @@
     const highestSuperPremiumPrice = superPremiumPrices.length ? Math.max(...superPremiumPrices) : null;
     for (const group of groups) {
       const superPremium = service === 'screen' && group.label === 'Super Premium';
-      const options = superPremium ? [...group.options].sort((a, b) => b.price - a.price) : group.options;
+      const options = superPremium ? [...group.options].sort((a, b) => a.price - b.price) : group.options;
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
         const estimate = cardEstimate(option, service);
@@ -570,11 +571,12 @@
         const details = referenceOnly ? 'Referência de serviço de mercado. Valor Rafcell e peça a confirmar.' :
           provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
-        choices.set(key, {variant, group:group.pending ? name : group.label, name, kind:option.kind,
+        const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? option.kind : option.tier));
+        choices.set(key, {variant, rank, group:group.pending ? name : group.label, name, kind:option.kind,
           price:estimate.text, value:estimate.value || 0, arrival:provisional ? '' : arrival, details, quality});
       }
     }
-    return [...choices.values()].sort((a, b) => b.value - a.value);
+    return [...choices.values()].sort((a, b) => a.rank - b.rank || a.value - b.value);
   }
 
   function quoteCard(model, serviceLabel, groups, logo, photo, notice='') {
@@ -856,6 +858,7 @@
         renderPartShipping(card, o);
         const details = [];
         if (positive(o.cost)) details.push('Custo informado: ' + money(o.cost));
+        if (o.supplierVariants?.length) details.push('Variações disponíveis no catálogo: ' + o.supplierVariants.join(', '));
         if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
         if (!o.available) details.push('Disponibilidade a confirmar');
         if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
