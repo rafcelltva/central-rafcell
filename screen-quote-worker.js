@@ -1,3 +1,4 @@
+import zakkaCatalog from './zakka-catalog.json' with {type:'json'};
 import "./apple-device-search.js";
 // Server-side only. Supplier prices and margin calculations never go to public responses.
 const SUPPLIER = 'https://consultaestoque.app.br/pesquisabebedouro';
@@ -65,7 +66,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v7-check'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v8-zakka-catalog'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -179,9 +180,14 @@ function reportedOriginalScreen(description) {
   return isScreenPart(d)&&/\bORIGINAL\b/.test(d)&&
     !/\b(?:WEFIX|EFIX|IFIX|DIAMONDS?|NACIONAL|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(d);
 }
+function nationalOriginalScreen(description) {
+  const d=norm(description);
+  return isScreenPart(d)&&/\bORIGINAL NACIONAL\b|\bNACIONAL ORIGINAL\b/.test(d)&&
+    !/\b(?:WEFIX|EFIX|IFIX|DIAMONDS?|PREMIUM|INCELL|COMPATIVEL|PARALEL[AO]|RECONDICIONAD[AO]|RETIRAD[AO]|USAD[AO]|TIPO ORIGINAL|QUALIDADE ORIGINAL|PADRAO ORIGINAL)\b/.test(d);
+}
 export function tierFor(row) {
   const d=row.description;
-  if(reportedOriginalScreen(d))return 'Original informada';
+  if(nationalOriginalScreen(d)||reportedOriginalScreen(d))return 'Original informada';
   if(/\bINCELL\b/.test(d))return /\b(?:ECONOMICA?|PRIMEIRA LINHA|1A LINHA|1 LINHA)\b/.test(d)?'Econômica':'Compatível';
   if(/\b(WEFIX|EFIX|IFIX|DIAMONDS?|NACIONAL|SUPER PREMIUM)\b/.test(d))return 'Super Premium';
   if(/\b(PREMIUM|PREM)\b/.test(d) || (row.code==='M3155' && /\bMOTO G34\b/.test(d)))return 'Premium';
@@ -191,6 +197,7 @@ export function tierFor(row) {
 const hasScreenFrame=description=>/\b(CA|C A|COM ARO)\b/.test(description)&&!/\bSEM ARO\b/.test(description);
 function variantFor(row) {
   const tier=tierFor(row);
+  if(nationalOriginalScreen(row.description))return 'Original nacional informada';
   return tier==='Premium'&&/\b(?:AMOLED|OLED)\b/.test(row.description)?'Premium OLED':tier;
 }
 export function isScreenPart(description) {
@@ -1245,7 +1252,7 @@ export async function publicScreenOption(brand, model, option) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v5',origin);
+  const key=new URL('/__rafcell_internal_catalog_v8',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1272,18 +1279,6 @@ export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
   }catch(error){repairCatalogMemory.delete(id);throw error;}
 }
 export async function handleScreenQuote(request,env) {
-  const diagnosticUrl=new URL(request.url);
-  if(request.method==='GET'&&diagnosticUrl.pathname==='/api/screen-quote'&&diagnosticUrl.searchParams.get('source-check')==='zakka-a17') {
-    const checks=await Promise.all(['error','manual','follow'].map(async redirect=>{
-      try {
-        const response=await fetch('https://zakkacell.com/wp-json/wc/store/v1/products?search=A17&per_page=50',
-          {redirect,cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'application/json'}});
-        let count=null;if(response.ok)try{const data=await response.json();count=Array.isArray(data)?data.length:null;}catch{}
-        return {redirect,status:response.status,count};
-      }catch(error){return {redirect,error:error.name,message:String(error.message).slice(0,180)};}
-    }));
-    return json({checks});
-  }
   const u=new URL(request.url), battery=['/api/battery-quote','/api/battery-review'].includes(u.pathname),
     admin=['/api/screen-review','/api/battery-review'].includes(u.pathname);
   if(u.pathname==='/api/device-search')return request.method==='GET'?searchSupplierModels(u,env):json({state:'method-not-allowed'},405);
@@ -1883,7 +1878,7 @@ export function classifyX3Part(kind,title) {
     if(!isScreenPart(d))return null;
     const tier=tierFor({description:d});
     const technology=d.match(/\b(AMOLED|OLED|INCELL)\b/)?.[1];
-    return {key:tier,tier,label:tier==='Compatível'&&technology?technology:
+    return {key:tier,tier,label:nationalOriginalScreen(d)?'Original nacional informada':tier==='Compatível'&&technology?technology:
       tier==='Premium'&&technology?tier+' '+technology:tier,kind:'tela'};
   }
   if(kind==='battery') {
@@ -1969,6 +1964,25 @@ export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
     frame:kind==='screen'&&hasScreenFrame(d),...(imageUrl?{imageUrl}:{})};
 }
 async function zakkaSupplier(kind,brand,model,codes,rows) {
+  // A leitura direta do catálogo pode ser bloqueada ao servidor da central.
+  // A cópia é atualizada diariamente a partir da API pública da Zakka.
+  const terms=[networkStem(model)||baseModel(model),...codes.map(hardwareStem)].filter(Boolean)
+    .map(t=>norm(t).replace(/ /g,''));
+  const matches=zakkaCatalog.products.filter(item=>{
+    const name=norm(item.name).replace(/ /g,'');
+    return terms.some(term=>name.includes(term));
+  }).map(item=>zakkaProduct(item,kind,brand,model,codes,rows)).filter(Boolean);
+  const age=Date.now()-Date.parse(zakkaCatalog.updatedAt);
+  if(age>48*3600000||!Number.isFinite(age)) {
+    const live=await zakkaLiveSupplier(kind,brand,model,codes,rows);
+    if(live.length)return live;
+    // Uma cópia antiga não confirma estoque ou valor para o cliente.
+    return matches.map(item=>({...item,versionUnconfirmed:true,catalogUpdatedAt:zakkaCatalog.updatedAt}));
+  }
+  return matches.map(item=>({...item,catalogUpdatedAt:zakkaCatalog.updatedAt}))
+    .sort((a,b)=>Number(a.versionUnconfirmed)-Number(b.versionUnconfirmed)||a.cost-b.cost).slice(0,15);
+}
+async function zakkaLiveSupplier(kind,brand,model,codes,rows) {
   const stem=networkStem(model)||baseModel(model);
   const partTerm=kind==='screen'?'FRONTAL':kind==='battery'?'BATERIA':'CARGA';
   const terms=[...new Set([stem,partTerm+' '+stem,...codes.map(hardwareStem).filter(Boolean).slice(0,2)])];
