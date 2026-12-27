@@ -735,6 +735,7 @@
     target.append(locations);
     if(!o.otherStockChecked)target.append(el('small','Outras filiais a confirmar.','ap-muted'));
   }
+  const screenLineName=o=>o.originalNational?'Original Nacional':visuals.line(o);
   function stockSummary(o) {
     const location=o.locations?.find(x=>x.city===o.selectedCity);
     if(location?.quantity>0)return location.city+' · '+location.quantity+' un.';
@@ -761,7 +762,7 @@
       button.type='button';
       button.setAttribute('aria-pressed',String(chosen));
       const info=el('span'),price=el('span');
-      info.append(el('strong',extra?'Cód. '+o.code:o.source),el('small',visuals.line(o)+' · '+stockSummary(o)));
+      info.append(el('strong',extra?'Cód. '+o.code:o.source),el('small',screenLineName(o)+' · '+stockSummary(o)));
       price.append(el('strong',money(o.cost)),el('small',chosen?'✓ Escolhida':'Usar esta'));
       button.append(info,price);
       button.addEventListener('click',()=>{
@@ -875,8 +876,8 @@
     function draw(o) {
       const winner=automatic(o);
       const pool=variants.map(v=>v===winner?o:v);
-      name.textContent=sendName.textContent=o.tier==='Compatível'?'Econômica':visuals.line(o);
-      wrap.setAttribute('aria-label',visuals.line(o));
+      name.textContent=sendName.textContent=o.tier==='Compatível'?'Econômica':screenLineName(o);
+      wrap.setAttribute('aria-label',screenLineName(o));
       price.textContent=sendPrice.textContent=money(o.price);
       spec.textContent=[variants.some(v=>v.frameStatus!==o.frameStatus)?'':visuals.frame(o),visuals.spec(o),
         o.tier==='Compatível'?'Compatível':'',o.shared?'Conferir versão':'',
@@ -1092,7 +1093,9 @@
         provider.append(marker, el('span', source));
         header.append(provider);
         card.append(header);
-        const label = o.label || o.tier || 'Opção';
+        const nationalName=o.kind==='conector'?'Conector Original Nacional':
+          o.kind==='subplaca-original'?'Subplaca Original Nacional':'Original Nacional';
+        const label = o.originalNational ? nationalName : o.label || o.tier || 'Opção';
         const intro = el('div', null, 'ap-card-intro');
         const productInfo = el('div');
         productInfo.append(el('h5', label + (requestedService==='screen'?
@@ -1139,6 +1142,7 @@
             const line=el('p',null,'ap-muted');
             line.append(el('strong',candidate.source+' · '+money(candidate.cost)));
             if(candidate===o)line.append(' ✓');
+            line.append(candidate.originalNational?' · Original Nacional':' · Original');
             if(candidate.code)line.append(' · '+candidate.code);
             const link=sourceLink(candidate.sourceUrl,'Ver anúncio');
             if(link)line.append(' ',link);

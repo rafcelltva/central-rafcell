@@ -67,7 +67,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v15-originals'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v16-original-nacional'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -189,8 +189,12 @@ function maxNationalScreen(row) {
   const d=norm(row.description);
   return row.source==='Maxcell'&&isScreenPart(d)&&/\bNACIONAL\b/.test(d)&&!replacementLabel.test(d);
 }
+// "Original Nacional" descreve a oferta, sem criar uma faixa acima de Original.
+function originalNational(description) {
+  return declaredOriginal(description)&&/\bNACIONAL\b/.test(norm(description));
+}
 function nationalOriginalScreen(description) {
-  return reportedOriginalScreen(description)&&/\bNACIONAL\b/.test(norm(description));
+  return isScreenPart(description)&&originalNational(description);
 }
 export function tierFor(row) {
   const d=row.description;
@@ -750,9 +754,12 @@ export function assessAdminParts(options,kind,brand,model) {
   const order=(a,b)=>grade(a)-grade(b)||(kind==='screen'?screenOrder(a,b):comparePartSources(a,b));
   const assessed=options.map(option=>{
     const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
-    if(kind!=='screen')return {...option,qualityPriority};
+    const assessedPart={...option,qualityPriority};
+    if((option.tier==='Original informada'||option.connectorOriginal)&&originalNational(option.description))
+      assessedPart.originalNational=true;
+    if(kind!=='screen')return assessedPart;
     const part=advertisedScreen(option.description||option.label||'');
-    return {...option,qualityPriority,colors:screenColors(option),frameStatus:screenFrameStatus(option),
+    return {...assessedPart,colors:screenColors(option),frameStatus:screenFrameStatus(option),
       size:screenCharacteristics(option.description||'',option.frame).variant||'',technology:part?.family||'',screenTechnology:part?.label||null,
       technologyFit:part?.conflicting?'conflicting':!part||!factoryScreen?'unknown':
         part.family===factoryScreen.family?'same':'different'};
@@ -1415,7 +1422,7 @@ export async function publicScreenGroups(options,brand,model) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v15',origin);
+  const key=new URL('/__rafcell_internal_catalog_v16',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1962,7 +1969,9 @@ export function parseX3Search(html) {
     const title=x3Attr(tag,'title'),href=x3Attr(tag,'href');
     try {
       const url=new URL(href,'https://www.x3distribuidoraloja.com.br');
-      if(url.origin!=='https://www.x3distribuidoraloja.com.br'||!/^\/(?:[a-z0-9-]+|produto\/[a-z0-9-]+\.html)$/.test(url.pathname)||!title)continue;
+      // A X3 também usa /produto/slug sem a extensão .html.
+      if(url.origin!==x3Origin||url.username||url.password||!title||
+        !/^\/(?:produto\/)?[a-z0-9][a-z0-9-]*(?:\.html)?\/?$/.test(url.pathname))continue;
       url.search='';url.hash='';
       out.push({title,url:url.href});
     }catch{}
@@ -2173,7 +2182,10 @@ async function x3Fallback(kind,brand,model,codes,rows,keepScreenTechnologies=fal
     const hardware=codes.map(hardwareStem).filter(Boolean).slice(0,2);
     const batteryCodes=kind==='battery'?Object.entries(verifiedBatteryModels)
       .filter(([,fit])=>fit.brand===brand&&fit.models.has(baseModel(model))).map(([code])=>code):[];
-    const queries=[...new Set([...searchesByName,...alternatives,
+    // A busca genérica pode mostrar só as primeiras linhas do catálogo.
+    // Manter as consultas pelo modelo e pedir também o termo usado pela loja.
+    const nationalQuery=[kind==='charge'?'conector carga':terms[0],stem,'original nacional'].join(' ');
+    const queries=[...new Set([...searchesByName,nationalQuery,...alternatives,
       ...[...hardware,...batteryCodes].map(code=>terms[0]+' '+code)])].slice(0,8);
     const searches=await Promise.allSettled(queries.map(async query=>{
       const url=new URL('/buscar',origin);url.searchParams.set('q',query);
@@ -2186,7 +2198,12 @@ async function x3Fallback(kind,brand,model,codes,rows,keepScreenTechnologies=fal
     cards.sort((a,b)=>techRank(b.card.title)-techRank(a.card.title));
     const counts=new Map(),selected=[];
     for(const item of cards) {
-      const key=keepScreenTechnologies?item.match.key+'|'+(advertisedScreen(item.card.title)?.family||'unknown')+'|'+screenFrameStatus({description:item.card.title})+'|'+screenColors({description:item.card.title}).join(','):item.match.key;
+      // Reservar vagas para ambas as descrições na conferência das fichas.
+      // O orçamento continua agrupado por qualidade e custo após a confirmação.
+      const fields=[item.match.key,originalNational(item.card.title)];
+      if(keepScreenTechnologies)fields.push(advertisedScreen(item.card.title)?.family||'unknown',
+        screenFrameStatus({description:item.card.title}),screenColors({description:item.card.title}).join(','));
+      const key=fields.join('|');
       const n=counts.get(key)||0;
       if(n>=4||selected.length>=12)continue;
       counts.set(key,n+1);selected.push(item);
