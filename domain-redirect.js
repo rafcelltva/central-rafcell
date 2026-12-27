@@ -31,6 +31,15 @@ export default {
       destination.search = url.search;
       return Response.redirect(destination.toString(), 301);
     }
+    // Evite servir a página inicial antiga depois de uma atualização dos arquivos.
+    if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
+      const assetUrl = new URL(request.url);
+      assetUrl.searchParams.set("__rafcell_release", "12");
+      const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
+      const headers = new Headers(asset.headers);
+      headers.set("Cache-Control", "private, no-store, max-age=0");
+      return new Response(asset.body, {status: asset.status, statusText: asset.statusText, headers});
+    }
     return env.ASSETS.fetch(request);
   }
 };
