@@ -16,7 +16,7 @@ export default {
         return Response.json({ok: false}, {status: 503, headers: {"Cache-Control": "no-store"}});
       }
     }
-    if (url.pathname === "/__rafcell_internal_catalog_v3") return new Response("Not found", {status:404});
+    if (/^\/__rafcell_internal_catalog_v\d+(?:\/|$)/.test(url.pathname)) return new Response("Not found", {status:404});
     if (url.pathname === "/api/charge-quote") return handleChargeQuote(request, env);
     if (url.pathname === "/api/charge-review") return handleChargeQuote(request, env, true);
     if (["/api/screen-quote", "/api/screen-review", "/api/battery-quote", "/api/battery-review", "/api/device-search"].includes(url.pathname)) {
