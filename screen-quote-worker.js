@@ -65,7 +65,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v5-priority'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v6-aligned'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -1232,7 +1232,14 @@ export async function publicScreenOption(brand, model, option) {
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
-  return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId,...(option.pending?{pending:true}:{})};
+  return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId,
+    ...(option.pending?{pending:true}:{}),
+    ...(option.versionUnconfirmed?{versionUnconfirmed:true}:{}),
+    ...(option.referenceOnly?{referenceOnly:true}:{}),
+    ...(Number.isFinite(option.referencePrice)?{referencePrice:option.referencePrice}:{}),
+    ...(option.referenceRange?{referenceRange:option.referenceRange}:{}),
+    ...(option.serviceRange?{serviceRange:option.serviceRange}:{}),
+    ...(Number.isFinite(option.startingPrice)?{startingPrice:option.startingPrice}:{})};
 }
 // A short-lived server-side snapshot keeps both views on the same catalog.
 // It is never returned directly to an unauthenticated request.
