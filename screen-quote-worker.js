@@ -680,7 +680,7 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
   const codes=[...new Set(device.codes.map(hardwareStem).filter(Boolean))].slice(0,3);
   const marketUrl=MARKET+'troca-de-tela-'+slugFor(brand,model);
   const up=admin&&!catalogOnly?upMarket(brand,model,device.codes,'tela'):null;
-  const mercado=admin?mercadoSupplier(env,'screen',brand,model,device.codes,context.rows):null;
+  const zakkaPromise=zakkaSupplier('screen',brand,model,device.codes,context.rows);
   const [suppliers,market]=await Promise.all([
     Promise.allSettled([...new Set([search,...codes])].map(term=>supplierPage(brand,term))),
     publicPage(marketUrl).then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
@@ -726,10 +726,17 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
     const reference=matchingReference(item.tier,offers);
     return {reference,price:suggestedPrice(item.cost,matchingScreenPrice(item,offers))??suggestedPrice(item.cost)};
   },admin,admin);
+  for(const item of await zakkaPromise) {
+    const reference=matchingReference(item.tier,offers);
+    const estimate=suggestedPrice(item.cost,matchingScreenPrice(item,offers))??suggestedPrice(item.cost);
+    options.push({...item,reference,price:item.versionUnconfirmed?null:estimate,
+      ...(item.versionUnconfirmed&&Number.isFinite(estimate)?{referencePrice:estimate}:{})});
+  }
+  const mercado=admin&&!options.some(quoteReady)?mercadoSupplier(env,'screen',brand,model,device.codes,context.rows):null;
   const marketSummary=admin&&!catalogOnly?await screenBatteryMarketSummary(await up,offers,marketUrl,
     market.status==='fulfilled',brand,model,'tela'):{};
   if(admin) {
-    const {options:marketplace, ...mercadoLivre}=await mercado;
+    const {options:marketplace, ...mercadoLivre}=mercado?await mercado:{options:[],state:'not-needed'};
     marketSummary.mercadoLivre=mercadoLivre;
     for(const item of marketplace) {
       const reference=matchingReference(item.tier,offers);
@@ -740,6 +747,11 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
     const reason=String(suppliers[0].reason?.message||'network');
     const detail=/^(?:http-\d{3}|timeout|network|blocked)$/.test(reason)?reason:'network';
     return {state:'supplier-unavailable',detail,options:[],...marketSummary};
+  }
+  if(!options.some(quoteReady)&&offers.length) {
+    const referencePrice=Math.min(...offers.map(o=>o.price));
+    options.push({tier:'Referência de serviço',label:'Referência de serviço',referenceOnly:true,
+      referencePrice,price:null,available:false,pending:true,frame:false,source:'Conserto Mania',sourceUrl:marketUrl});
   }
   options.sort(quoteOrder);
   if(!admin) {
@@ -1074,7 +1086,7 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
   const marketUrl=MARKET+'troca-de-bateria-'+slugFor(brand,model);
   const deviceTier=batteryDeviceTier(brand,model);
   const up=admin&&!catalogOnly?upMarket(brand,model,device.codes,'bateria'):null;
-  const mercado=admin?mercadoSupplier(env,'battery',brand,model,device.codes,context.rows):null;
+  const zakkaPromise=zakkaSupplier('battery',brand,model,device.codes,context.rows);
   const [suppliers,market,releaseYear]=await Promise.all([
     Promise.all(terms.map(batteryCatalogRows)),
     publicPage(marketUrl,3000).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})),
@@ -1138,15 +1150,27 @@ async function reviewBattery(env,brand,entered,origin,selectedCode='',admin=fals
     const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
     return {price,reference,...(admin&&price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})};
   },admin);
+  for(const item of await zakkaPromise) {
+    const estimate=suggestedBatteryPrice(item.cost,reference,pricingTier);
+    options.push({...item,reference,price:item.versionUnconfirmed?null:estimate,
+      ...(item.versionUnconfirmed&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
+      ...(!Number.isFinite(estimate)?{referenceRange:batteryEstimateRange(item.cost)}:{})});
+  }
+  const mercado=admin&&!options.some(quoteReady)?mercadoSupplier(env,'battery',brand,model,device.codes,context.rows):null;
   const marketSummary=admin&&!catalogOnly?await screenBatteryMarketSummary(await up,offers,marketUrl,
     market.status==='fulfilled',brand,model,'bateria'):{};
   if(admin) {
-    const {options:marketplace, ...mercadoLivre}=await mercado;
+    const {options:marketplace, ...mercadoLivre}=mercado?await mercado:{options:[],state:'not-needed'};
     marketSummary.mercadoLivre=mercadoLivre;
     for(const item of marketplace) {
       const price=suggestedBatteryPrice(item.cost,reference,pricingTier);
       options.push({...item,reference,price,...(price===null?{referenceRange:batteryEstimateRange(item.cost)}:{})});
     }
+  }
+  if(!options.some(quoteReady)&&offers.length) {
+    options.push({tier:'Referência de serviço',label:'Referência de serviço',referenceOnly:true,
+      referencePrice:Math.min(...offers.map(o=>o.price)),price:null,available:false,pending:true,
+      frame:false,source:'Conserto Mania',sourceUrl:marketUrl});
   }
   if(!options.length&&!rows.size)return {state:suppliers.some(Boolean)?'no-verified-options':'supplier-unavailable',
     batteryAddon,options:[],...marketSummary};
@@ -1606,7 +1630,7 @@ async function chargeCatalog(env,brand,entered,origin) {
       'PLACA CARGA '+stem,'SUBPLACA '+stem,'CONECTOR CARGA '+stem,
       ...codes.flatMap(code=>['PLACA CARGA '+code,'CONECTOR CARGA '+code])])];
     const up=admin?upMarket(brand,model,deviceCodes,'carga'):null;
-    const mercado=mercadoSupplier(env,'charge',brand,model,deviceCodes,context.rows);
+    const zakkaPromise=zakkaSupplier('charge',brand,model,deviceCodes,context.rows);
     const [suppliers,market]=await Promise.all([
       Promise.allSettled(terms.map(term=>supplierPage(brand,term))),
       brand==='apple'?Promise.resolve({state:'no-match',offer:null}):originalChargeMarket(env,brand,model,deviceCodes,context.rows)
@@ -1725,10 +1749,23 @@ async function chargeCatalog(env,brand,entered,origin) {
         label:(key==='subplaca-original'?'Com subplaca original informada':'Com subplaca paralela')+(mark?' · marcação '+mark:''),
         price,available:true,frame:false,pending:!Number.isFinite(price),...(mark?{marking:mark}:{})});
     }
+    for(const item of await zakkaPromise) {
+      const port=hint||explicitChargePort(item.description),direct=item.kind==='conector';
+      const estimate=direct?chargePrice(item.cost,tier,port):chargeBoardPrice(item.cost,tier,port);
+      const mark=direct?null:chargeBoardMark(item.description,brand,model);
+      const label=direct?'Troca do conector mantendo a subplaca':
+        item.kind==='subplaca-original'?'Com subplaca original informada':'Com subplaca paralela';
+      options.push({...item,label:label+(mark?' · marcação '+mark:''),price:item.versionUnconfirmed?null:estimate,
+        ...(item.versionUnconfirmed&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
+        pending:item.versionUnconfirmed||!Number.isFinite(estimate),...(mark?{marking:mark}:{})});
+    }
+    const missingKinds=new Set(chargeKinds.filter(kind=>!options.some(o=>o.kind===kind&&quoteReady(o))));
+    const mercado=missingKinds.size?mercadoSupplier(env,'charge',brand,model,deviceCodes,context.rows):null;
     const marketSummary=admin?serviceMarketSummary(await up):{};
     let marketplaceCount=0;
     {
-      const {options:marketplace, ...mercadoLivre}=await mercado;
+      const {options:allMarketplace, ...mercadoLivre}=mercado?await mercado:{options:[],state:'not-needed'};
+      const marketplace=allMarketplace.filter(item=>missingKinds.has(item.kind));
       if(admin)marketSummary.mercadoLivre=mercadoLivre;
       for(const item of marketplace) {
         const port=hint||explicitChargePort(item.description);
@@ -1859,6 +1896,71 @@ function confirmedX3Battery(product,url,brand,model) {
     return fit?.brand===brand&&fit.models.has(baseModel(model));
   });
 }
+// O catálogo público da Zakka usa a API de leitura do WooCommerce.
+// Preço de varejo por unidade. Frete e procedência precisam ser confirmados com a loja.
+export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
+  if(!item||item.type!=='simple'||!item.is_in_stock||!item.is_purchasable||item.has_options)return null;
+  const title=String(item.name||''), d=norm(title), p=item.prices||{};
+  const minor=Number(p.currency_minor_unit), raw=String(p.price||'');
+  if(p.currency_code!=='BRL'||!/^\d+$/.test(raw)||!Number.isInteger(minor)||minor<0||minor>3)return null;
+  const cost=Number(raw)/10**minor;
+  if(!Number.isFinite(cost)||cost<=0||cost>=10000||/\b(?:USAD[AO]|RETIRAD[AO]|SUCATA|RECONDICIONAD[AO])\b/.test(d))return null;
+  let url;try{url=new URL(item.permalink);}catch{return null;}
+  if(url.origin!=='https://zakkacell.com'||!/^\/produto\/[a-z0-9-]+\/$/.test(url.pathname))return null;
+  const categoryBrand=(item.categories||[]).some(c=>{
+    const name=norm(c.name||'');
+    return brand==='apple'?name==='APPLE':BRANDS[brand]?.[1].test(name);
+  });
+  const otherBrand=Object.entries(BRANDS).some(([key,[,pattern]])=>key!==brand&&pattern.test(d));
+  if(otherBrand||(!BRANDS[brand]?.[1].test(d)&&!categoryBrand))return null;
+  const description=BRANDS[brand]?.[1].test(d)?d:(brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase())+' '+d;
+  const part=classifyX3Part(kind,description);
+  if(!part)return null;
+  const target=networkModel(model)?.[2],networks=[...new Set(d.match(/\b(?:4G|5G)\b/g)||[])];
+  if(target&&networks.length&&!networks.includes(target))return null;
+  let match;
+  if(brand==='apple') {
+    if(!matchesModel(description,model,codes,true))return null;
+    match={unconfirmed:false,shared:sharedModels(description,model)};
+  } else {
+    const isPart=kind==='screen'?isScreenPart:kind==='battery'?isBatteryPart:
+      part.kind==='conector'?isLooseChargeConnector:isChargeBoard;
+    match=matchBattery(kind==='charge'?chargeModelDescription(description):description,brand,model,codes,rows,isPart);
+    if(!match)return null;
+    const version=supplierMatch(brand,model,description,codes);
+    if(version.conflicting)return null;
+    match.unconfirmed=match.unconfirmed||version.unconfirmed;
+  }
+  let imageUrl;
+  try{const image=new URL(item.images?.[0]?.src);
+    if(image.origin==='https://zakkacell.com'&&image.pathname.startsWith('/wp-content/uploads/'))imageUrl=image.href;
+  }catch{}
+  return {...part,cost,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
+    sourceUrl:url.origin+url.pathname,versionUnconfirmed:!!match.unconfirmed,shared:!!match.shared,
+    frame:kind==='screen'&&hasScreenFrame(d),...(imageUrl?{imageUrl}:{})};
+}
+async function zakkaSupplier(kind,brand,model,codes,rows) {
+  const stem=networkStem(model)||baseModel(model);
+  const partTerm=kind==='screen'?'FRONTAL':kind==='battery'?'BATERIA':'CARGA';
+  const terms=[...new Set([stem,partTerm+' '+stem,...codes.map(hardwareStem).filter(Boolean).slice(0,2)])];
+  const signal=AbortSignal.timeout(8500);
+  const results=await Promise.allSettled(terms.map(async term=>{
+    const url=new URL('https://zakkacell.com/wp-json/wc/store/v1/products');
+    url.search=new URLSearchParams({search:term,per_page:'50'});
+    const get=async()=>JSON.parse(await readLimited(await fetch(url.href,{redirect:'error',cache:'no-store',signal,
+      headers:{Accept:'application/json'}}),1200000));
+    const first=await get();
+    if(!Array.isArray(first)||first.length<50)return first;
+    url.searchParams.set('page','2');
+    try{const second=await get();return first.concat(Array.isArray(second)?second:[]);}catch{return first;}
+  }));
+  const items=results.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value)?r.value:[]);
+  return [...new Map(items.map(item=>[item.id,item])).values()]
+    .map(item=>zakkaProduct(item,kind,brand,model,codes,rows)).filter(Boolean)
+    .sort((a,b)=>Number(a.versionUnconfirmed)-Number(b.versionUnconfirmed)||a.cost-b.cost)
+    .slice(0,15);
+}
+
 async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnologies=false) {
   if(!wanted.size)return [];
   const label=brand==='apple'?'':brand==='motorola'?'Moto':
