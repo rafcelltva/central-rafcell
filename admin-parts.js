@@ -150,7 +150,7 @@
   const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
   const status = text => result.append(el('p', text, 'ap-status'));
   const supplierGroups = [
-    ['Maxcell', 'maxcell'], ['X3 Distribuidora', 'x3'], ['Zakka Cell', 'zakka'], ['Mercado Livre', 'mercado']
+    ['Maxcell', 'maxcell'], ['Zakka Cell', 'zakka'], ['X3 Distribuidora', 'x3'], ['Mercado Livre', 'mercado']
   ];
   const destination = 'Taiúva · 14720-190';
   function sourceLink(url, label) {
