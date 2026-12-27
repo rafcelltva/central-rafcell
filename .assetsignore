@@ -16,3 +16,4 @@ scripts/test-battery-quote.mjs
 zakka-catalog.json
 scripts/refresh-zakka-catalog.mjs
 .github/
+tests/screen-options.test.mjs

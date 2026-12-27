@@ -2,6 +2,7 @@ import zakkaCatalog from './zakka-catalog.json' with {type:'json'};
 import "./apple-device-search.js";
 // Server-side only. Supplier prices and margin calculations never go to public responses.
 const SUPPLIER = 'https://consultaestoque.app.br/pesquisabebedouro';
+const BARRETOS = 'https://consultaestoque.app.br/pesquisabarretos';
 const MARKET = 'https://www.consertomania.com.br/conserto-delivery/precos/';
 const BRANDS = {
   samsung: ['samsung', /\b(SAMSUNG|SAMS|SAM|GALAXY)\b/],
@@ -66,7 +67,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v13-frame-comparison'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v14-screen-colors'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -86,8 +87,8 @@ async function publicPage(url,timeout=6500,limit=1500000) {
   if(/(?:cf-chl-|challenge-platform|captcha|access denied)/i.test(html))throw Error('blocked');
   return html;
 }
-async function supplierPage(brand,term) {
-  const url=new URL(SUPPLIER);url.searchParams.set('pesquisa',term);
+async function supplierPage(brand,term,endpoint=SUPPLIER) {
+  const url=new URL(endpoint);url.searchParams.set('pesquisa',term);
   try{return await publicPage(url);}catch(error){
     if(error?.message!=='too large')throw error;
     const prefix=brand==='motorola'?'MOTO':brand==='samsung'?'SAMSUNG':brand==='apple'?'IPHONE':BRANDS[brand][0].toUpperCase();
@@ -635,35 +636,71 @@ export function comparePartSources(a,b) {
   return (cost(a)-cost(b))||supplierPriority(a.source)-supplierPriority(b.source)||
     Number(!!a.shared)-Number(!!b.shared)||Number(!!b.frame)-Number(!!a.frame)||cost(a)-cost(b)||0;
 }
-// Uma opção por linha, tecnologia e montagem. A procedência declarada como
-// nacional permanece separada quando a originalidade ainda precisa de confirmação.
-export function customerScreenChoices(options,brand,model) {
-  const factory=factoryScreenFor(brand,model), chosen=new Map();
-  const usable=o=>quoteReady(o)&&!o.pending&&!o.marking;
-  const cheaper=(a,b)=>Number(usable(b))-Number(usable(a))||
-    Number(!!a.versionUnconfirmed)-Number(!!b.versionUnconfirmed)||
-    ((Number.isFinite(a.cost)?a.cost:Infinity)-(Number.isFinite(b.cost)?b.cost:Infinity))||
-    ((a.price??Infinity)-(b.price??Infinity))||comparePartSources(a,b);
-  const candidates=options.map(o=>({o,tech:advertisedScreen(o.description||o.label||''),frame:screenFrameStatus(o)}))
-    .filter(({o,tech})=>!tech?.conflicting&&!(o.tier==='Original informada'&&factory&&tech&&tech.family!==factory.family));
-  const baseKey=({o,frame})=>[o.tier,frame,!!o.referenceOnly].join('|');
-  const families=new Map(),originals=new Set();
-  for(const item of candidates) {
-    const {o,tech}=item,key=baseKey(item);
-    if(tech?.family) {
-      if(!families.has(key))families.set(key,new Set());
-      families.get(key).add(tech.family);
+// Apenas cores normalizadas podem sair no orçamento. Os rótulos livres e os
+// códigos de catálogo ficam no painel, inclusive quando várias cores têm o mesmo preço.
+const colorAliases={
+  PRETO:'Preto',PRETA:'Preto',BLACK:'Preto',BRANCO:'Branco',BRANCA:'Branco',WHITE:'Branco',
+  PRATA:'Prata',SILVER:'Prata',DOURADO:'Dourado',DOURADA:'Dourado',GOLD:'Dourado',
+  AZUL:'Azul',BLUE:'Azul','AZUL CLARO':'Azul claro','AZUL ESCURO':'Azul escuro',
+  'AZUL MARINHO':'Azul marinho','AZUL CELESTE':'Azul celeste',VERDE:'Verde',GREEN:'Verde',
+  'VERDE CLARO':'Verde claro','VERDE ESCURO':'Verde escuro','VERDE MENTA':'Verde menta',
+  ROXO:'Roxo',ROXA:'Roxo',PURPLE:'Roxo',LILAS:'Lilás',LAVANDA:'Lavanda',VIOLETA:'Violeta',
+  ROSA:'Rosa',PINK:'Rosa',ROSE:'Rosé',VERMELHO:'Vermelho',VERMELHA:'Vermelho',RED:'Vermelho',
+  AMARELO:'Amarelo',AMARELA:'Amarelo',YELLOW:'Amarelo',CINZA:'Cinza',GRAFITE:'Grafite',
+  CREME:'Creme',BEGE:'Bege',LARANJA:'Laranja',BORDO:'Bordô',TITANIO:'Titânio',CORAL:'Coral'
+};
+const colorWord=new RegExp('\\b('+Object.keys(colorAliases).sort((a,b)=>b.length-a.length).join('|')+')\\b','g');
+export function screenColors(o) {
+  const labels=(o.supplierVariants||[]).map(v=>norm(v).replace(/^CORES? |^COR /,''));
+  const names=labels.length?labels:(norm(o.description||'').match(colorWord)||[]);
+  if(!labels.length&&new Set(names).size>1)return [];
+  return [...new Set(names.map(name=>colorAliases[name]).filter(Boolean))];
+}
+const screenLines=['Original','Super Premium','Premium','Econômica'];
+const screenLine=o=>o.tier==='Original informada'?'Original':o.tier==='Compatível'?'Econômica':o.tier;
+const nationalOnly=o=>!!o.label?.startsWith('Nacional informada');
+const screenOrder=(a,b)=>Number(a.remoteOnly===true)-Number(b.remoteOnly===true)||
+  comparePartSources(a,b)||a.price-b.price||String(a.code||'').localeCompare(String(b.code||''));
+const screenReady=o=>quoteReady(o)&&o.price>0&&!o.pending&&!o.marking&&!o.referenceOnly;
+export function screenGroups(options,brand,model,partnersOnly=false) {
+  const factory=factoryScreenFor(brand,model), groups=new Map();
+  options.forEach((o,index)=>{
+    if(!screenReady(o)||!screenLines.includes(screenLine(o)))return;
+    if(partnersOnly&&!['Zakka Cell','X3 Distribuidora'].includes(o.source))return;
+    const tech=advertisedScreen(o.description||o.label||'');
+    if(tech?.conflicting||o.tier==='Original informada'&&factory&&tech&&tech.family!==factory.family)return;
+    const line=screenLine(o),frameStatus=screenFrameStatus(o);
+    const size=screenCharacteristics(o.description||'',o.frame).variant||'';
+    const technology=tech?.family||'';
+    if(!groups.has(line))groups.set(line,[]);
+    const colors=screenColors(o);
+    for(const color of colors.length?colors:[''])
+      groups.get(line).push({index,color,frameStatus,technology,size});
+  });
+  return screenLines.filter(line=>groups.has(line)).map(line=>{
+    const pool=groups.get(line), best=new Map();
+    const order=(a,b)=>screenOrder(options[a.index],options[b.index])||
+      Number(b.frameStatus==='with')-Number(a.frameStatus==='with')||a.color.localeCompare(b.color,'pt-BR');
+    for(const v of pool) {
+      const o=options[v.index];
+      // Não misture montagens, tamanhos ou tecnologias. A linha nacional sem
+      // indicação de originalidade não substitui uma original da mesma montagem.
+      const same=pool.filter(x=>x.frameStatus===v.frameStatus&&x.size===v.size);
+      if(nationalOnly(o)&&same.some(x=>!nationalOnly(options[x.index])))continue;
+      const key=[v.frameStatus,v.size,v.technology,v.color].join('|');
+      const prev=best.get(key);
+      if(!prev||order(v,prev)<0)best.set(key,v);
     }
-    if(usable(o)&&o.tier==='Original informada'&&!o.label?.startsWith('Nacional informada'))originals.add(key);
-  }
-  for(const item of candidates) {
-    const {o,tech}=item,base=baseKey(item),known=families.get(base);
-    if(o.label?.startsWith('Nacional informada')&&originals.has(base))continue;
-    const family=tech?.family||(known?.size===1?[...known][0]:'unknown');
-    const key=[base,family].join('|'),old=chosen.get(key);
-    if(!old||cheaper(o,old)<0)chosen.set(key,o);
-  }
-  return [...chosen.values()];
+    const variants=[...best.values()].sort(order);
+    // Um item de cor desconhecida não comprova estoque de nenhuma cor.
+    // Se não oferece economia nem outra montagem, basta exibir as cores conhecidas.
+    const visible=variants.filter(v=>v.color||!variants.some(x=>x.color&&x.frameStatus===v.frameStatus&&
+      x.size===v.size&&x.technology===v.technology&&screenOrder(options[x.index],options[v.index])<=0));
+    return {line,variants:visible};
+  }).filter(g=>g.variants.length);
+}
+export function customerScreenChoices(options,brand,model) {
+  return screenGroups(options,brand,model).map(g=>options[g.variants[0].index]);
 }
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
@@ -671,18 +708,19 @@ export function assessAdminParts(options,kind,brand,model) {
     kind==='battery'?batteryTiers:['Conector','Original informada','Paralela'];
   const grade=option=>tiers.includes(option.tier)?tiers.indexOf(option.tier):tiers.length;
   const canRecommend=option=>quoteReady(option)&&!option.pending&&!option.marking;
-  const order=(a,b)=>grade(a)-grade(b)||comparePartSources(a,b);
+  const order=(a,b)=>grade(a)-grade(b)||(kind==='screen'?screenOrder(a,b):comparePartSources(a,b));
   const assessed=options.map(option=>{
     const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
     if(kind!=='screen')return {...option,qualityPriority};
     const part=advertisedScreen(option.description||option.label||'');
-    return {...option,qualityPriority,frameStatus:screenFrameStatus(option),screenTechnology:part?.label||null,
+    return {...option,qualityPriority,colors:screenColors(option),frameStatus:screenFrameStatus(option),
+      size:screenCharacteristics(option.description||'',option.frame).variant||'',technology:part?.family||'',screenTechnology:part?.label||null,
       technologyFit:part?.conflicting?'conflicting':!part||!factoryScreen?'unknown':
         part.family===factoryScreen.family?'same':'different'};
   });
   const choose=pool=>pool.filter(canRecommend).sort(order)[0];
   const best=kind==='charge'?null:choose(kind==='screen'?assessed.filter(option=>
-    option.technologyFit==='same'||option.technologyFit==='unknown'):assessed);
+    option.technologyFit==='same'||option.technologyFit==='unknown'&&option.tier==='Original informada'):assessed);
   const connector=kind==='charge'?choose(assessed.filter(option=>option.kind==='conector')):null;
   const board=kind==='charge'?choose(assessed.filter(option=>option.kind?.startsWith('subplaca-'))):null;
   for(const option of assessed) {
@@ -690,13 +728,16 @@ export function assessAdminParts(options,kind,brand,model) {
     else if(option===connector)option.recommendation='connector';
     else if(option===board)option.recommendation='board';
     else if(canRecommend(option)&&(kind!=='screen'||option.technologyFit==='same'||
-      option.technologyFit==='different'&&option.tier!=='Original informada'||
+      option.technologyFit==='different'&&(option.tier!=='Original informada'||nationalOnly(option))||
       option.technologyFit==='unknown'&&option.tier==='Original informada'))option.recommendation='alternative';
     else option.recommendation='review';
   }
   if(kind==='screen') {
-    const visible=new Set(customerScreenChoices(assessed,brand,model));
-    for(const option of assessed)option.customerVisible=visible.has(option);
+    const selections=screenGroups(assessed,brand,model);
+    const visible=new Set(selections.flatMap(g=>g.variants.map(v=>v.index)));
+    assessed.forEach((o,i)=>{o.customerVisible=visible.has(i);});
+    return {options:assessed,screenGroups:selections,partnerGroups:screenGroups(assessed,brand,model,true),
+      partGuide:{factoryScreen,hasBest:!!best}};
   }
   return {options:assessed,partGuide:{factoryScreen,hasBest:!!best}};
 }
@@ -727,10 +768,53 @@ async function addMaxBranchStock(rows, classify, tiers) {
   }
   await Promise.all(candidates.map(async row=>{row.branches=await supplierBranchStock(row);}));
 }
+// A consulta direta da filial prevalece sobre o detalhe. Depósito e Barretos
+// são o mesmo estoque. Nunca somar os dois saldos.
+const maxCity=city=>['DEPOSITO','BARRETOS'].includes(norm(city))?'Barretos':
+  norm(city)==='BEBEDOURO'?'Bebedouro':city.trim();
+export function maxScreenRows(results) {
+  const byCode=new Map();
+  for(const {city:rawCity,html} of results)for(const row of parseRows(html,true)) {
+    const city=maxCity(rawCity);
+    const key=row.code+'|'+row.description;
+    if(!byCode.has(key))byCode.set(key,{...row,locations:[]});
+    const entry=byCode.get(key);
+    entry.stockPath ||= row.stockPath;
+    if(!entry.locations.some(x=>x.city===city))
+      entry.locations.push({city,quantity:row.stock,cost:row.cost});
+  }
+  return [...byCode.values()];
+}
+const nearMax=city=>['BEBEDOURO','BARRETOS'].includes(norm(city));
+export async function loadMaxScreenStock(rows) {
+  const lookup=new Map();
+  for(const row of [...rows].sort((a,b)=>Number(a.version.unconfirmed)-Number(b.version.unconfirmed)||
+    Number(a.locations.some(x=>x.quantity>0))-Number(b.locations.some(x=>x.quantity>0))||a.cost-b.cost)) {
+    if(row.stockPath&&!lookup.has(row.code)&&lookup.size<12)
+      lookup.set(row.code,supplierLocations(row));
+  }
+  await Promise.all(rows.map(async row=>{
+    const extra=await lookup.get(row.code);
+    row.otherStockChecked=!!extra?.length;
+    for(const location of (extra||[]).map(x=>({...x,city:maxCity(x.city)}))) {
+      if(!row.locations.some(x=>norm(x.city)===norm(location.city)))
+        row.locations.push({...location,cost:row.cost});
+    }
+    const rank=city=>norm(city)==='BEBEDOURO'?0:norm(city)==='BARRETOS'?1:2;
+    row.locations.sort((a,b)=>rank(a.city)-rank(b.city)||a.city.localeCompare(b.city,'pt-BR'));
+    const stockedHere=row.locations.filter(x=>x.quantity>0);
+    const preferred=stockedHere.filter(x=>nearMax(x.city));
+    row.stock=stockedHere.reduce((sum,x)=>sum+x.quantity,0);
+    row.branches=stockedHere.map(x=>x.city);
+    row.remoteOnly=!!row.stock&&!preferred.length;
+    const best=(preferred.length?preferred:stockedHere).slice().sort((a,b)=>a.cost-b.cost)[0];
+    if(best){row.cost=best.cost;row.selectedCity=best.city;}
+  }));
+}
 function mergeSupplierQuotes(options,fallback,priceFor,admin,keepScreenTechnologies=false) {
   const tiers=new Set();
   for(const item of fallback) {
-    const key=keepScreenTechnologies?item.key+'|'+(advertisedScreen(item.description)?.family||'unknown')+'|'+screenFrameStatus(item):item.key;
+    const key=keepScreenTechnologies?item.sourceUrl||item.code:item.key;
     if(tiers.has(key))continue;
     const financials=priceFor(item);
     if(!admin&&!Number.isFinite(financials.price))continue;
@@ -752,10 +836,12 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
   const up=admin&&!catalogOnly?upMarket(brand,model,device.codes,'tela'):null;
   const zakkaPromise=zakkaSupplier('screen',brand,model,device.codes,context.rows);
   const [suppliers,market]=await Promise.all([
-    Promise.allSettled([...new Set([search,...codes])].map(term=>supplierPage(brand,term))),
+    Promise.allSettled([...new Set([search,...codes])].flatMap(term=>
+      [['Bebedouro',SUPPLIER],['Barretos',BARRETOS]].map(async ([city,endpoint])=>
+        ({city,html:await supplierPage(brand,term,endpoint)})))),
     publicPage(marketUrl).then(value=>({status:'fulfilled',value}),reason=>({status:'rejected',reason}))
   ]);
-  const rows=[...new Map(suppliers.flatMap(result=>result.status==='fulfilled'?parseRows(result.value,true):[]).map(row=>[row.code,row])).values()];
+  const rows=maxScreenRows(suppliers.filter(r=>r.status==='fulfilled').map(r=>r.value));
   const offers=market.status==='fulfilled'?parseMarket(market.value,brand,model):[];
   const matches=rows.map(r=>({...r,source:'Maxcell',version:supplierMatch(brand,model,r.description,device.codes),shared:sharedModels(r.description,base)}))
     .filter(r=>{
@@ -767,19 +853,15 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
   const wanted=new Set(screenTiers.filter(tier=>admin||!matches.some(row=>
     tierFor(row)===tier&&row.stock>0&&!row.version.unconfirmed)));
   const fallbackPromise=x3Fallback('screen',brand,model,device.codes,context.rows,wanted,admin);
-  await addMaxBranchStock(matches,tierFor,screenTiers);
+  await loadMaxScreenStock(matches);
   const options=[];
   for(const tier of screenTiers) {
     const group=matches.filter(r=>tierFor(r)===tier).sort((a,b)=>supplierRowOrder(a,b)||
       Number(/\bFRONTAL\b/.test(b.description))-Number(/\bFRONTAL\b/.test(a.description))||
       Number(variantFor(b)==='Premium OLED')-Number(variantFor(a)==='Premium OLED')||
       Number(hasScreenFrame(b.description))-Number(hasScreenFrame(a.description))||a.cost-b.cost);
-    const variants=new Set();
     for(const row of group) {
       const variant=variantFor(row);
-      const optionKey=variant+'|'+(advertisedScreen(row.description)?.family||'unknown')+'|'+screenFrameStatus(row)+(maxNationalScreen(row)?'|'+row.code:'');
-      if(variants.has(optionKey))continue;
-      variants.add(optionKey);
       const reference=matchingReference(tier,offers);
       const equivalent=matchingScreenPrice({tier,description:row.description,versionUnconfirmed:row.version.unconfirmed},offers);
       const estimate=suggestedPrice(row.cost,equivalent)??suggestedPrice(row.cost);
@@ -788,7 +870,8 @@ async function review(env, brand, entered, origin, admin, catalogOnly=false) {
       options.push({tier,...(label!==tier?{label}:{}),price,available:stocked(row),frame:hasScreenFrame(row.description),
         shared:row.version.unconfirmed||row.version.shared||row.shared,versionUnconfirmed:row.version.unconfirmed,
         ...(admin&&price===null&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
-        cost:row.cost,reference,code:row.code,description:row.description,source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl});
+        cost:row.cost,reference,code:row.code,description:row.description,source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl,
+        locations:row.locations,remoteOnly:row.remoteOnly,selectedCity:row.selectedCity,otherStockChecked:row.otherStockChecked});
     }
   }
   const fallback=await fallbackPromise;
@@ -1283,16 +1366,17 @@ async function adminAuthorization(env, token, origin) {
   } catch { return 'unavailable'; }
 }
 // A referência pública muda se a peça, o custo ou a estimativa mudar.
-export async function publicScreenOption(brand, model, option) {
+export async function publicScreenOption(brand, model, option, variant=null) {
   const {tier,label,price,available,frame,shared}=option;
   const confirmed=option.pending===true||(!option.versionUnconfirmed&&Number.isFinite(price)&&price>0);
   let quoteId=null;
   if(confirmed){
-    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[]),...(option.referenceRange?[option.referenceRange]:[]),...(option.serviceRange?[option.serviceRange]:[])]));
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(variant?[variant.color,variant.frameStatus,variant.size,variant.technology]:[]),...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[]),...(option.referenceRange?[option.referenceRange]:[]),...(option.serviceRange?[option.serviceRange]:[])]));
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
   return {tier,label,price:confirmed?price:null,available,frame,shared,quoteId,
+    ...(variant?{color:variant.color,technology:variant.technology,size:variant.size,frameStatus:variant.frameStatus}:{}),
     ...(isScreenPart(option.description||'')?{frameStatus:screenFrameStatus(option)}:{}),
     ...(option.pending?{pending:true}:{}),
     ...(option.versionUnconfirmed?{versionUnconfirmed:true}:{}),
@@ -1302,11 +1386,22 @@ export async function publicScreenOption(brand, model, option) {
     ...(option.serviceRange?{serviceRange:option.serviceRange}:{}),
     ...(Number.isFinite(option.startingPrice)?{startingPrice:option.startingPrice}:{})};
 }
+export async function publicScreenGroups(options,brand,model) {
+  const groups=screenGroups(options,brand,model);
+  if(!groups.length) {
+    const reference=options.find(o=>o.referenceOnly&&Number.isFinite(o.referencePrice));
+    return reference?[await publicScreenOption(brand,model,reference)]:[];
+  }
+  return Promise.all(groups.map(async group=>{
+    const [first,...variants]=await Promise.all(group.variants.map(v=>publicScreenOption(brand,model,options[v.index],v)));
+    return {...first,line:group.line,...(variants.length?{variants}:{})};
+  }));
+}
 // A short-lived server-side snapshot keeps both views on the same catalog.
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v13',origin);
+  const key=new URL('/__rafcell_internal_catalog_v14',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1365,7 +1460,9 @@ export async function handleScreenQuote(request,env) {
       if(!battery)for(const option of options)option.marketSelection=screenMarketSelection(option,result.marketReferences||[]);
       return json({...result,...assessAdminParts(options,battery?'battery':'screen',brand,result.model)});
     }
-    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options:await Promise.all((battery?result.options:customerScreenChoices(result.options,brand,result.model)).map(o=>publicScreenOption(brand,result.model,o)))});
+    const options=battery?await Promise.all(result.options.map(o=>publicScreenOption(brand,result.model,o))):
+      await publicScreenGroups(result.options,brand,result.model);
+    return json({state:result.state,detail:result.detail,marketStatus:result.marketStatus,checkedAt:result.checkedAt,...(battery?{batteryAddon:result.batteryAddon||null}:{}),options});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
 
@@ -1634,18 +1731,22 @@ async function originalChargeMarket(env,brand,model,codes,rows) {
     return {state:group.length?'matched':'no-match',offer:group[0]||null};
   }catch{return {state:'unavailable',offer:null};}
 }
-async function supplierBranchStock(row) {
+async function supplierLocations(row) {
   if(!row.stockPath)return [];
   const url=new URL(row.stockPath,SUPPLIER);
-  if(url.pathname!=='/modalestoque/'+row.code)return [];
+  if(url.origin!==new URL(SUPPLIER).origin||url.pathname!=='/modalestoque/'+row.code)return [];
   try {
     const page=await publicPage(url,2400);
-    const available=[...page.matchAll(/<p\b[^>]*>(.*?)<\/p>/gis)]
+    return [...page.matchAll(/<p\b[^>]*>(.*?)<\/p>/gis)]
       .map(match=>plain(match[1]).match(/^([\p{L} ]+):\s*(\d+)$/u))
-      .filter(match=>match&&Number(match[2])>0&&!/^(?:BEBEDOURO|DEPOSITO)$/.test(norm(match[1])))
-      .map(match=>match[1]);
-    return available.sort((a,b)=>Number(norm(b)==='JABOTICABAL')-Number(norm(a)==='JABOTICABAL')).slice(0,3);
+      .filter(Boolean)
+      .map(match=>({city:match[1].trim(),quantity:Number(match[2])}));
   }catch{return [];}
+}
+async function supplierBranchStock(row) {
+  const available=(await supplierLocations(row)).filter(x=>x.quantity>0&&norm(x.city)!=='BEBEDOURO').map(x=>maxCity(x.city));
+  return [...new Set(available)].sort((a,b)=>Number(b==='Barretos')-Number(a==='Barretos')||
+    Number(norm(b)==='JABOTICABAL')-Number(norm(a)==='JABOTICABAL')).slice(0,3);
 }
 export async function handleChargeQuote(request,env,admin=false) {
   const u=new URL(request.url);
@@ -2108,7 +2209,7 @@ async function x3Fallback(kind,brand,model,codes,rows,wanted,keepScreenTechnolog
     cards.sort((a,b)=>techRank(b.card.title)-techRank(a.card.title));
     const counts=new Map(),selected=[];
     for(const item of cards) {
-      const key=keepScreenTechnologies?item.match.key+'|'+(advertisedScreen(item.card.title)?.family||'unknown')+'|'+screenFrameStatus({description:item.card.title}):item.match.key;
+      const key=keepScreenTechnologies?item.match.key+'|'+(advertisedScreen(item.card.title)?.family||'unknown')+'|'+screenFrameStatus({description:item.card.title})+'|'+screenColors({description:item.card.title}).join(','):item.match.key;
       const n=counts.get(key)||0;
       if(n>=4||selected.length>=12)continue;
       counts.set(key,n+1);selected.push(item);

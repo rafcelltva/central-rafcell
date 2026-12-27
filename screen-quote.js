@@ -63,12 +63,14 @@
     alert('Confira a orientação de backup e apagamento e marque a confirmação para a transferência do flex.');
     panel.querySelector('.battery-flex-warning input')?.focus();return false;
   }
+  const selectionName=o=>screen()&&window.RafcellScreens&&o.frameStatus?
+    [window.RafcellScreens.title(o),o.color].filter(Boolean).join(' · '):o.label||o.tier;
   function summary(){
     el('screenPriceDevice').textContent=el('brand').value+' · '+el('model').value.trim();
     const extra=flexExtra(), suffix=extra?' · transferência do flex + '+money(extra):'';
-    el('screenSelected').textContent=chosen?'Opção escolhida: '+(chosen.label||chosen.tier)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):(extra?'Transferência do flex · adicional estimado '+money(extra):'');
+    el('screenSelected').textContent=chosen?'Opção escolhida: '+selectionName(chosen)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+(chosen.available?'':' · disponibilidade a confirmar'):(extra?'Transferência do flex · adicional estimado '+money(extra):'');
     el('screenContactEstimate').textContent=eligible()&&chosen&&signature===key()?
-      'Estimativa escolhida: '+(chosen.label||chosen.tier)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':extra?'Transferência do flex · adicional estimado '+money(extra)+'.':'';
+      'Estimativa escolhida: '+selectionName(chosen)+' · '+quoteAmount(chosen)+suffix+(chosen.shared?' · compatibilidade a confirmar':'')+' — sujeita à confirmação'+(chosen.available?'':' de disponibilidade')+'.':extra?'Transferência do flex · adicional estimado '+money(extra)+'.':'';
     el('screenContactLink').hidden=!eligible();
   }
   function busy(on){
@@ -93,8 +95,8 @@
   }
   // Referências subjetivas da loja. Não são medições técnicas do fabricante.
   const lineInfo={
-    'Super Premium':{range:'89% a 97%',use:'Prioriza a qualidade de imagem e toque.'},
-    'Premium':{range:'80% a 85%',use:'Pode haver diferenças de brilho, cores e resposta ao toque.'},
+    'Super Premium':{range:'até 95%',use:'Prioriza a qualidade de imagem e toque.'},
+    'Premium':{range:'até 85%',use:'Pode haver diferenças de brilho, cores e resposta ao toque.'},
     'Econômica':{range:'até 75%',use:'Pode ter diferenças maiores de brilho, cores e toque. Indicada para uso temporário ou tentativa de acesso aos dados, conforme avaliação.'}
   };
   const comparison=document.createElement('details');
@@ -163,7 +165,7 @@
   function updateComparison(options=[]) {
     const lines=new Map();
     for(const option of options){
-      const label=option.label||option.tier;
+      const label=window.RafcellScreens?.line(option)||option.label||option.tier;
       if(!lines.has(label))lines.set(label,option.tier);
     }
     comparisonHeading.textContent=lines.size?'Opções para '+el('model').value.trim():'Linhas de tela da Rafcell';
@@ -175,7 +177,7 @@
       const description=document.createElement('dd');
       title.textContent=label;
       description.textContent=tier==='Original informada'
-        ? (label.startsWith('Nacional informada') ? 'O fornecedor informa linha nacional. A Rafcell confirma a procedência e a compatibilidade antes da troca.' : 'Informada como original pelo fornecedor. A Rafcell confirma a procedência e a compatibilidade antes da troca.')
+        ? (label==='Nacional'?'Linha nacional. Confirme a versão para o seu aparelho.':'Preserva as características da tela original do aparelho.')
         : lineInfo[tier]?.use||'Peça de reposição. A Rafcell confirma a tecnologia e as características da tela antes da troca.';
       row.append(title,description);
       comparisonList.append(row);
@@ -188,10 +190,10 @@
     const info=lineInfo[tier];
     const note=document.createElement('small');
     note.style.cssText='display:block;margin-top:5px;padding-top:7px;border-top:1px solid #42678388;line-height:1.45';
-    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional informada pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade.':'Anunciada como original pelo fornecedor. A Rafcell confirmará a procedência e a compatibilidade antes do serviço.'):info
-      ? 'Referência estimada da loja: '+info.range+' da qualidade percebida da original (estimativa subjetiva). '+info.use
+    note.textContent=charge()?(tier==='Original informada'?'A procedência, a compatibilidade e o frete da peça original precisam ser confirmados.':'Subplaca compatível. A equipe confirma a versão e a disponibilidade antes da troca.'):battery()?(tier==='Original informada'?'Linha descrita como original pelo fornecedor. Procedência e compatibilidade serão confirmadas pela equipe.':tier==='Premium'?'Linha identificada como premium pelo fornecedor. Capacidade e compatibilidade precisam ser confirmadas.':'Bateria compatível. Capacidade e procedência serão confirmadas pela equipe.'):tier==='Original informada'?(label?.startsWith('Nacional informada')?'Linha nacional. Confirme a versão para o seu aparelho.':''):info
+      ? info.use+' Qualidade estimada em '+info.range+' da original.'
       : 'A qualidade desta linha precisa ser confirmada pela equipe.';
-    if(screen()&&frameStatus==='without')note.textContent+=' O aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.';
+    if(screen()&&frameStatus==='without')note.textContent+=' A equipe vai avaliar se o aro atual pode ser reaproveitado. Uma troca do aro depende da sua aprovação.';
     return note;
   }
   const canSelectPart=option=>!!option.quoteId&&(option.pending===true||Number.isFinite(option.price)&&option.price>0);
@@ -290,6 +292,47 @@
     note.textContent='Se a subplaca precisar ser trocada, recomendamos a original nova, de procedência confirmada, para preservar as características de fábrica, especialmente em sítios e áreas de sinal fraco. A cobertura depende também da operadora e do local. A troca exige sua aprovação.';
     panel.append(note);summary();
   }
+  function renderScreenLine(group,choices,recommended,same){
+    const view=window.RafcellScreens;
+    const {variants=[],...first}=group;
+    const values=[first,...variants];
+    let current=values.find(o=>same(o,chosen))||first;
+    const section=document.createElement('div'),button=document.createElement('button'),picker=document.createElement('div');
+    section.className='rc-offer';
+    button.type='button';button.className='screen-choice';
+    choices.push(button);
+    section.append(button,picker);
+    panel.append(section);
+    function choose(o) {
+      current=o;chosen={...o};noPreference=false;
+      draw();
+      markSelected(choices,button);alert('');summary();
+    }
+    function draw() {
+      const o=current;
+      button.replaceChildren();
+      button.setAttribute('aria-pressed',String(!!same(o,chosen)));
+      button.setAttribute('aria-label',[view.title(o),o.color,money(o.price)].filter(Boolean).join(' · '));
+      const title=document.createElement('strong'),amount=document.createElement('span');
+      title.className='rc-summary';amount.className='rc-price';
+      amount.textContent=money(o.price);
+      title.append(lineIcon(o.tier),document.createTextNode(view.line(o)),amount);
+      const meta=document.createElement('span');
+      meta.className='rc-spec';
+      meta.textContent=[view.frame(o),view.spec(o),o.shared?'Compatibilidade a confirmar':''].filter(Boolean).join(' · ');
+      button.append(title,meta);
+      if(group===recommended)addRecommendation(button);
+      const badge=document.createElement('span');
+      badge.className='screen-selected-badge';badge.textContent='Selecionada';
+      badge.hidden=!same(o,chosen);button.selectionBadge=badge;button.append(badge);
+      const note=qualityNote(o.tier,o.label,o.frameStatus);
+      note.className='rc-note';
+      if(note.textContent)button.append(note);
+      button.onclick=()=>choose(current);
+      view.controls(picker,values,o,choose);
+    }
+    draw();
+  }
   function render(data) {
     if(charge()){renderCharge(data);return;}
     if(screen())updateComparison(data.options);
@@ -297,7 +340,7 @@
     const heading=document.createElement('h2');heading.textContent=charge()?'Opções de subplaca':battery()?'Opções de bateria':'Opções de tela';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Valores estimados com a troca. Selecione uma opção ou siga sem preferência.';panel.append(intro);
     const same=(a,b)=>a&&b&&a.tier===b.tier&&a.label===b.label&&a.price===b.price&&a.available===b.available&&a.shared===b.shared&&a.frame===b.frame&&a.quoteId===b.quoteId;
-    if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
+    if(chosen&&!data.options.some(o=>same(o,chosen)||o.variants?.some(v=>same(v,chosen))))chosen=null;
     const recommended=recommendedPart(data.options);
     const choices=[];
     function selectedBadge(){
@@ -306,6 +349,9 @@
       badge.setAttribute('aria-hidden','true');badge.hidden=true;return badge;
     }
     for(const o of data.options){
+      if(screen()&&o.line&&window.RafcellScreens&&hasAvailablePrice(o)){
+        renderScreenLine(o,choices,recommended,same);continue;
+      }
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
       const title=document.createElement('strong');
@@ -329,7 +375,7 @@
     }
     addNoPreference(choices,'Sem preferência',!recommended);
     renderFlex(panel);
-    const note=document.createElement('small');note.textContent=charge()?'Valores estimados com a troca. A equipe confirma a causa da falha, a peça e o valor antes do serviço. O frete da peça pode variar.':battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'As porcentagens são referências subjetivas da Rafcell, sem medição padronizada. A qualidade varia conforme a peça. Áudio, microfone e sensores serão testados conforme o modelo, pois a montagem pode afetar componentes próximos à tela. Os valores são estimativas com a troca. Peças sob consulta podem variar conforme o fornecedor. A equipe confirma disponibilidade e valor antes do serviço.';panel.append(note);
+    const note=document.createElement('small');note.textContent=charge()?'Valores estimados com a troca. A equipe confirma a causa da falha, a peça e o valor antes do serviço. O frete da peça pode variar.':battery()?'Os valores incluem a troca e são estimativas. A equipe confirma a peça, a disponibilidade e o valor antes do serviço. No iPhone, avisos sobre a bateria e a leitura de saúde podem variar conforme o modelo e a peça.':'Os percentuais são estimativas da Rafcell. Confirmamos a peça, a cor e o valor antes do serviço. Testamos áudio, microfone e sensores conforme o modelo.';panel.append(note);
     summary();
   }
   async function query() {
@@ -391,7 +437,7 @@
     const hist=historyText();
     if(hist)message+='\n🔋 *Bateria já trocada:* '+hist;
     const health=healthText();if(health)message+='\n🔋 *Saúde informada:* '+health;
-    if(chosen&&signature===key())message+='\n'+(charge()?'🔌':battery()?'🔋':'🖥️')+' *Opção consultada:* '+(chosen.label||chosen.tier)+(screen()?' · '+frameText(chosen):'')+
+    if(chosen&&signature===key())message+='\n'+(charge()?'🔌':battery()?'🔋':'🖥️')+' *Opção consultada:* '+selectionName(chosen)+
       '\n💰 *Estimativa:* '+quoteAmount(chosen)+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+
       (screen()&&chosen.frameStatus==='without'?'\nO aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.':'')+'\nValor sujeito à confirmação da equipe.'
@@ -403,7 +449,7 @@
     const parts=[issue],hist=historyText();
     if(hist)parts.push('Bateria já trocada: '+hist);
     const health=healthText();if(health)parts.push('Saúde informada: '+health);
-    if(chosen&&signature===key())parts.push((charge()?'Cenário do conector: ':battery()?'Opção de bateria: ':'Opção de tela: ')+(chosen.label||chosen.tier)+'; estimativa '+quoteAmount(chosen)+
+    if(chosen&&signature===key())parts.push((charge()?'Cenário do conector: ':battery()?'Opção de bateria: ':'Opção de tela: ')+selectionName(chosen)+'; estimativa '+quoteAmount(chosen)+
       (chosen.shared?'; compatibilidade a confirmar':'')+(chosen.available?'':'; disponibilidade a confirmar'));
     if(flexExtra())parts.push('Transferência do flex: + '+money(flexExtra())+'; backup e apagamento informados');
     return parts.join('\n');

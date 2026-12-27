@@ -77,3 +77,28 @@
 #adminParts .ap-client-quote input[type="checkbox"]{width:1rem;height:1rem;flex:none;margin:2px 0 0;accent-color:#6ecaff}
 #adminParts .ap-client-quote textarea{box-sizing:border-box;width:100%;max-width:100%;padding:10px;border:1px solid #466b88;border-radius:8px;background:#101f30;color:#f2f8ff;font:inherit;resize:vertical}
 #adminParts .ap-client-quote .ap-status{min-height:0}
+#adminParts .ap-supplier-card{margin:9px 0;border-radius:14px;border:1px solid #39607d;background:#102234;overflow-wrap:anywhere;min-width:0}
+#adminParts .ap-supplier-card>summary{padding:14px;cursor:pointer;color:#b8e5ff}
+#adminParts .ap-supplier-card>summary span{margin-left:9px;font-size:.87rem;color:#c2d7e6}
+#adminParts .ap-supplier-card>select{max-width:calc(100% - 24px);width:calc(100% - 24px);font-size:.94rem;margin:0 12px 6px;padding:10px 8px}
+#adminParts .ap-supplier-card>.rc-pickers,#adminParts .ap-stock-detail,#adminParts .ap-parts-codes{padding:0 12px}
+#adminParts .ap-parts-codes{display:flex;gap:5px;flex-wrap:wrap}
+#adminParts .ap-parts-codes button{width:auto;margin:0;font-size:.84rem;padding:9px 10px}
+#adminParts .ap-stock-detail{margin:12px 0}
+#adminParts .ap-stock-detail .ap-primary{font-size:.9rem;padding:9px 12px;width:auto;margin:10px 8px 6px 0}
+#adminParts .ap-stock-detail>a{display:inline-block;font-size:.9rem}
+#adminParts .ap-stock-detail .ap-stock-price{font-weight:700;color:#92d9ff}
+#adminParts .ap-supplier-detail{margin-top:8px;color:#b6d6ed;font-size:.9rem}
+#adminParts .ap-supplier-detail summary{cursor:pointer}
+#adminParts .ap-balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(123px,100%),1fr));gap:6px;margin:9px 0}
+#adminParts .ap-balance{background:#1c3449;display:grid;padding:9px;border-radius:9px;color:#c0d4e7;font-size:.86rem;gap:3px}
+#adminParts .ap-balance[data-stock="yes"]{background:#133c37;color:#adf3d4}
+#adminParts .ap-balance strong{font-size:1rem}
+#adminParts .ap-screen-entry{border-top:1px solid #43617b;padding:9px 0}
+#adminParts .ap-client-quote .ap-screen-entry label{align-items:center;gap:7px;cursor:pointer;padding:3px 0 6px}
+#adminParts .ap-screen-entry .ap-price{margin-left:auto;white-space:nowrap;font-size:1.08rem}
+#adminParts .ap-screen-entry:has(input:not(:checked)) .ap-price{color:#b0bfd0}
+#adminParts .ap-line-source{font-size:.86rem;line-height:1.55;color:#c6d9e9;overflow-wrap:anywhere}
+#adminParts .ap-supplier-card:focus-within{border-color:#70bfff}
+#adminParts .ap-supplier-card .ap-cost-note{font-size:.88rem;margin:0 12px 10px;color:#c2d7e6}
+#adminParts .ap-screen-entry button.ap-all-colors{margin:3px 0 1px;padding:6px 10px;width:auto;font-size:.82rem}

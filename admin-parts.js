@@ -202,7 +202,7 @@
       exact.find(item => !item.quality) || exact[0] ||
       candidates.find(item => item.quality === option.tier) || candidates[0];
   }
-  function renderMercadoSearch(data, service, device) {
+  function renderMercadoSearch(data, service, device, target=result) {
     const marketplace = data.mercadoLivre;
     if (marketplace?.state === 'not-needed') return;
     const terms = {screen:['tela'],battery:['bateria'],charge:['subplaca carga','conector carga']};
@@ -226,7 +226,7 @@
         'A busca automática está indisponível nesta consulta.';
       box.append(el('small', message + ' No anúncio, use o CEP 14720-190.'));
     }
-    result.append(box);
+    target.append(box);
   }
   function shippingRateText(rate) {
     let delivery = '';
@@ -504,7 +504,7 @@
   }
 
   function clientScreenQuality(option, highestSuperPremium) {
-    if (option.label?.startsWith('Nacional informada')) return 'Linha nacional informada · procedência a confirmar';
+    if (option.label?.startsWith('Nacional informada')) return 'Linha nacional';
     if (option.tier === 'Original informada') return 'Padrão original · referência de 100%';
     if (option.tier === 'Super Premium')
       return option.price === highestSuperPremium ? 'Qualidade estimada · até 95%' : 'Qualidade estimada · até 90%';
@@ -530,6 +530,11 @@
     }));
   }
 
+  function messageDot(color) {
+    if(!color)return '';
+    const marks={'Preto':'⚫','Branco':'⚪','Azul':'🔵','Verde':'🟢','Roxo':'🟣','Vermelho':'🔴','Laranja':'🟠','Amarelo':'🟡'};
+    return ' '+(marks[color]||'◉ '+color);
+  }
   function clientOfferNotes(group, offer) {
     return [offer.name !== group.name ? offer.name : '', offer.quality, offer.details, offer.arrival].filter(Boolean);
   }
@@ -614,7 +619,7 @@
     const rows = groups.map((group, index) => {
       const names = wrap((index + 1) + 'ª opção · ' + group.name, 32, '700', 796);
       const offers = group.offers.map(item => ({
-        price:item.price,
+        price:item.price,colors:item.colors,
         notes:clientOfferNotes(group, item).flatMap(note => wrap(note, 25, '500', 796))
       }));
       return {names, offers, height:30 + names.length * 39 +
@@ -669,6 +674,15 @@
       let next = top + 46 + row.names.length * 39;
       for (const offer of row.offers) {
         paint(offer.price, 82, next, 39, '#9cdeff', '700');
+        if(offer.colors?.length){
+          const start=118+ctx.measureText(offer.price).width;
+          const gap=Math.min(39,(865-start)/offer.colors.length);
+          offer.colors.forEach((color,i)=>{
+            ctx.beginPath();ctx.arc(start+i*gap,next-14,Math.min(14,gap*.42),0,Math.PI*2);
+            ctx.fillStyle=visuals.palette[color];ctx.fill();
+            ctx.strokeStyle='#cde6f7';ctx.lineWidth=2;ctx.stroke();
+          });
+        }
         next += 35;
         for (const note of offer.notes) {
           paint(note, 82, next, 25, '#ccdfef');
@@ -689,6 +703,183 @@
     return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   }
 
+  const visuals=window.RafcellScreens;
+  const displayGrade=o=>o.tier==='Original informada'?'Original':o.tier==='Compatível'?'Econômica':o.tier;
+  const withVariant=(o,v,line)=>({...o,...v,line});
+  const adminChoices=(groups,rows)=>groups.map(g=>g.variants.map(v=>withVariant(rows[v.index],v,g.line)));
+  const validScreen=o=>positive(o.price)&&o.available&&!o.versionUnconfirmed&&!o.pending&&!o.marking&&
+    o.technologyFit!=='conflicting'&&!(o.tier==='Original informada'&&o.technologyFit==='different');
+  const stockLabel=o=>o.selectedCity?' · '+o.selectedCity:'';
+  function showBalances(target,o) {
+    const balances=o.locations||[];
+    const locations=el('div',null,'ap-balances');
+    const display=location=>{
+      const found=Number.isInteger(location.quantity);
+      const item=el('div',null,'ap-balance');
+      item.dataset.stock=found&&location.quantity>0?'yes':'no';
+      item.append(el('span',location.city),el('strong',found?location.quantity+' un.':'A confirmar'));
+      if(found&&positive(location.cost)&&location.cost!==o.cost)item.append(el('small',money(location.cost)));
+      locations.append(item);
+    };
+    for(const city of ['Bebedouro','Barretos'])display(balances.find(v=>v.city===city)||{city});
+    for(const v of balances)if(v.quantity>0&&!['Bebedouro','Barretos'].includes(v.city))display(v);
+    target.append(locations);
+    if(!o.otherStockChecked)target.append(el('small','Outras filiais a confirmar.','ap-muted'));
+  }
+  function renderScreenSupplier(data,items,isMax,use) {
+    if(!items.length)return;
+    const section=el('details',null,'ap-supplier-card');
+    const heading=el('summary');
+    const label=isMax?'Maxcell':'Zakka Cell × X3';
+    const count=new Set(items.map(x=>x.index)).size;
+    heading.append(el('strong',label),el('span',isMax?count+(count===1?' peça':' peças'):'Menor custo por versão'));
+    const select=el('select');
+    select.setAttribute('aria-label','Peças · '+label);
+    const picker=el('div'),info=el('div',null,'ap-stock-detail');
+    const key=o=>[visuals.line(o),visuals.frame(o),visuals.spec(o)].join('|');
+    const groups=new Map();
+    for(const item of items){
+      if(!groups.has(key(item)))groups.set(key(item),[]);
+      groups.get(key(item)).push(item);
+    }
+    const list=[...groups.values()];
+    list.forEach((group,i)=>{
+      const first=group[0],n=new Set(group.map(x=>x.index)).size;
+      const opt=el('option',visuals.title(first)+(n>1?' · '+n+' peças':'')+(!group.some(validScreen)?' · a confirmar':''));
+      opt.value=String(i);select.append(opt);
+    });
+    const codes=el('div',null,'ap-parts-codes');
+    section.append(heading);
+    if(!isMax)section.append(el('p','Menor preço da peça por montagem e cor, antes do frete.','ap-cost-note'));
+    section.append(select,picker,codes,info);
+    function draw(o) {
+      const peers=list[Number(select.value)];
+      visuals.controls(picker,peers,o,draw);
+      const matching=peers.filter(x=>x.color===o.color);
+      codes.replaceChildren();
+      if(matching.length>1)for(const item of matching) {
+        const b=el('button',(isMax?'Cód. '+item.code:item.source)+' · '+money(item.cost)+(!item.available?' · a confirmar':''));
+        b.type='button';b.setAttribute('aria-pressed',String(item===o));
+        b.addEventListener('click',()=>draw(item));codes.append(b);
+      }
+      info.replaceChildren();
+      const top=el('div',null,'ap-card-intro');
+      const desc=el('div');
+      desc.append(el('strong',o.source+(isMax?' · Cód. '+o.code:'')),
+        el('p','Peça '+money(o.cost)+(validScreen(o)?' · Serviço '+money(o.price):' · Serviço a confirmar'),'ap-stock-price'));
+      if(o.versionUnconfirmed||o.shared)desc.append(el('small','Confira a versão e a compatibilidade.'));
+      if(o.technologyFit==='different'||o.technologyFit==='conflicting')desc.append(el('small','Confira a tecnologia da peça.'));
+      top.append(desc);addPartPhoto(top,o,visuals.title(o));info.append(top);
+      if(isMax)showBalances(info,o);
+      if(validScreen(o)){
+        const choose=el('button','Usar no orçamento','ap-primary');
+        choose.type='button';
+        const feedback=el('small');
+        feedback.setAttribute('role','status');
+        choose.addEventListener('click',()=>{
+          feedback.textContent=use(o)?' Opção atualizada · '+money(o.price):' Confira a compatibilidade antes de enviar.';
+        });
+        info.append(choose,feedback);
+      }
+      const link=sourceLink(o.sourceUrl,'Ver anúncio');
+      if(link)info.append(link);
+      const more=el('details',null,'ap-supplier-detail');
+      more.append(el('summary','Frete, anúncio e comparação de mercado'));
+      if(o.description)more.append(el('p',o.description,'ap-muted'));
+      renderPartShipping(more,o);
+      renderCardPrices(more,cardEstimate(o,'screen'),marketForPart(o,'screen',data.marketReferences),o);
+      info.append(more);
+    }
+    select.addEventListener('change',()=>draw(list[Number(select.value)][0]));
+    draw(list[0][0]);result.append(section);
+  }
+  function samePriceColors(o,choices) {
+    if(!o.color)return [];
+    return [...new Set([o,...choices.filter(v=>v.price===o.price&&v.frameStatus===o.frameStatus&&v.size===o.size&&
+      v.technology===o.technology&&v.tier===o.tier&&visuals.line(o)===visuals.line(v)&&!!v.shared===!!o.shared&&
+      clientArrival(v)===clientArrival(o))].map(v=>v.color).filter(Boolean))];
+  }
+  function screenOffer(o,choices,all=false) {
+    const quality=o.label?.startsWith('Nacional informada')?'':
+      o.tier==='Super Premium'?'Qualidade estimada · até 95%':clientScreenQuality(o);
+    return {variant:o.line,group:o.line,name:visuals.title(o),price:money(o.price),value:o.price,quality,
+      arrival:clientArrival(o).startsWith('Previsão')?clientArrival(o):'',colors:all?samePriceColors(o,choices):o.color?[o.color]:[],
+      details:[o.shared?'Compatibilidade a confirmar.':'',o.frameStatus==='without'?
+        'A equipe vai avaliar se o aro atual pode ser reaproveitado. Uma troca do aro depende da sua aprovação.':''].filter(Boolean).join(' '),
+      selected:o,choices};
+  }
+  function renderScreenResults(data,model) {
+    const rows=data.options;
+    // A resposta pública de contingência contém apenas preços de serviço.
+    const lines=data.screenGroups?adminChoices(data.screenGroups,rows):
+      rows.filter(o=>o.line).map(({variants=[],...o})=>[o,...variants.map(v=>({...v,line:o.line}))]);
+    const factory=data.partGuide?.factoryScreen;
+    if(factory){
+      const note=el('p','Tela de fábrica · '+factory.label+'  ','ap-muted');
+      const link=sourceLink(factory.sourceUrl,'Ver ficha');if(link)note.append(link);
+      result.append(note);
+    }
+    const max=rows.flatMap((o,index)=>{
+      if(o.source!=='Maxcell')return [];
+      return (o.colors?.length?o.colors:['']).map(color=>withVariant(o,{index,color,technology:o.technology||'',size:o.size||''},displayGrade(o)));
+    }).sort((a,b)=>Number(validScreen(b))-Number(validScreen(a))||
+      Number(a.remoteOnly)-Number(b.remoteOnly)||a.qualityPriority-b.qualityPriority||a.cost-b.cost);
+    const partners=adminChoices(data.partnerGroups||[],rows).flat();
+    let apply;
+    if(max.length||partners.length){
+      const info=el('p','Toque para ver o estoque. Custos e fornecedores ficam só no painel.','ap-muted');result.append(info);
+      renderScreenSupplier(data,max,true,o=>apply?.(o));
+      renderScreenSupplier(data,partners,false,o=>apply?.(o));
+    }
+    if(!lines.length){
+      status('Nenhum preço confirmado para envio. Confira a versão e o estoque.');
+      const pending=rows.filter(o=>o.source!=='Maxcell');
+      if(pending.length){
+        const box=el('details',null,'ap-supplier-card');
+        box.append(el('summary','Referências a confirmar'));
+        for(const o of pending)box.append(el('p',[o.source,o.description||o.label,cardEstimate(o,'screen').text].filter(Boolean).join(' · ')));
+        result.append(box);
+      }
+    }else{
+      apply=renderClientQuote(lines.map(list=>screenOffer(list[0],list)),model,'screen','Troca de tela');
+    }
+    const more=el('details',null,'ap-supplier-card');
+    more.append(el('summary','Outras referências'));
+    renderMercadoSearch(data,'screen',{model},more);
+    if(more.children.length>1)result.append(more);
+  }
+  function screenEntry(entry,refresh) {
+    const wrap=el('div',null,'ap-screen-entry'),label=el('label'),name=el('strong'),price=el('strong',null,'ap-price');
+    const picker=el('div'),detail=el('div',null,'ap-line-source');
+    const all=el('button','Incluir todas as cores deste preço','ap-all-colors');
+    all.type='button';
+    all.addEventListener('click',()=>entry.pick(entry.option.selected,entry.option.colors.length===1));
+    label.append(entry.checkbox,name,price);wrap.append(label,detail,picker,all);
+    const variants=entry.option.choices;
+    function draw(o) {
+      const pool=variants.includes(o)?variants:[o,...variants.filter(v=>v.frameStatus!==o.frameStatus||v.size!==o.size||
+        v.technology!==o.technology||v.color!==o.color)];
+      name.textContent=visuals.line(o);
+      price.textContent=money(o.price);
+      detail.textContent=[visuals.frame(o),visuals.spec(o),o.source?o.source+stockLabel(o):'',
+        positive(o.cost)?'Custo '+money(o.cost):''].filter(Boolean).join(' · ');
+      visuals.controls(picker,pool,o,entry.pick);
+      const multiple=entry.option.colors.length>1;
+      all.hidden=samePriceColors(o,variants).length<2;
+      all.setAttribute('aria-pressed',String(multiple));
+      all.textContent=multiple?'✓ Todas as cores deste preço':'Incluir todas as cores deste preço';
+      if(multiple)for(const button of picker.querySelectorAll('.rc-swatch'))
+        button.setAttribute('aria-pressed',String(entry.option.colors.includes(button.title)));
+    }
+    entry.pick=(o,all=false)=>{
+      entry.option=screenOffer(o,variants,all);
+      entry.checkbox.checked=true;
+      draw(o);refresh();
+    };
+    draw(entry.option.selected);
+    return wrap;
+  }
+
   function renderClientQuote(options, model, service, serviceLabel) {
     if (!options.length) return;
     const section = el('section', null, 'ap-client-quote');
@@ -701,6 +892,11 @@
       checkbox.type = 'checkbox';
       checkbox.checked = !selectedVariants.has(option.variant);
       selectedVariants.add(option.variant);
+      if(option.choices){
+        const entry={checkbox,option};
+        selector.append(screenEntry(entry,refresh));
+        return entry;
+      }
       label.append(checkbox, el('span', option.name + ' · ' + option.price +
         (option.quality ? ' · ' + option.quality : '') +
         (option.arrival ? ' · ' + option.arrival : '')));
@@ -764,7 +960,7 @@
         '*Rafcell Celulares*', '*' + serviceLabel + ' · ' + model + '*', 'Instalação inclusa', '',
         ...chosen.flatMap((group, index) => [
           '*' + (index + 1) + 'ª opção — ' + group.name + '*',
-          ...group.offers.flatMap(offer => ['*' + offer.price + '*', ...clientOfferNotes(group, offer), ''])
+          ...group.offers.flatMap(offer => ['*' + offer.price + '*' + (offer.colors||[]).map(messageDot).join(''), ...clientOfferNotes(group, offer), ''])
         ]),
         clientQuoteFooter(chosen), ...(notice ? ['', '*Avaliação técnica*', notice] : []), 'Qual opção você prefere?'
       ].join('\n') : '';
@@ -812,6 +1008,13 @@
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     });
     refresh();
+    return offer=>{
+      if(!validScreen(offer))return false;
+      const entry=entries.find(e=>e.option.variant===offer.line);
+      if(!entry?.pick)return false;
+      entry.pick(offer);
+      return true;
+    };
   }
   function render(data, requestedService, device) {
     const title = el('h3', choices.find(c => c[0] === requestedService)[1] + ' · ' + (data.model || device.model));
@@ -827,6 +1030,9 @@
       return;
     }
     const options = Array.isArray(data.options) ? data.options : [];
+    if(requestedService==='screen'&&visuals&&(data.screenGroups||options.some(o=>o.line))){
+      renderScreenResults(data,data.model||device.model);return;
+    }
     const groups = groupOptions(options, requestedService);
     renderPartGuide(data, requestedService, options, groups);
     const list = el('div', null, 'ap-ranked-options');
