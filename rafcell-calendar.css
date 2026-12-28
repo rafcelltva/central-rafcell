@@ -1,0 +1,50 @@
+/* Indicador USB-C igual ao do seletor de serviços. */
+#adminParts [data-service="charge"] .ap-service-name::before,
+#list article[data-service-art="conector-de-carga"] h3::before,
+#card-conector-de-carga::before,
+.service-hero[data-service="conector-de-carga"] h1::before,
+a[href="/servicos/conector-de-carga/"]:not(.home-info-card):not(.regional-card-link)::before {
+  content:"";
+  display:inline-block;
+  flex:none;
+  width:1.45em;
+  height:1.25em;
+  margin-right:.32em;
+  vertical-align:middle;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2377dfff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%222%22%20y%3D%227%22%20width%3D%2220%22%20height%3D%2210%22%20rx%3D%225%22%2F%3E%3Cpath%20d%3D%22M7%2012h10%22%2F%3E%3Cpath%20d%3D%22M9%2011v2m3-2v2m3-2v2%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+}
+#rf-season {
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(8px,3vw,20px);
+  width:100%;
+  max-width:960px;
+  margin:4px auto 12px;
+  padding:2px 8px;
+  grid-column:1/-1;
+  pointer-events:none;
+  color:var(--rf-a);
+  font:600 clamp(13px,3.6vw,16px)/1.2 system-ui,sans-serif;
+  letter-spacing:.04em;
+  background:radial-gradient(ellipse at center,#153c6080,transparent 72%);
+}
+#rf-season::before,#rf-season::after {
+  content:""; flex:1; max-width:180px; height:1px;
+  background:linear-gradient(90deg,transparent,var(--rf-b));
+}
+#rf-season::after {transform:rotate(180deg)}
+#rf-season span {display:flex;align-items:center;font-size:20px;height:30px}
+#rf-season span:last-child {color:var(--rf-b)}
+#rf-season svg {filter:drop-shadow(0 0 3px currentColor)}
+@media(prefers-reduced-motion:no-preference){
+  #rf-season svg {animation:rf-burst 2.6s ease-out infinite}
+  #rf-season span:last-child svg {animation-delay:-1.3s}
+}
+@keyframes rf-burst {
+  0%,100% {opacity:.2;transform:scale(.35)}
+  35%,65% {opacity:1;transform:scale(1)}
+  90% {opacity:0;transform:scale(1.1)}
+}
+@media print {#rf-season {display:none}}
