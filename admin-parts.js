@@ -290,9 +290,13 @@
         note:option.versionUnconfirmed?'Compatibilidade a confirmar.':!option.available?'Disponibilidade a confirmar.':'Confirme antes de fechar.'};
     if (ranged(option.referenceRange))
       return {text:money(option.referenceRange.min)+' a '+money(option.referenceRange.max),
+        copy:service==='charge' && option.kind==='conector' && option.available && !option.versionUnconfirmed,
+        connectorRange:service==='charge' && option.kind==='conector',
         note:service==='battery'?'Faixa com instalação. Gama a confirmar.':'Faixa com instalação. Tipo de conector ou versão a confirmar.'};
     if (ranged(option.serviceRange))
-      return {text:money(option.serviceRange.min)+' a '+money(option.serviceRange.max),note:'Referência do serviço. Total a confirmar.'};
+      return {text:money(option.serviceRange.min)+' a '+money(option.serviceRange.max),
+        copy:service==='charge' && option.kind==='conector',serviceOnly:true,
+        note:'Faixa do serviço. Tipo de conector, peça e total a confirmar.'};
     if (positive(option.startingPrice))
       return {text:'A partir de '+money(option.startingPrice),value:option.startingPrice,startingAt:true,copy:true,
         note:'Valor inicial sujeito à avaliação.'};
@@ -403,17 +407,29 @@
       const index = supplierGroups.findIndex(([source]) => name === source);
       return index < 0 ? supplierGroups.length : index;
     };
+    // A consulta já prioriza conectores com preço confirmado. Se não houver
+    // nenhum, a primeira referência fica no mesmo lugar, com a ressalva de preço.
+    const firstConnector = service === 'charge' && options.find(o => o.kind === 'conector');
     for (const option of options) {
       const key = service === 'charge' ? chargeKey(option) : option.tier;
       const ready = option.available === true && positive(option.price) && !option.versionUnconfirmed &&
         !option.pending && !option.marking && option.technologyFit !== 'conflicting' &&
         !(option.tier === 'Original informada' && option.technologyFit === 'different');
-      (ready && groups.get(key) || pending).options.push(option);
+      const group = ready || option === firstConnector ? groups.get(key) : null;
+      (group || pending).options.push(option);
     }
     for (const group of groups.values()) {
       group.options.sort((a, b) => a.price - b.price || supplierRank(a.source) - supplierRank(b.source));
     }
-    if (service === 'charge') return [...groups.values(), pending].filter(group => group.options.length);
+    if (service === 'charge') {
+      // Original e convencional são duas peças para a mesma intervenção.
+      const original = groups.get('conector-original'), connector = groups.get('conector');
+      if (original.options.length && connector.options.length) {
+        connector.options.unshift(...original.options);
+        groups.delete('conector-original');
+      }
+      return [...groups.values(), pending].filter(group => group.options.length);
+    }
     // Uma faixa por preço mantém a ordem decrescente mesmo quando há várias
     // peças da mesma linha com valores diferentes.
     const ranked = [];
@@ -455,8 +471,10 @@
       guide.append(el('h4', 'Indicação da bateria'));
       if (!data.partGuide.hasBest) guide.append(el('p', 'Confira a versão e a disponibilidade antes de indicar uma bateria.'));
     } else {
-      guide.append(el('h4', 'Indicação para o reparo de carga'),
-        el('p', 'O diagnóstico define se basta trocar o conector ou se é preciso substituir a subplaca.'));
+      const port = {'usb-c':'USB-C (Type-C)','micro-usb':'Micro USB (V8)'}[data.portType];
+      const tier = {basico:'Gama baixa',intermediario:'Gama média',avancado:'Gama alta'}[data.chargeTier];
+      guide.append(el('h4', [port || 'Conector a confirmar',tier || 'Gama a confirmar'].join(' · ')),
+        el('p', 'Primeiro, avalie a troca só do conector. Os valores de subplaca só se aplicam se for necessário substituí-la.'));
     }
     const best = options.find(option => option.recommendation === 'best');
     if (best) {
@@ -560,6 +578,8 @@
   }
 
   function clientQuoteFooter(groups) {
+    if (groups.some(group => group.offers.some(o => o.kind === 'conector' || o.kind?.startsWith('subplaca-'))))
+      return quoteFooter + ' Priorizamos manter a subplaca original. Só a substituímos com sua aprovação. Os valores são alternativas e não se somam.';
     const hasQualityPercent = groups.some(group => group.offers.some(offer => offer.quality.includes('%')));
     return hasQualityPercent ? quoteFooter + ' Percentuais estimados pela Rafcell em relação à tela original.' : quoteFooter;
   }
@@ -589,6 +609,7 @@
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
         if(option.customerVisible===false||option.referenceOnly&&service!=='screen')continue;
+        if(service==='charge' && option.kind==='conector' && group.pending)continue;
         const estimate = cardEstimate(option, service);
         // Referências de versões compartilhadas podem compor uma estimativa,
         // desde que a necessidade de confirmar a peça acompanhe o valor.
@@ -612,6 +633,8 @@
           provisional ? 'Valor de referência · confirmar compatibilidade e disponibilidade antes de fechar.' :
           service==='screen'&&option.frameStatus==='without'?
             'O aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.' :
+          estimate.connectorRange ? 'Faixa com instalação. Conector e total a confirmar.' :
+          estimate.serviceOnly ? 'Faixa do serviço. Tipo de conector, peça e total a confirmar.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
         const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? chargeKey(option) : option.tier));
         choices.set(key, {variant, rank, group:group.pending ? name : group.label, name, kind:option.kind,

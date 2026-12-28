@@ -67,7 +67,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v17-frete'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v18-conector'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -768,15 +768,22 @@ export function serviceGroups(options,kind) {
   }
   const rank=o=>kind==='battery'?batteryTiers.indexOf(o.tier):
     o.kind==='conector'?(o.connectorOriginal?0:1):o.kind==='subplaca-original'?2:3;
-  return result.sort(([a],[b])=>Number(ready(options[b]))-Number(ready(options[a]))||rank(options[a])-rank(options[b]));
+  // O estoque desempata dentro do mesmo reparo. A troca do conector vem
+  // antes das subplacas mesmo quando há só um valor inicial ou uma faixa.
+  function stage(o) {
+    if(kind!=='charge')return ready(o)?0:1;
+    if(o.kind!=='conector')return ready(o)?4:5;
+    if(ready(o))return 0;
+    if(o.startingPrice||o.serviceRange)return 1;
+    return o.referenceRange||o.referencePrice?2:3;
+  }
+  return result.sort(([a],[b])=>stage(options[a])-stage(options[b])||rank(options[a])-rank(options[b]));
 }
 function customerServiceChoices(options,kind) {
   const choices=serviceGroups(options,kind).map(([first])=>options[first]);
-  // Não duplicar a opção de conector com um anúncio sem preço quando
-  // a estimativa de serviço já está disponível para o mesmo reparo.
   if(kind!=='charge')return choices;
-  const priced=o=>quoteReady(o)||o.startingPrice||o.referencePrice||o.referenceRange||o.serviceRange;
-  return choices.filter(o=>o.kind!=='conector'||priced(o)||!choices.some(v=>v.kind===o.kind&&priced(v)));
+  // Uma referência provisória só é necessária na ausência de um conector cotado.
+  return choices.filter((o,index)=>o.kind!=='conector'||index===0||(quoteReady(o)&&!o.pending));
 }
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
@@ -1455,7 +1462,7 @@ export async function publicScreenGroups(options,brand,model) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v17',origin);
+  const key=new URL('/__rafcell_internal_catalog_v18',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1845,7 +1852,8 @@ export async function handleChargeQuote(request,env,admin=false) {
       return await response.json();
     });
     if(result.state!=='ok')return json({state:result.state,options:[]});
-    if(admin)return json({...result,...assessAdminParts(await adminShipping(result.options,env),'charge',brand,result.model)});
+    if(admin)return json({...result,chargeTier:deviceTierForCharge(brand,result.model),
+      ...assessAdminParts(await adminShipping(result.options,env),'charge',brand,result.model)});
     const publicOptions=await Promise.all(customerServiceChoices(result.options,'charge').map(async o=>({
       ...await publicScreenOption(brand,result.model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
@@ -1919,7 +1927,7 @@ async function chargeCatalog(env,brand,entered,origin) {
         code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
         ...(connector?{source:'Maxcell',branches:connector.branches,imageUrl:connector.imageUrl}:{}),
         ...(connector?.version.unconfirmed?{versionUnconfirmed:true}:{}),
-        ...(!Number.isFinite(connectorPrice)&&Number.isFinite(connectorReference)?{referencePrice:connectorReference}:{}),
+        ...(!Number.isFinite(connectorPrice)&&!startingPrice&&Number.isFinite(connectorReference)?{referencePrice:connectorReference}:{}),
         cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
         ...(!Number.isFinite(connectorPrice)&&!startingPrice&&connectorRange?
           {referenceRange:connectorRange}:{}),
