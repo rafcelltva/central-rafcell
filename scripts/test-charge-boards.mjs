@@ -43,8 +43,7 @@ try {
   }
   const a17=await quote('Galaxy A17 5G');
   assert.equal(a17.state,'ok');assert.equal(a17.portType,'usb-c');
-  assert.equal(a17.options.find(o=>o.kind==='conector').price,null);
-  assert.equal(a17.options.find(o=>o.kind==='conector').startingPrice,150);
+  assert.equal(a17.options.find(o=>o.kind==='conector').price,150);
   assert.equal(a17.options.find(o=>o.kind==='subplaca-paralela').price,182);
   assert.ok(!JSON.stringify(a17).includes('cost'));
   const a174g=await quote('Galaxy A17 4G');
@@ -58,14 +57,31 @@ try {
   const a065g=await quote('Galaxy A06 5G');
   assert.ok(a065g.options.some(o=>o.kind==='subplaca-paralela'&&o.referencePrice===180));
   const a05=await quote('Galaxy A05');
-  assert.deepEqual(a05.options.find(o=>o.kind==='conector').serviceRange,{min:100,max:150});
-  assert.deepEqual(a05.options.find(o=>o.kind==='subplaca-paralela').referenceRange,{min:125,max:175});
+  assert.equal(a05.portType,'usb-c');
+  assert.equal(a05.options.find(o=>o.kind==='conector').price,150);
+  assert.equal(a05.options.find(o=>o.kind==='subplaca-paralela').price,175);
   const g22=await (await handleChargeQuote(new Request(
     'https://rafcell.com.br/api/charge-quote?'+new URLSearchParams({brand:'motorola',model:'Moto G22'})),env)).json();
   const connector=g22.options.find(o=>o.kind==='conector');
-  // A peça original do catálogo da Zakka tem entrega fixa até Taiúva.
-  assert.equal(connector.price,150+60);
+  // O frete da Zakka entra na troca da placa completa, uma única vez.
+  assert.equal(connector.price,150);
+  const original=g22.options.find(o=>o.kind==='subplaca-original');
+  assert.equal(original.price??original.referencePrice,150+40+60);
+  assert.equal(original.pulled,true);
+  const a15lte=await quote('Galaxy A15 4G'),a15nr=await quote('Galaxy A15 5G');
+  assert.ok(!a15lte.options.some(o=>o.marking==='A156'));
+  assert.ok(a15nr.options.some(o=>o.marking==='A156'&&o.kind==='subplaca-original'));
   assert.equal(g22.options.filter(o=>o.kind==='conector').length,1);
   assert.equal(g22.options.find(o=>o.kind==='subplaca-paralela').price,175);
+  for(const [model,marks] of [['Galaxy A10s',['M15','M16']],['Galaxy A20s',['M12','M14']],
+      ['Galaxy A12',['A125','A127']],['Galaxy S20 FE 4G',['A','D']]]){
+    const publicData=await quote(model);
+    const versions=publicData.options.filter(o=>o.kind==='subplaca-original'&&o.marking);
+    assert.deepEqual(versions.map(o=>o.marking).sort(),marks,model);
+    assert.equal(new Set(versions.map(o=>o.quoteId)).size,2);
+    assert.ok(versions.every(o=>o.price||o.referencePrice));
+    assert.equal(publicData.options[0].kind,'conector');
+    assert.equal(publicData.options.filter(o=>o.kind==='conector').length,1);
+  }
   console.log('Testes de placas de carga concluídos.');
 } finally {globalThis.fetch=original;}

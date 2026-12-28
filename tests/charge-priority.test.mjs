@@ -2,22 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chargePrice,chargeBoardPrice,handleChargeQuote,serviceGroups,priceWithFreight} from '../screen-quote-worker.js';
 
-test('o conector V8 usa a peça e R$ 100 de serviço em todas as gamas',()=>{
-  for(const tier of ['basico','intermediario','avancado']){
-    assert.equal(chargePrice(10,tier,'V8'),110);
-    assert.equal(chargePrice(10,tier,'Micro USB'),110);
+test('o reparo V8 custa R$ 100 em qualquer gama, com ou sem preço de peça',()=>{
+  for(const tier of ['basico','intermediario','avancado',null]){
+    assert.equal(chargePrice(10,tier,'V8'),100);
+    assert.equal(chargePrice(null,tier,'Micro USB'),100);
     assert.equal(chargeBoardPrice(30,tier,'V8'),130);
   }
 });
 
-test('o Type-C respeita os mínimos e soma somente a peça usada no reparo',()=>{
-  for(const [tier,low,high,board] of [['basico',150,180,185],['intermediario',200,230,235],['avancado',210,280,235]]){
-    assert.equal(chargePrice(10,tier,'Type-C'),low);
-    assert.equal(chargePrice(80,tier,'USB-C'),high);
+test('a tarifa da troca do conector independe do custo do avulso e do frete',()=>{
+  for(const [tier,rate,board] of [['basico',150,185],['intermediario',200,235],['avancado',250,235]]){
+    for(const cost of [10,80,null])assert.equal(chargePrice(cost,tier,'Type-C'),rate);
     assert.equal(chargeBoardPrice(35,tier,'USB C'),board);
     for(const source of ['Zakka Cell','X3 Distribuidora']){
-      const offer=priceWithFreight({source,cost:10,price:low,kind:'conector'});
-      assert.equal(priceWithFreight(offer).price,low+60);
+      const service=priceWithFreight({source,cost:10,price:rate,kind:'conector'});
+      assert.equal(priceWithFreight(service).price,rate);
+      const installed=priceWithFreight({source,cost:35,price:board,kind:'subplaca-original'});
+      assert.equal(priceWithFreight(installed).price,board+60);
     }
   }
 });
@@ -55,14 +56,46 @@ for(const stock of ['sem anúncio','sem estoque','em estoque']){
     assert.equal(admin.chargeTier,'basico');
     assert.equal(pub.portType,'usb-c');
     assert.equal(pub.options[0].kind,'conector');
-    assert.equal(pub.options[0].price??pub.options[0].startingPrice,150);
-    assert.equal(!!pub.options[0].pending,stock!=='em estoque');
+    assert.equal(pub.options[0].price,150);
+    assert.equal(!!pub.options[0].pending,false);
+    assert.equal(pub.options.filter(o=>o.kind==='conector').length,1);
+    assert.ok(pub.options[0].quoteId);
+    assert.equal(admin.options.filter(o=>o.serviceOnly).length,1);
     assert.equal(pub.options[1].kind,'subplaca-paralela');
     assert.equal(pub.options[1].price,182);
     const [first,second]=admin.serviceGroups.map(([index])=>admin.options[index]);
     assert.equal(first.kind,'conector');
-    assert.equal(first.price??first.startingPrice,150);
+    assert.equal(first.price,150);
+    assert.equal(first.recommendation,'connector');
+    assert.equal(first.cost,undefined);
+    assert.equal(first.deliveredCost,undefined);
     assert.equal(second.price,182);
-    assert.doesNotMatch(JSON.stringify(pub),/chargeTier|shipping|deliveredCost|source|Maxcell|Zakka|X3|branches/);
+    assert.doesNotMatch(JSON.stringify(pub),/chargeTier|shipping|deliveredCost|source|Maxcell|Zakka|X3|branches|connectorListings|serviceOnly/);
   });
 }
+
+test('o serviço continua com tarifa e recomendação mesmo com fornecedores fora do ar',async t=>{
+  const models=[['Galaxy A10s',100],['Galaxy A05',150],['Galaxy A34 5G',200],['Galaxy S24',250]];
+  const config={ASSETS:{fetch:async request=>new URL(request.url).pathname==='/rafcell-config.js'
+    ?env.ASSETS.fetch(request):Response.json({samsung:models.map(([name])=>[name,[]])})}};
+  t.mock.method(globalThis,'fetch',async input=>{
+    if(new URL(input).hostname==='script.google.com')return Response.json({ok:true,duracoes:{}});
+    throw new Error('sem conexão');
+  });
+  const origin='https://servico-independente.test';
+  for(const [model,rate] of models){
+    const q={model,brand:'samsung'};
+    const pub=await (await handleChargeQuote(new Request(origin+'/api/charge-quote?'+new URLSearchParams(q)),config)).json();
+    const adm=await (await handleChargeQuote(new Request(origin+'/api/charge-review',{method:'POST',headers:{Origin:origin},
+      body:JSON.stringify({...q,token:'fixture-token-local-123'})}),config,true)).json();
+    assert.equal(pub.state,'ok');
+    const service=pub.options[0];
+    assert.equal(service.kind,'conector');
+    assert.equal(adm.options[0].recommendation,'connector');
+    assert.equal(service.price,rate===250?null:rate);
+    assert.equal(service.startingPrice,rate===250?250:undefined);
+    assert.equal(!!service.pending,rate===250);
+    assert.ok(service.quoteId);
+    assert.equal(pub.options.filter(x=>x.kind==='conector').length,1);
+  }
+});

@@ -281,7 +281,19 @@
     }
     card.append(shipping);
   }
+  function chargingRates(r) {
+    if(!r)return '';
+    const v8=r.v8?'V8 por '+money(r.v8)+' · ':'';
+    return v8+(r.typeC?'Type-C '+(r.starting?'a partir de ':'por ')+money(r.typeC):
+      'Type-C de gama baixa por '+money(r.low)+', média por '+money(r.mid)+' e alta a partir de '+money(r.high));
+  }
   function cardEstimate(option, service) {
+    if(service==='charge'&&option.kind==='conector'&&option.serviceOnly) {
+      const start=positive(option.startingPrice),value=start?option.startingPrice:option.price;
+      const note=chargingRates(option.conditionalRates);
+      return {text:note?'A confirmar':(start?'A partir de ':'')+money(value),value,copy:true,startingAt:start,
+        note:note||'Troca só do conector, mantendo a subplaca original.'};
+    }
     const ranged = range => positive(range?.min) && positive(range?.max);
     if (positive(option.price) && option.available === true && !option.versionUnconfirmed)
       return {text:money(option.price), value:option.price, copy:true, note:'Total estimado com instalação.'};
@@ -383,12 +395,10 @@
   }
   const recommendationLabels = {
     best:'Melhor opção', alternative:'Alternativa', review:'Conferir antes de indicar',
-    connector:'Melhor opção quando a subplaca pode ser mantida', board:'Melhor opção para subplaca'
+    connector:'Mais recomendada', board:'Se for preciso trocar a subplaca'
   };
-  const chargeKey=o=>o.kind==='conector'&&o.connectorOriginal?'conector-original':o.kind;
   const chargeLines = [
-    ['conector-original', 'Troca do conector original'],
-    ['conector', 'Troca do conector'],
+    ['conector', 'Troca só do conector'],
     ['subplaca-original', 'Subplaca original'],
     ['subplaca-paralela', 'Subplaca paralela']
   ];
@@ -407,13 +417,12 @@
       const index = supplierGroups.findIndex(([source]) => name === source);
       return index < 0 ? supplierGroups.length : index;
     };
-    // A consulta já prioriza conectores com preço confirmado. Se não houver
-    // nenhum, a primeira referência fica no mesmo lugar, com a ressalva de preço.
+    // O serviço fica na primeira posição, inclusive se o valor for inicial.
     const firstConnector = service === 'charge' && options.find(o => o.kind === 'conector');
     for (const option of options) {
-      const key = service === 'charge' ? chargeKey(option) : option.tier;
+      const key = service === 'charge' ? option.kind : option.tier;
       const ready = option.available === true && positive(option.price) && !option.versionUnconfirmed &&
-        !option.pending && !option.marking && option.technologyFit !== 'conflicting' &&
+        !option.pending && (service==='charge'||!option.marking) && option.technologyFit !== 'conflicting' &&
         !(option.tier === 'Original informada' && option.technologyFit === 'different');
       const group = ready || option === firstConnector ? groups.get(key) : null;
       (group || pending).options.push(option);
@@ -422,12 +431,6 @@
       group.options.sort((a, b) => a.price - b.price || supplierRank(a.source) - supplierRank(b.source));
     }
     if (service === 'charge') {
-      // Original e convencional são duas peças para a mesma intervenção.
-      const original = groups.get('conector-original'), connector = groups.get('conector');
-      if (original.options.length && connector.options.length) {
-        connector.options.unshift(...original.options);
-        groups.delete('conector-original');
-      }
       return [...groups.values(), pending].filter(group => group.options.length);
     }
     // Uma faixa por preço mantém a ordem decrescente mesmo quando há várias
@@ -474,7 +477,7 @@
       const port = {'usb-c':'USB-C (Type-C)','micro-usb':'Micro USB (V8)'}[data.portType];
       const tier = {basico:'Gama baixa',intermediario:'Gama média',avancado:'Gama alta'}[data.chargeTier];
       guide.append(el('h4', [port || 'Conector a confirmar',tier || 'Gama a confirmar'].join(' · ')),
-        el('p', 'Primeiro, avalie a troca só do conector. Os valores de subplaca só se aplicam se for necessário substituí-la.'));
+        el('p', 'Se a troca só do conector for possível, o cliente mantém a subplaca original. Caso contrário, informe o valor da subplaca antes de trocar.'));
     }
     const best = options.find(option => option.recommendation === 'best');
     if (best) {
@@ -562,10 +565,21 @@
       }
       group.offers.push(option);
     }
-    return groups.map(({key, offers}) => ({
-      name:offers.every(item => item.name === offers[0].name) ? offers[0].name : key,
+    const result=groups.map(({key, offers}) => ({
+      name:offers[0]?.kind?.startsWith('subplaca-')?key:offers.every(item => item.name === offers[0].name) ? offers[0].name : key,
       offers
     }));
+    const boards=result.find(group=>group.offers[0]?.kind?.startsWith('subplaca-'));
+    if(boards){
+      boards.before='Se for preciso trocar a subplaca · instalação inclusa';
+      for(const group of result.filter(g=>g.offers.some(o=>o.version))){
+        group.offers=group.offers.map((o,i)=>({...o,
+          price:(o.version?'Versão '+o.version:'Versão a confirmar')+' · '+o.price,
+          details:[o.pending?'Preço de referência. Estoque a confirmar.':'',
+            i===group.offers.length-1?'O técnico identifica a versão compatível antes da troca.':''].filter(Boolean).join(' ')}));
+      }
+    }
+    return result;
   }
 
   function messageDot(color) {
@@ -574,12 +588,14 @@
     return ' '+(marks[color]||'◉ '+color);
   }
   function clientOfferNotes(group, offer) {
-    return [offer.name !== group.name ? offer.name : '', offer.quality, offer.details, offer.arrival].filter(Boolean);
+    return [!offer.version && offer.name !== group.name ? offer.name : '', offer.quality, offer.details, offer.arrival].filter(Boolean);
   }
 
   function clientQuoteFooter(groups) {
     if (groups.some(group => group.offers.some(o => o.kind === 'conector' || o.kind?.startsWith('subplaca-'))))
-      return quoteFooter + ' Priorizamos manter a subplaca original. Só a substituímos com sua aprovação. Os valores são alternativas e não se somam.';
+      return groups.some(group=>group.offers.some(o=>o.kind?.startsWith('subplaca-')))?
+        'Os valores não se somam. Confirmamos a versão, a procedência e o estoque antes do serviço.':
+        'Se for preciso trocar a subplaca, passamos o valor com instalação para sua aprovação.';
     const hasQualityPercent = groups.some(group => group.offers.some(offer => offer.quality.includes('%')));
     return hasQualityPercent ? quoteFooter + ' Percentuais estimados pela Rafcell em relação à tela original.' : quoteFooter;
   }
@@ -609,8 +625,29 @@
       const highestSuperPremium = superPremium ? highestSuperPremiumPrice : null;
       for (const option of options) {
         if(option.customerVisible===false||option.referenceOnly&&service!=='screen')continue;
-        if(service==='charge' && option.kind==='conector' && group.pending)continue;
         const estimate = cardEstimate(option, service);
+        if(service==='charge'){
+          if(option.kind==='conector'){
+            const name='Troca do conector · Mais recomendada';
+            const details=[chargingRates(option.conditionalRates),
+              'O técnico avalia a subplaca e, sempre que possível, troca só o conector para manter a subplaca original do aparelho.',
+              'Se isso não for possível ou a subplaca estiver danificada, avisamos você e pedimos sua aprovação antes de trocá-la.'].filter(Boolean).join(' ');
+            choices.set('conector',{variant:'conector',rank:0,name,group:name,kind:option.kind,price:estimate.text,
+              value:estimate.value||0,arrival:'',quality:'',details});
+          } else if(option.kind?.startsWith('subplaca-')&&(positive(option.price)||positive(option.referencePrice)||option.referenceRange)){
+            const original=option.kind==='subplaca-original';
+            const name=option.pulled?'Subplaca original de retirada':original?'Subplaca original':'Subplaca paralela';
+            const version=option.marking||'';
+            const key=name+'|'+version;
+            const details=[original?'Confirmamos a procedência e a condição da peça antes da troca.':'',
+              option.pending||!option.available?'Preço de referência. Versão e estoque a confirmar.':
+              option.marking?'O técnico confere a versão da subplaca.':''].filter(Boolean).join(' ');
+            const offer={variant:key,rank:original?1:2,group:name,name:name+(version?' · versão '+version:''),version,kind:option.kind,price:estimate.text,
+              value:estimate.value||0,arrival:'',quality:'',details,pending:!!option.pending||!option.available};
+            if(!choices.has(key)||choices.get(key).pending&&!offer.pending)choices.set(key,offer);
+          }
+          continue;
+        }
         // Referências de versões compartilhadas podem compor uma estimativa,
         // desde que a necessidade de confirmar a peça acompanhe o valor.
         const referenceOnly = option.referenceOnly === true && positive(option.referencePrice);
@@ -636,12 +673,13 @@
           estimate.connectorRange ? 'Faixa com instalação. Conector e total a confirmar.' :
           estimate.serviceOnly ? 'Faixa do serviço. Tipo de conector, peça e total a confirmar.' :
           estimate.startingAt ? 'Peça e total a confirmar.' : technology && !name.includes(technology) ? technology : '';
-        const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? chargeKey(option) : option.tier));
+        const rank = group.pending ? 99 : (service === 'charge' ? chargeLines : partLines).findIndex(([tier]) => tier === (service === 'charge' ? option.kind : option.tier));
         choices.set(key, {variant, rank, group:group.pending ? name : group.label, name, kind:option.kind,
           price:estimate.text, value:estimate.value || 0, arrival:provisional ? '' : arrival, details, quality});
       }
     }
-    return [...choices.values()].sort((a, b) => a.rank - b.rank || a.value - b.value);
+    return [...choices.values()].sort((a, b) => a.rank-b.rank||Number(!!a.pending)-Number(!!b.pending)||
+      (a.version||'').localeCompare(b.version||'','pt-BR',{numeric:true})||a.value-b.value);
   }
 
   function quoteCard(model, serviceLabel, groups, logo, photo, notice='') {
@@ -662,18 +700,18 @@
     const rows = groups.map((group, index) => {
       const names = wrap((index + 1) + 'ª opção · ' + group.name, 32, '700', 796);
       const offers = group.offers.map(item => ({
-        price:item.price,colors:item.colors,
+        price:wrap(item.price,39,'700',796),colors:item.colors,
         notes:clientOfferNotes(group, item).flatMap(note => wrap(note, 25, '500', 796))
       }));
-      return {names, offers, height:30 + names.length * 39 +
-        offers.reduce((height, offer) => height + 60 + offer.notes.length * 30, 0)};
+      return {before:group.before, recommended:group.offers[0]?.kind==='conector', names, offers, height:30 + names.length * 39 +
+        offers.reduce((height, offer) => height + 60 + (offer.price.length-1)*45 + offer.notes.length * 30, 0)};
     });
     const footer = wrap(clientQuoteFooter(groups), 24, '500', 840);
     const noticeLines = notice ? wrap(notice, 24, '500', 840) : [];
     const noticeHeight = notice ? 58 + noticeLines.length * 30 : 0;
     const headerHeight = 248 + modelLines.length * 53;
     canvas.width = width;
-    canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18, 0) + 115 + footer.length * 30 + noticeHeight;
+    canvas.height = headerHeight + rows.reduce((height, row) => height + row.height + 18 + (row.before?52:0), 0) + 115 + footer.length * 30 + noticeHeight;
     function paint(text, x, y, size, color, weight='500') {
       ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
       ctx.fillStyle = color;
@@ -712,13 +750,17 @@
     paint('Instalação inclusa', 56, 218 + modelLines.length * 53, 24, '#ccdfef');
     let top = headerHeight;
     for (const row of rows) {
-      box(54, top, 852, row.height, 22, '#183752');
+      if(row.before){paint(row.before,56,top+31,28,'#8dd4ff','700');top+=52;}
+      box(54, top, 852, row.height, 22, row.recommended?'#10463e':'#183752');
       row.names.forEach((line, i) => paint(line, 82, top + 43 + i * 39, 32, '#f5faff', '700'));
       let next = top + 46 + row.names.length * 39;
       for (const offer of row.offers) {
-        paint(offer.price, 82, next, 39, '#9cdeff', '700');
+        offer.price.forEach((line,i)=>{
+          if(i)next+=45;
+          paint(line,82,next,39,'#9cdeff','700');
+        });
         if(offer.colors?.length){
-          const start=118+ctx.measureText(offer.price).width;
+          const start=118+ctx.measureText(offer.price.at(-1)).width;
           const gap=Math.min(39,(865-start)/offer.colors.length);
           offer.colors.forEach((color,i)=>{
             ctx.beginPath();ctx.arc(start+i*gap,next-14,Math.min(14,gap*.42),0,Math.PI*2);
@@ -955,6 +997,7 @@
       const checkbox = el('input');
       checkbox.type = 'checkbox';
       checkbox.checked = !selectedVariants.has(option.variant);
+      if(service==='charge'&&option.kind==='conector')checkbox.disabled=true;
       selectedVariants.add(option.variant);
       if(option.choices){
         const entry={checkbox,option};
@@ -1037,10 +1080,11 @@
       preview.value = chosen.length ? [
         '*Rafcell Celulares*', '*' + serviceLabel + ' · ' + model + '*', 'Instalação inclusa', '',
         ...chosen.flatMap((group, index) => [
+          ...(group.before?['*'+group.before+'*','']:[]),
           '*' + (index + 1) + 'ª opção — ' + group.name + '*',
           ...group.offers.flatMap(offer => ['*' + offer.price + '*' + (offer.colors||[]).map(messageDot).join(''), ...clientOfferNotes(group, offer), ''])
         ]),
-        clientQuoteFooter(chosen), ...(notice ? ['', '*Avaliação técnica*', notice] : []), 'Qual opção você prefere?'
+        clientQuoteFooter(chosen), ...(notice ? ['', '*Avaliação técnica*', notice] : []), service==='charge'?'Podemos agendar a avaliação?':'Qual opção você prefere?'
       ].join('\n') : '';
       if (!chosen.length) return;
       try {
@@ -1101,24 +1145,32 @@
       renderMercadoSearch(data, requestedService, device);
       return;
     }
-    const options = Array.isArray(data.options) ? data.options : [];
+    const options = (Array.isArray(data.options) ? data.options : []).map(o=>
+      requestedService==='charge'&&o.kind==='conector'?{...o,serviceOnly:true,recommendation:'connector'}:o);
     if(requestedService==='screen'&&visuals&&(data.screenGroups||options.some(o=>o.line))){
       renderScreenResults(data,data.model||device.model);return;
     }
     const visible=data.serviceGroups?data.serviceGroups.map(([first,...others])=>({
       ...options[first],alternatives:others.map(i=>options[i])
     })):options;
-    const groups = groupOptions(visible, requestedService);
+    const ranked=requestedService==='charge'?visible.filter(o=>o.kind==='conector'||o.source||
+      positive(o.price)||positive(o.referencePrice)||o.referenceRange):visible;
+    const groups = groupOptions(ranked, requestedService);
     renderPartGuide(data, requestedService, visible, groups);
     const list = el('div', null, 'ap-ranked-options');
+    let boardHeading=false;
     for (const group of groups) {
+      if(requestedService==='charge'&&!boardHeading&&group.options.some(o=>o.kind?.startsWith('subplaca-'))){
+        boardHeading=true;
+        list.append(el('h4','Se for preciso trocar a subplaca · peça e instalação incluídas'));
+      }
       group.section = el('section', null, 'ap-option-group');
       group.heading = el('h4', null, 'ap-option-number');
       group.cards = [];
       group.section.append(group.heading);
       list.append(group.section);
       for (const o of group.options) {
-        const source = o.source || 'Fornecedor a confirmar';
+        const source = o.serviceOnly ? 'Serviço Rafcell' : o.source || 'Fornecedor a confirmar';
         const card = el('article', null, 'ap-card');
         const header = el('div', null, 'ap-option-heading');
         const provider = el('span', null, 'ap-option-supplier');
@@ -1130,13 +1182,14 @@
         card.append(header);
         const nationalName=o.kind==='conector'?'Conector Original Nacional':
           o.kind==='subplaca-original'?'Subplaca Original Nacional':'Original Nacional';
-        const label = o.originalNational ? nationalName : o.label || o.tier || 'Opção';
+        const label = o.pulled ? 'Subplaca original de retirada' : o.originalNational ? nationalName+(o.marking?' · versão '+o.marking:'') : o.label || o.tier || 'Opção';
         const intro = el('div', null, 'ap-card-intro');
         const productInfo = el('div');
         productInfo.append(el('h5', label + (requestedService==='screen'?
           (o.frameStatus==='with'?' · com aro':o.frameStatus==='without'?' · sem aro':' · aro a confirmar'):'')));
         if (recommendationLabels[o.recommendation]) {
-          const text = o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
+          const text = o.marking?'Conferir versão '+o.marking:
+            o.recommendation === 'best' && o.qualityPriority > 1 ? 'Melhor disponível' : recommendationLabels[o.recommendation];
           const badge = el('span', text, 'ap-recommendation');
           card.dataset.recommendation = o.recommendation;
           if (o.recommendation === 'best') {
@@ -1160,13 +1213,15 @@
         const details = [];
         if (positive(o.cost) && !positive(o.deliveredCost)) details.push('Custo informado: ' + money(o.cost));
         if (o.supplierVariants?.length) details.push('Variações disponíveis no catálogo: ' + o.supplierVariants.join(', '));
-        if (o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
+        if (o.pulled) details.push('A descrição indica peça de retirada. Confirme o estado e a aprovação do cliente.');
+        else if (o.fromConnectorTitle) details.push('O anúncio chama a subplaca de “conector”. Confirme se é nova ou de retirada.');
+        if (!o.serviceOnly && o.code && !String(o.code).includes('sob-consulta')) details.push('Código: ' + o.code);
         if (!o.available) details.push('Disponibilidade a confirmar');
         if (o.branches?.length) details.push('Estoque em ' + o.branches.join(', '));
         if (o.versionUnconfirmed || o.shared) details.push('Confira a compatibilidade e a versão');
         if (o.marking) details.push('Marcação: ' + o.marking);
         if (details.length) card.append(el('p', details.join(' · '), 'ap-muted'));
-        if (o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
+        if (!o.serviceOnly && o.description && !String(o.code || '').includes('sob-consulta')) card.append(el('p', o.description, 'ap-muted'));
         const product = sourceLink(o.sourceUrl, 'Abrir anúncio do fornecedor');
         if (product) card.append(product);
         if(o.alternatives?.length){
@@ -1191,6 +1246,21 @@
     }
     numberVisibleGroups(groups, () => true);
     result.append(list);
+    if(requestedService==='charge'&&!boardHeading)
+      status('Nenhuma subplaca com preço disponível. Se precisar substituí-la, consulte a versão e o valor antes de fechar.');
+    if(requestedService==='charge'&&data.connectorListings?.length){
+      const costs=el('details',null,'ap-compare');
+      costs.append(el('summary','Custos de conectores avulsos · uso interno'));
+      for(const item of data.connectorListings){
+        const row=el('p',[item.source,item.description,item.code,money(item.deliveredCost)+' com frete',
+          item.available?'':'Sem estoque',item.versionUnconfirmed?'Versão a confirmar':'',
+          item.branches?.length?'Estoque em '+item.branches.join(', '):''].filter(Boolean).join(' · '));
+        const link=sourceLink(item.sourceUrl,'Ver anúncio');
+        if(link)row.append(' ',link);
+        costs.append(row);
+      }
+      result.append(costs);
+    }
     renderMercadoSearch(data, requestedService, device);
     if (!options.length) status('Nenhuma opção encontrada.');
     if (data.pricing?.description) status(data.pricing.description);

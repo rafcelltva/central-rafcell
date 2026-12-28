@@ -2,7 +2,7 @@ import {readFile,writeFile,rename} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 const endpoint='https://zakkacell.com/wp-json/wc/store/v1/products';
-const fields='id,name,prices,is_in_stock,is_purchasable,type,has_options,permalink,images,categories,parent,variation';
+const fields='id,name,prices,is_in_stock,is_purchasable,type,has_options,permalink,images,categories,parent,variation,description';
 const partName=/FRONTAL|DISPLAY|TELA|BATERIA|CONECTOR|SUB ?PLACA|PLACA.*CARGA/i;
 async function page(n,variation=false) {
   const url=new URL(endpoint);
@@ -36,6 +36,8 @@ export function compactCatalog(parents,variations) {
   const products=[];
   const compact=(p,id,price,labels=[])=>({
     id,name:p.name,type:'simple',permalink:p.permalink,
+    ...(/CONECTOR|SUB ?PLACA|PLACA.*CARGA/i.test(p.name)&&p.description?
+      {chargeInfo:String(p.description).replace(/<[^>]*>/g,' ').replace(/&nbsp;|\s+/g,' ').trim().slice(0,300)}:{}),
     prices:{currency_code:price.currency_code,currency_minor_unit:price.currency_minor_unit,price:price.price},
     is_in_stock:true,is_purchasable:true,has_options:false,
     categories:(p.categories||[]).map(c=>({name:c.name})),

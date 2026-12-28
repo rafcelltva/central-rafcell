@@ -30,7 +30,11 @@ for(const [brand,model,kind] of cases){
   assert.deepEqual(o.shipping,{status:'fixed',lowest:{price:60}});
   assert.equal(o.deliveredCost,Math.round((o.cost+60)*100)/100);
   assert.equal(o.available,true,brand+' '+model);
-  assert.ok(o.tier==='Original informada'||o.kind==='conector'&&o.connectorOriginal, o.description);
+  assert.equal(o.tier,'Original informada',o.description);
+  if(kind==='charge'){
+   assert.equal(o.kind,'subplaca-original');
+   if(/^CONECTOR /.test(o.description))assert.equal(o.fromConnectorTitle,true);
+  }
   assert.ok(o.price>0||o.referencePrice>0||o.referenceRange||o.pending,brand+' '+model+' sem valor');
   passed++;
  }

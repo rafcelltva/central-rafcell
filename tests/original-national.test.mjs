@@ -18,21 +18,31 @@ for(const [kind,title,key] of scenarios){
     for(const suffix of ['Original Nacional','Original','Nacional Original','ORIG. NACIONAL']){
       const desc=title+' '+suffix;
       const zakka=zk(kind,desc);
-      assert.equal(zakka?.key,key);
+      const loose=key==='conector-original';
+      assert.equal(zakka?.key,loose?'subplaca-original':key);
+      if(loose){
+        assert.equal(zakka.fromConnectorTitle,true);
+        assert.equal(zakka.kind,'subplaca-original');
+        assert.equal(zakka.connectorOriginal,undefined);
+      }
       const x3=classifyX3Part(kind,desc);
       assert.equal(x3?.key,key);
       const cheaper={...x3,description:desc,cost:95,source:'X3 Distribuidora',available:true,price:240};
       const max={...x3,description:title+' Original',cost:99,source:'Maxcell',available:true,price:250};
+      if(loose){
+        // O avulso dos outros fornecedores não compete com a placa da Zakka.
+        assert.deepEqual(serviceGroups([{...zakka,price:260},max,cheaper],kind),[[1,2],[0]]);
+      }
       const list=[{...zakka,price:260},max,cheaper];
       const admin=assessAdminParts(list,kind,'samsung',model);
       const isNational=suffix.includes('Nacional')||suffix.includes('NACIONAL');
       assert.deepEqual(admin.options.map(o=>!!o.originalNational),[isNational,false,isNational]);
       const matches=kind==='screen'?screenGroups(list,'samsung',model)[0].variants[0].matches:serviceGroups(list,kind)[0];
       // Maxcell 99 + 20, X3 95 + 60, Zakka 100 + 60.
-      assert.deepEqual(matches,[1,2,0]);
+      assert.deepEqual(matches,loose?[1,2]:[1,2,0]);
       max.cost=140;
       const other=kind==='screen'?screenGroups(list,'samsung',model)[0].variants[0].matches:serviceGroups(list,kind)[0];
-      assert.deepEqual(other,[2,1,0]);
+      assert.deepEqual(other,loose?[2,1]:[2,1,0]);
     }
     for(const suffix of ['Nacional','Premium','Tipo Original Nacional','Original Nacional (Retirada)','Original Nacional Premium']){
       const desc=title+' '+suffix;

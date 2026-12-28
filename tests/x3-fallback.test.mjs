@@ -62,7 +62,10 @@ test('X3 só complementa bateria, placa e conector explicitamente originais',asy
   const charge=await (await handleChargeQuote(request('charge-quote'),env)).json();
   assert(!charge.options.some(x=>x.kind==='subplaca-paralela'&&x.available));
   assert(charge.options.some(x=>x.kind==='subplaca-original'&&x.price===380+60));
-  assert(charge.options.some(x=>x.kind==='conector'&&x.label.includes('original')&&x.price===224+60));
+  assert.equal(charge.options[0].kind,'conector');
+  assert.equal(charge.options[0].startingPrice,250);
+  assert.equal(charge.options[0].price,null);
+  assert.equal(charge.options.filter(x=>x.kind==='conector').length,1);
   assert(!calls.some(u=>['/product-3','/product-4','/product-9'].includes(u.pathname)));
   assert.doesNotMatch(JSON.stringify(charge),/Maxcell|X3|Zakka|source|matches|branches|stockStatus|cost/);
 });
@@ -110,7 +113,10 @@ test('fonte registrada por peça na consulta administrativa', async t => {
   const selected=review=>review.serviceGroups.map(([i])=>review.options[i]);
   assert.deepEqual(selected(battery).filter(o=>o.tier==='Original informada').map(o=>o.cost),[125]);
   assert.deepEqual(selected(charge).filter(o=>o.kind==='subplaca-original').map(o=>o.cost),[120]);
-  assert.deepEqual(selected(charge).filter(o=>o.kind==='conector').map(o=>o.cost),[28,12]);
+  assert.deepEqual(selected(charge).filter(o=>o.kind==='conector').map(o=>o.startingPrice),[250]);
+  assert.deepEqual(charge.connectorListings.filter(o=>o.source==='Maxcell').map(o=>o.cost).sort((a,b)=>a-b),[12,28]);
+  assert(charge.connectorListings.some(o=>o.source==='X3 Distribuidora'&&o.cost===24&&o.deliveredCost===84));
+  assert(!charge.connectorListings.some(o=>o.cost===5));
   for(const o of [...battery.options,...charge.options].filter(o=>o.source&&o.source!=='Maxcell'))
     assert.ok(o.tier==='Original informada'||o.connectorOriginal);
   for (const [path,handler] of [['screen-quote',handleScreenQuote],['battery-quote',handleScreenQuote],['charge-quote',handleChargeQuote]]) {

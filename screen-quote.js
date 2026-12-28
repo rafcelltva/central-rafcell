@@ -19,7 +19,15 @@
   const flexExtra=()=>battery()&&flexMode==='transferencia'&&flexInfo?flexInfo.price:0;
   const total=o=>o.price+flexExtra();
   const rangeText=r=>r&&Number.isFinite(r.min)&&Number.isFinite(r.max)?money(r.min)+' a '+money(r.max):'';
-  const quoteAmount=o=>o.pending?(o.referenceRange?'referência de '+rangeText(o.referenceRange)+', a confirmar':
+  function chargingRates(r) {
+    if(!r)return '';
+    const v8=r.v8?'V8 por '+money(r.v8)+' · ':'';
+    return v8+(r.typeC?'Type-C '+(r.starting?'a partir de ':'por ')+money(r.typeC):
+      'Type-C de gama baixa por '+money(r.low)+', média por '+money(r.mid)+' e alta a partir de '+money(r.high));
+  }
+  const quoteAmount=o=>o.pending?(o.conditionalRates?chargingRates(o.conditionalRates)+', a confirmar':
+    Number.isFinite(o.referencePrice)?'referência de '+money(o.referencePrice)+', a confirmar':
+    o.referenceRange?'referência de '+rangeText(o.referenceRange)+', a confirmar':
     o.serviceRange?'serviço de '+rangeText(o.serviceRange)+', total a confirmar':
     Number.isFinite(o.startingPrice)?'a partir de '+money(o.startingPrice)+', total a confirmar':'a confirmar'):money(total(o));
   const historyText=()=>battery()&&!el('rafcell-iphone-guide').hidden?el('iphoneBatteryHistory')?.value||'':'';
@@ -229,68 +237,61 @@
   }
   function renderCharge(data) {
     panel.replaceChildren();
-    const heading=document.createElement('h2');heading.textContent='Troca do conector de carga';panel.append(heading);
-    const intro=document.createElement('p');
-    intro.textContent='Para preservar a integridade do aparelho, priorizamos trocar apenas o conector e manter a subplaca, quando tecnicamente viável. Trilhas rompidas, corrosão ou dano elétrico podem exigir uma nova subplaca.';
-    intro.style.cssText='padding:10px 12px;border-left:3px solid #49c88d;background:#16392f;border-radius:8px;color:#d6f6e5;line-height:1.45';
-    panel.append(intro);
-    const portNames={'usb-c':'USB-C (Type-C)','micro-usb':'Micro USB (V8)'};
-    const port=document.createElement('p');
-    port.textContent=portNames[data.portType]?'Tipo de conector de carga · '+portNames[data.portType]:
-      'Tipo de conector de carga a confirmar na avaliação.';
-    panel.append(port);
-    const legend=document.createElement('p');legend.textContent='Estimativas por cenário. Cada valor já inclui o serviço e a peça indicada, quando o preço está disponível.';panel.append(legend);
-    const parallel=data.options.filter(option=>option.kind==='subplaca-paralela');
-    if(parallel.length&&!parallel.some(option=>option.available)){
-      const availabilityNote=document.createElement('p');
-      availabilityNote.textContent='Se a avaliação identificar oxidação ou dano que exija trocar a subplaca, a Rafcell consulta a peça correta e passa o valor atualizado para sua aprovação antes do serviço.';
-      panel.append(availabilityNote);
-    }
-    if(data.options.some(o=>o.marking)){
-      const versionNote=document.createElement('p');
-      versionNote.textContent='A subplaca pode ter versões com marcações e preços diferentes. A equipe confere a peça instalada antes de confirmar o orçamento. Você não precisa abrir o aparelho.';
-      versionNote.style.cssText='padding:10px 12px;border-left:3px solid #f3bd55;background:#352b19;border-radius:8px;color:#ffe2a8;line-height:1.45';
-      panel.append(versionNote);
-    }
+    const port={'usb-c':'USB-C','micro-usb':'V8'}[data.portType];
+    const service=data.options.find(o=>o.kind==='conector');
+    const boards=data.options.filter(o=>o.kind?.startsWith('subplaca-')&&
+      (Number.isFinite(o.price)||Number.isFinite(o.referencePrice)||o.referenceRange));
     const same=(a,b)=>a&&b&&a.quoteId===b.quoteId&&a.tier===b.tier&&a.price===b.price;
-    if(chosen&&!data.options.some(o=>same(o,chosen)))chosen=null;
+    if(chosen&&![service,...boards].some(o=>same(o,chosen)))chosen=null;
     const buttons=[];
-    const recommended=data.options.find(option=>option.kind==='conector'&&canSelectPart(option)&&
-      (hasAvailablePrice(option)||Number.isFinite(option.startingPrice)));
-    for(const o of data.options) {
+    function show(o,name,detail) {
       const b=document.createElement('button');b.type='button';b.className='screen-choice';
       b.setAttribute('aria-pressed',String(!!same(o,chosen)));
-      const title=document.createElement('strong');title.textContent=o.label; b.append(title);
-      if(o===recommended)addRecommendation(b);
+      const title=document.createElement('strong');title.textContent=name;b.append(title);
+      if(o===service)addRecommendation(b,'Mais recomendada');
       const amount=document.createElement('strong');
       amount.style.cssText='color:#a9e4ff;font-size:1.1rem;margin:3px 0';
-      amount.textContent=Number.isFinite(o.price)?'Estimativa total · '+money(o.price):
-        Number.isFinite(o.referencePrice)?'Referência · '+money(o.referencePrice)+' · versão ou estoque a confirmar':
-        o.referenceRange?'Referência total · '+rangeText(o.referenceRange)+' · a confirmar':
-        o.serviceRange?'Referência do serviço · '+rangeText(o.serviceRange)+' · total a confirmar':
-        o.kind==='conector'&&Number.isFinite(o.startingPrice)?
-          'A partir de '+money(o.startingPrice)+' · total a confirmar':
-          'Total sob consulta';
-      b.append(amount);
-      const detail=document.createElement('small');
-      detail.textContent=o.kind==='conector'?'Troca apenas o conector, se a subplaca estiver recuperável.':
-        o.kind==='subplaca-paralela'?'Subplaca compatível. O desempenho de rede pode variar conforme a peça e a montagem.':
-        'Peça anunciada como original. A procedência e a compatibilidade serão confirmadas pela equipe.';
-      if(o.marking)detail.textContent+=' Marcação '+o.marking+' a confirmar na avaliação.';
-      if(o.branches?.length)detail.textContent+=' Sem estoque em Bebedouro. A Maxcell indica estoque em '+o.branches.join(', ')+'. Confirme o prazo e o total com a Rafcell.';
-      else if(o.stockStatus==='out-of-stock')detail.textContent+=' Sem estoque na Maxcell Bebedouro.';
-      else if(o.stockStatus==='not-listed')detail.textContent+=' Peça não localizada no catálogo da Maxcell Bebedouro.';
-      else if(!o.available)detail.textContent+=' Disponibilidade sob consulta.';
-      else if(o.shared)detail.textContent+=' Compatibilidade a confirmar.';
-      b.append(detail);buttons.push(b);
-      if(o.quoteId){b.onclick=()=>{chosen={...o};noPreference=false;markSelected(buttons,b);alert('');summary();};}
+      amount.textContent=Number.isFinite(o.price)?money(o.price):
+        Number.isFinite(o.startingPrice)?'A partir de '+money(o.startingPrice):
+        o.conditionalRates?chargingRates(o.conditionalRates):
+        Number.isFinite(o.referencePrice)?'Referência de '+money(o.referencePrice)+' · a confirmar':
+        o.referenceRange?'Referência de '+rangeText(o.referenceRange)+' · a confirmar':'Valor a confirmar';
+      const note=document.createElement('small');note.textContent=detail;
+      b.append(amount);if(detail)b.append(note);buttons.push(b);
+      if(o.quoteId)b.onclick=()=>{chosen={...o};noPreference=false;markSelected(buttons,b);alert('');summary();};
       else b.disabled=true;
       panel.append(b);
     }
-    addNoPreference(buttons,'Decidir após a avaliação',!recommended);
-    const note=document.createElement('small');
-    note.textContent='Se a subplaca precisar ser trocada, recomendamos a original nova, de procedência confirmada, para preservar as características de fábrica, especialmente em sítios e áreas de sinal fraco. A cobertura depende também da operadora e do local. A troca exige sua aprovação.';
-    panel.append(note);summary();
+    if(service)show(service,'1ª opção · Troca só do conector'+(port?' '+port:''),
+      'O técnico avalia a subplaca e, sempre que possível, troca só o conector. Assim você mantém a subplaca original do aparelho.'+
+      (service.conditionalRates?' O valor depende da confirmação do tipo de conector e do modelo.':''));
+    const heading=document.createElement('h3');heading.textContent='Se for preciso trocar a subplaca';
+    const note=document.createElement('p');
+    note.textContent='Se a subplaca estiver danificada ou não for possível trocar só o conector, pedimos sua aprovação antes da troca. '+
+      (boards.length?'Os valores abaixo já incluem a subplaca e a instalação. Você paga apenas pelo serviço realizado.':
+        'Vamos consultar o preço da subplaca com instalação e pedir sua aprovação.');
+    panel.append(heading,note);
+    const boardType=o=>o.pulled?'subplaca-retirada':o.kind;
+    const types=[...new Set(boards.map(boardType))];
+    types.forEach((kind,i)=>{
+      const rows=boards.filter(o=>boardType(o)===kind).sort((a,b)=>
+        (a.marking||'').localeCompare(b.marking||'','pt-BR',{numeric:true}));
+      const original=kind!=='subplaca-paralela';
+      const name=(i+2)+'ª opção · Subplaca '+(kind==='subplaca-retirada'?'original de retirada':original?'original':'paralela');
+      const detail=original?'Confirmamos a procedência e a condição da peça.':
+        'Peça compatível. O desempenho de rede pode variar.';
+      const versions=rows.some(o=>o.marking);
+      if(versions){
+        const title=document.createElement('h4');title.textContent=name;
+        const help=document.createElement('small');
+        help.textContent='O técnico identifica a versão compatível. '+detail;
+        panel.append(title,help);
+      }
+      for(const o of rows)show(o,versions?(o.marking?'Versão '+o.marking:'Versão a confirmar'):name,
+        [versions?'':detail,!o.available||o.versionUnconfirmed?'Versão e disponibilidade a confirmar.':''].filter(Boolean).join(' '));
+    });
+    addNoPreference(buttons,'Decidir após a avaliação',false);
+    summary();
   }
   function renderScreenLine(group,choices,recommended,same){
     const view=window.RafcellScreens;
@@ -441,6 +442,8 @@
       '\n💰 *Estimativa:* '+quoteAmount(chosen)+(chosen.available?'':' (disponibilidade a confirmar)')+
       (chosen.shared?' (compatibilidade a confirmar)':'')+
       (screen()&&chosen.frameStatus==='without'?'\nO aro atual será avaliado para reaproveitamento. Se estiver danificado, a substituição será orçada para aprovação.':'')+'\nValor sujeito à confirmação da equipe.'
+    if(charge()&&chosen?.kind==='conector'&&signature===key())
+      message+='\nO técnico avalia a subplaca original e tenta mantê-la. Se for necessário substituí-la, pedimos sua aprovação antes da troca.';
     if(flexExtra())message+='\n🔧 *Transferência do flex:* + '+money(flexExtra())+' (sujeita à avaliação; o aviso pode permanecer).\n📱 Cliente orientado a fazer backup e apagar o iPhone antes da entrega.';
     return message;
   };

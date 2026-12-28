@@ -17,10 +17,13 @@ const request=(body,headers={Origin:origin})=>new Request(origin+'/api/charge-re
 try {
  let r=await m.handleChargeQuote(request({token,brand:'Samsung',model:'Galaxy A15 5G'},{Origin:'https://example.com'}),env,true);assert.equal(r.status,403);
  r=await m.handleChargeQuote(request({token:'bad',brand:'Samsung',model:'A15'}),env,true);assert.equal(r.status,401);
- r=await m.handleChargeQuote(request({token,brand:'Samsung',model:'Galaxy A15 5G'}),env,true);const data=await r.json();assert.equal(data.state,'ok');assert.equal(data.options[0].kind,'conector');assert.equal(data.options[0].cost,12);assert(data.options.some(o=>o.kind==='subplaca-paralela'));assert.equal(data.options.at(-1).kind,'subplaca-original');
- assert.equal(data.options[0].deliveredCost,32);
- assert.equal(data.options[0].shipping.lowest.price,20);
- r=await m.handleChargeQuote(new Request(origin+'/api/charge-quote?brand=Samsung&model=Galaxy%20A15%205G'),env);const pub=await r.json();assert.equal(pub.state,'ok');assert(pub.options.every(o=>!('cost' in o)&&!('deliveredCost' in o)&&!('shipping' in o)&&!('code' in o)&&!('description' in o)));
+ r=await m.handleChargeQuote(request({token,brand:'Samsung',model:'Galaxy A15 5G'}),env,true);const data=await r.json();assert.equal(data.state,'ok');assert.equal(data.options[0].kind,'conector');assert.equal(data.options[0].price,150);assert.equal(data.options[0].cost,undefined);assert(data.options.some(o=>o.kind==='subplaca-paralela'));assert.equal(data.options.at(-1).kind,'subplaca-original');
+ assert.equal(data.options[0].deliveredCost,undefined);
+ assert.equal(data.options[0].shipping,undefined);
+ assert.equal(data.connectorListings[0].cost,12);
+ assert.equal(data.connectorListings[0].deliveredCost,32);
+ assert.equal(data.connectorListings[0].shipping.lowest.price,20);
+ r=await m.handleChargeQuote(new Request(origin+'/api/charge-quote?brand=Samsung&model=Galaxy%20A15%205G'),env);const pub=await r.json();assert.equal(pub.state,'ok');assert.equal(pub.connectorListings,undefined);assert(pub.options.every(o=>!('cost' in o)&&!('deliveredCost' in o)&&!('shipping' in o)&&!('code' in o)&&!('description' in o)));
  r=await m.handleChargeQuote(new Request(origin+'/api/charge-review'),env,true);assert.equal(r.status,405);
  console.log('PASS: origem, autenticação, consulta administrativa, subplaca e privacidade pública');
 }finally{globalThis.fetch=originalFetch}

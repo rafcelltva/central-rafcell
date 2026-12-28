@@ -67,7 +67,7 @@ function supplierMatch(brand, model, description, codes=[]) {
     conflicting:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting),
     unconfirmed:(!hasVersion&&mixed)||(ownCodes.length>0&&conflicting)||(!hasVersion&&!codeConfirmed&&!(target==='5G'&&verified5GNames.has(brand+':'+stem)))};
 }
-const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v18-conector'}});
+const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','X-Rafcell-Quote-Version':'catalog-v19-servico-carga'}});
 async function readLimited(r, limit=1500000) {
   if (!r.ok || !r.body) throw Error('unavailable');
   const reader=r.body.getReader(), chunks=[]; let n=0;
@@ -665,11 +665,12 @@ const purchaseTotal=option=>Number.isFinite(option.cost)?
 // Preserve o custo de catálogo. A tabela da Maxcell já contempla a logística local.
 // O frete dos parceiros entra uma vez, depois da margem, sem alterar preços de mercado.
 export function priceWithFreight(option) {
+  if(option.serviceOnly)return option;
   const freight=fixedFreight(option.source);
   if(!freight||!Number.isFinite(option.cost)||option.cost<=0||option.referenceOnly||
     Number.isFinite(option.deliveredCost))return option;
   const priced={...option,deliveredCost:purchaseTotal(option)};
-  if(option.source==='Maxcell')return priced;
+  if(option.source==='Maxcell'||option.kind==='conector')return priced;
   const total=value=>Number.isFinite(value)&&value>0?addFreight(value,freight):value;
   for(const field of ['price','referencePrice'])if(field in option)priced[field]=total(option[field]);
   if(option.referenceRange) {
@@ -754,11 +755,11 @@ export function serviceGroups(options,kind) {
   const groups=new Map();
   options.forEach((o,i)=>{
     if(o.source&&!o.referenceOnly&&!partAllowed(o,kind))return;
-    const key=kind==='battery'?o.tier:[o.kind,o.connectorOriginal?'original':'',o.marking||''].join('|');
+    const key=kind==='battery'?o.tier:[o.kind,o.connectorOriginal?'original':'',o.marking||'',o.pulled?'retirada':''].join('|');
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(i);
   });
-  const ready=o=>quoteReady(o)&&o.price>0&&!o.pending&&Number.isFinite(o.cost)&&o.cost>0;
+  const ready=o=>quoteReady(o)&&o.price>0&&!o.pending&&(o.serviceOnly||Number.isFinite(o.cost)&&o.cost>0);
   const result=[];
   for(const indexes of groups.values()){
     const available=indexes.filter(i=>ready(options[i]));
@@ -782,15 +783,15 @@ export function serviceGroups(options,kind) {
 function customerServiceChoices(options,kind) {
   const choices=serviceGroups(options,kind).map(([first])=>options[first]);
   if(kind!=='charge')return choices;
-  // Uma referência provisória só é necessária na ausência de um conector cotado.
-  return choices.filter((o,index)=>o.kind!=='conector'||index===0||(quoteReady(o)&&!o.pending));
+  // Um único serviço e uma oferta por tipo e versão, sem duplicar o reparo.
+  return choices.filter((o,index)=>o.kind!=='conector'||index===0);
 }
 export function assessAdminParts(options,kind,brand,model) {
   const factoryScreen=kind==='screen'?factoryScreenFor(brand,model):null;
   const tiers=kind==='screen'?['Original informada','Super Premium','Premium','Econômica','Compatível']:
     kind==='battery'?batteryTiers:['Conector','Original informada','Paralela'];
   const grade=option=>tiers.includes(option.tier)?tiers.indexOf(option.tier):tiers.length;
-  const canRecommend=option=>quoteReady(option)&&!option.pending&&!option.marking;
+  const canRecommend=option=>quoteReady(option)&&!option.pending&&!option.marking&&!option.pulled;
   const order=(a,b)=>grade(a)-grade(b)||(kind==='screen'?screenOrder(a,b):comparePartSources(a,b));
   const assessed=options.map(option=>{
     const qualityPriority=grade(option)<tiers.length?grade(option)+1:null;
@@ -807,7 +808,7 @@ export function assessAdminParts(options,kind,brand,model) {
   const choose=pool=>pool.filter(canRecommend).sort(order)[0];
   const best=kind==='charge'?null:choose(kind==='screen'?assessed.filter(option=>
     option.technologyFit==='same'||option.technologyFit==='unknown'&&option.tier==='Original informada'):assessed);
-  const connector=kind==='charge'?choose(assessed.filter(option=>option.kind==='conector'&&option.connectorOriginal))||
+  const connector=kind==='charge'?assessed.find(o=>o.kind==='conector'&&o.serviceOnly)||choose(assessed.filter(option=>option.kind==='conector'&&option.connectorOriginal))||
     choose(assessed.filter(option=>option.kind==='conector')):null;
   const board=kind==='charge'?choose(assessed.filter(option=>option.kind?.startsWith('subplaca-'))):null;
   for(const option of assessed) {
@@ -1432,7 +1433,7 @@ export async function publicScreenOption(brand, model, option, variant=null) {
   const confirmed=option.pending===true||(!option.versionUnconfirmed&&Number.isFinite(price)&&price>0);
   let quoteId=null;
   if(confirmed){
-    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(variant?[variant.color,variant.frameStatus,variant.size,variant.technology]:[]),...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[]),...(option.referenceRange?[option.referenceRange]:[]),...(option.serviceRange?[option.serviceRange]:[])]));
+    const bytes=new TextEncoder().encode(JSON.stringify([brand,model,option.code,option.description,option.cost,option.reference,price,frame,available,shared,...(variant?[variant.color,variant.frameStatus,variant.size,variant.technology]:[]),...(option.kind?[option.kind]:[]),...(option.startingPrice?[option.startingPrice]:[]),...(option.referenceRange?[option.referenceRange]:[]),...(option.serviceRange?[option.serviceRange]:[]),...(option.conditionalRates?[option.conditionalRates]:[])]));
     const hash=await crypto.subtle.digest('SHA-256',bytes);
     quoteId=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   }
@@ -1462,7 +1463,7 @@ export async function publicScreenGroups(options,brand,model) {
 // It is never returned directly to an unauthenticated request.
 const repairCatalogMemory=new Map();
 export async function sharedRepairCatalog(kind,brand,model,code,origin,load) {
-  const key=new URL('/__rafcell_internal_catalog_v18',origin);
+  const key=new URL('/__rafcell_internal_catalog_v19',origin);
   key.search=new URLSearchParams({kind,brand,model:baseModel(model),code:code||''}).toString();
   const id=key.href, now=Date.now(), saved=repairCatalogMemory.get(id);
   if(saved && saved.expires>now)return await saved.value;
@@ -1558,14 +1559,26 @@ export function isLooseChargeConnector(description) {
   return /\bCONECTOR\b/.test(d)&&/\b(?:CARGA|USB|TYPEC|USBC|MICROUSB|V8|LIGHTNING|DOCK)\b/.test(d);
 }
 const usbCChargeModels={
-  samsung:new Set(['A03S','A10E','A11','A12','A13','A13 4G','A13 5G','A14','A14 4G','A14 5G',
-    'A06','A06 4G','A06 5G','A15','A15 4G','A15 5G','A16','A16 4G','A16 5G','A17','A17 4G','A17 5G','A20','A21S','A22','A22 4G','A22 5G','A32','A32 4G','A32 5G','A50']),
-  motorola:new Set(['E22','G05','G10','G15','G20','G22','G23','G24','G8 PLAY','G9 PLAY'])
+  samsung:new Set(['A02S','A03S','A04','A04E','A04S','A05','A05S','A06','A07','A10E','A11','A12','A13','A14','A15','A16','A17',
+    'A20','A20S','A21S','A22','A23','A24','A25','A26','A30','A30S','A31','A32','A33','A34','A35','A36','A50','A51','A52','A52S','A53','A54','A55','A56',
+    'A70','A71','A72','A73','A80','M12','M13','M14','M15','M20','M23','M30','M31','M52','NOTE 10 LITE','NOTE 20 ULTRA','Z FLIP 3']),
+  motorola:new Set(['E7','E7 POWER','E13','E20','E22','E32','E40','G05','G7 PLAY','G8','G8 PLAY','G8 PLUS','G8 POWER','G9 PLAY','G9 POWER','G9 PLUS',
+    'G10','G15','G20','G22','G23','G24','G30','G31','G32','G34','G42','G50','G52','G53','G54','G60','G60S','G62','G71','G84','G100','G200','ONE FUSION','ONE VISION']),
+  'xiaomi / redmi':new Set(['NOTE 8','NOTE 8 PRO','NOTE 9','NOTE 10','NOTE 11','NOTE 12','NOTE 13','NOTE 13 PRO','NOTE 14','14C'])
+};
+const v8ChargeModels={
+  samsung:new Set(['A01','A01 CORE','A02','A03','A03 CORE','A10','A10S','A7 2018','J2 PRIME','J4','J5 PRIME','J6','J7 PRIME']),
+  motorola:new Set(['E5 PLUS','E6 PLAY','E6S','G6 PLAY','G8 POWER LITE']),
+  'xiaomi / redmi':new Set(['9A','9C','10A','12C'])
 };
 function chargePortHint(brand,model) {
-  const name=baseModel(model);
-  if((brand==='motorola'&&name==='G8 POWER LITE')||(brand==='samsung'&&name==='A10S'))return ' MICRO USB';
-  return usbCChargeModels[brand]?.has(name)?' USB C':'';
+  const name=baseModel(model).replace(/ (?:4G|5G)$/,'');
+  if(v8ChargeModels[brand]?.has(name))return ' MICRO USB';
+  if(usbCChargeModels[brand]?.has(name)||
+     brand==='samsung'&&/^S(?:8|9|10E?|2[0-6])(?: PLUS| ULTRA| FE| LITE)?$/.test(name)||
+     brand==='motorola'&&/^EDGE(?: |$)/.test(name)||
+     brand==='apple'&&/^IPHONE (?:1[5-8]E?|AIR)(?: |$)/.test(name))return ' USB C';
+  return '';
 }
 function explicitChargePort(description) {
   const value=norm(description);
@@ -1574,7 +1587,7 @@ function explicitChargePort(description) {
   if(usbC===microUsb)return '';
   return usbC?' USB C':' MICRO USB';
 }
-function chargeStartingPrice(tier,description) {
+function boardLabor(tier,description) {
   const port=explicitChargePort(description);
   if(port===' MICRO USB')return 100;
   if(tier==='basico')return port===' USB C'?150:null;
@@ -1593,15 +1606,9 @@ function chargeReferenceRange(cost,tier,description) {
   const range=chargeLaborRange(tier,description);
   return {min:Math.round((cost+range.min)*100)/100,max:Math.round((cost+range.max)*100)/100};
 }
-function connectorReferenceRange(cost,tier,description) {
-  if(!Number.isFinite(cost)||cost<=0)return null;
-  const prices=[' MICRO USB',' USB C'].map(port=>chargePrice(cost,tier,port)).filter(Number.isFinite);
-  if(!tier)return chargeReferenceRange(cost,tier,description);
-  return prices.length?{min:Math.min(...prices),max:Math.max(...prices)}:null;
-}
 // A subplaca já contém o conector. O total usa o serviço da faixa e uma única peça.
 export function chargeBoardPrice(cost,tier,description='') {
-  const service=chargeStartingPrice(tier,description);
+  const service=boardLabor(tier,description);
   return Number.isFinite(cost)&&cost>0&&Number.isFinite(service)?
     Math.round((service+cost)*100)/100:null;
 }
@@ -1624,11 +1631,18 @@ function chargeDeviceName(name) {
 // Exibe somente marcações reconhecidas no catálogo, sem garantir compatibilidade.
 export function chargeBoardMark(description,brand,model) {
   const d=norm(description);
-  if(brand==='samsung'&&baseModel(model)==='A10S') {
-    const mark=d.match(/\bA10S(?:\s+A107[A-Z0-9]*)?\s+(?:V\s+)?(M15|M16)\b/);
-    if(mark)return mark[1];
+  const family=networkStem(model)||baseModel(model);
+  if(brand==='samsung') {
+    // Códigos de versões diferentes não podem concorrer pelo mesmo menor preço.
+    const series={
+      A10S:/\bA10S(?: A107[A-Z0-9]*)? (?:V )?(M15|M16)\b/,
+      A20S:/\bA20S(?: A207[A-Z0-9]*)? (?:V )?(M12|M14)\b/,
+      A12:/\b(A125|A127)[A-Z0-9]*\b/
+    };
+    const match=series[family]?.exec(d);
+    if(match)return match[1];
   }
-  const letter=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER) ([A-Z])\b/);
+  const letter=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER|V) ([A-Z])\b/);
   if(letter)return letter[1];
   const rev=d.match(/\b(?:REV(?:ISAO)?|VERSAO|VER)\s+(\d{1,2})(?:\s+(\d{1,2}))?\b/)||
     d.match(/\bV([1-3])(?:\s+(\d{1,2}))?\b/);
@@ -1643,15 +1657,24 @@ function chargeBoardGroups(rows,brand,model) {
   }
   return [...groups.values()];
 }
-const connectorLabel=original=>original?'Troca do conector original mantendo a subplaca':'Troca do conector mantendo a subplaca';
-export function chargePrice(cost, deviceTier, description='') {
-  if(!Number.isFinite(cost)||cost<=0)return null;
-  const port=explicitChargePort(description);
-  if(port===' MICRO USB')return Math.round((cost+100)*100)/100;
-  if(deviceTier==='basico')return port===' USB C'?Math.max(150,Math.round((cost+100)*100)/100):null;
-  if(deviceTier==='intermediario')return Math.max(200,Math.round((cost+150)*100)/100);
-  if(deviceTier==='avancado')return Math.round((cost+200)*100)/100;
-  return null;
+// Valor de balcão da Rafcell. A compra de um conector avulso nunca altera a tarifa do reparo.
+export function chargePrice(_cost,deviceTier,description='') {
+  if(explicitChargePort(description)===' MICRO USB')return 100;
+  return ({basico:150,intermediario:200,avancado:250})[deviceTier]??null;
+}
+function connectorService(tier,port,brand) {
+  const rate=chargePrice(null,tier,port);
+  const starting=rate===250;
+  const portUnconfirmed=!port&&brand!=='apple';
+  const pending=starting||portUnconfirmed||!rate;
+  return {kind:'conector',tier:'Conector',serviceOnly:true,code:'servico-conector',
+    label:'Troca só do conector de carga',description:'Troca do conector na subplaca original',
+    price:pending?null:rate,pending,available:true,frame:false,shared:false,
+    ...(starting&&!portUnconfirmed?{startingPrice:rate}:{}),
+    ...(pending&&(!rate||portUnconfirmed)?{conditionalRates:{
+      ...(portUnconfirmed?{v8:100}:{}),...(rate?{typeC:rate,starting}:{
+        low:chargePrice(null,'basico'),mid:chargePrice(null,'intermediario'),high:chargePrice(null,'avancado')})
+    }}:{})};
 }
 export function originalChargeOffer(item,brand,model,codes=[],rows=[]) {
   const title=String(item?.title||''),d=norm(title),price=Number(item?.price);
@@ -1853,13 +1876,15 @@ export async function handleChargeQuote(request,env,admin=false) {
     });
     if(result.state!=='ok')return json({state:result.state,options:[]});
     if(admin)return json({...result,chargeTier:deviceTierForCharge(brand,result.model),
+      connectorListings:await adminShipping(result.connectorListings,env),
       ...assessAdminParts(await adminShipping(result.options,env),'charge',brand,result.model)});
     const publicOptions=await Promise.all(customerServiceChoices(result.options,'charge').map(async o=>({
-      ...await publicScreenOption(brand,result.model,o),kind:o.kind,...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
+      ...await publicScreenOption(brand,result.model,o),kind:o.kind,
+      ...(o.conditionalRates?{conditionalRates:o.conditionalRates}:{}),...(o.startingPrice?{startingPrice:o.startingPrice}:{}),
       ...(o.referencePrice?{referencePrice:o.referencePrice,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
       ...(o.referenceRange?{referenceRange:o.referenceRange,versionUnconfirmed:!!o.versionUnconfirmed}:{}),
       ...(o.serviceRange?{serviceRange:o.serviceRange}:{}),
-      ...(o.marking?{marking:o.marking}:{})
+      ...(o.marking?{marking:o.marking}:{}),...(o.pulled?{pulled:true}:{})
     })));
     return json({state:result.state,options:publicOptions,portType:result.portType,
       marketStatus:result.marketStatus,checkedAt:result.checkedAt});
@@ -1904,41 +1929,24 @@ async function chargeCatalog(env,brand,entered,origin) {
     await addMaxBranchStock([...connectors,...boards],chargeKind,chargeKinds);
     connectors.sort(supplierRowOrder);
     boards.sort(supplierRowOrder);
-    const listedPorts=[...new Set(connectors.filter(r=>stocked(r)&&!r.version.unconfirmed)
+    const partners=[...await fallbackPromise,...await zakkaPromise].filter(item=>partAllowed(item,'charge'));
+    if(device.unverified&&!connectors.length&&!boards.length&&!partners.length)
+      return json({state:'model-unverified',options:[]});
+    const listedPorts=[...new Set([...connectors,...boards,...partners]
+      .filter(r=>!r.version?.unconfirmed&&!r.versionUnconfirmed)
       .map(r=>explicitChargePort(r.description)).filter(Boolean))];
     const hint=chargePortHint(brand,model)||(listedPorts.length===1?listedPorts[0]:'');
-    const startingPrice=chargeStartingPrice(tier,hint);
-    const options=[];
-    const connectorTypes=[...new Set(connectors.map(chargeKind))];
-    for(const type of connectorTypes.length?connectorTypes:['conector']) {
-      const connector=connectors.find(row=>chargeKind(row)===type);
-      const connectorOriginal=type==='conector-original';
-      const connectorPrice=connector&&stocked(connector)&&!connector.version.unconfirmed?
-        chargePrice(connector.cost,tier,hint):null;
-      const laborRange=chargeLaborRange(tier,hint);
-      const connectorReference=connector?chargePrice(connector.cost,tier,hint||explicitChargePort(connector.description)):null;
-      const connectorRange=connector&&(stocked(connector)&&!connector.version.unconfirmed)?
-        connectorReferenceRange(connector.cost,tier,hint||explicitChargePort(connector.description)):null;
-      options.push({
-        tier:'Conector',connectorOriginal,label:connectorLabel(connectorOriginal),price:connectorPrice,
-        available:!!connector&&stocked(connector),frame:false,shared:!!connector?.version.shared,
-        pending:!Number.isFinite(connectorPrice),kind:'conector',
-        stockStatus:connector&&!stocked(connector)?'out-of-stock':!connector&&valid.length?'not-listed':null,
-        code:connector?.code||'conector-sob-consulta',description:connector?.description||'Conector sob consulta',
-        ...(connector?{source:'Maxcell',branches:connector.branches,imageUrl:connector.imageUrl}:{}),
-        ...(connector?.version.unconfirmed?{versionUnconfirmed:true}:{}),
-        ...(!Number.isFinite(connectorPrice)&&!startingPrice&&Number.isFinite(connectorReference)?{referencePrice:connectorReference}:{}),
-        cost:connector?.cost||null,...(!Number.isFinite(connectorPrice)&&startingPrice?{startingPrice}:{}),
-        ...(!Number.isFinite(connectorPrice)&&!startingPrice&&connectorRange?
-          {referenceRange:connectorRange}:{}),
-        ...(!Number.isFinite(connectorPrice)&&!startingPrice&&!connectorRange&&(tier||boards.length)?
-          {serviceRange:laborRange}:{})
-      });
-    }
+    const options=[connectorService(tier,hint,brand)];
+    // A compra de avulsos fica só na consulta interna, fora das alternativas para o cliente.
+    const connectorListings=[
+      ...connectors.map(r=>({code:r.code,description:r.description,cost:r.cost,source:'Maxcell',
+        branches:r.branches,available:stocked(r),versionUnconfirmed:!!r.version.unconfirmed})),
+      ...partners.filter(item=>item.kind==='conector')
+    ].map(item=>({...item,deliveredCost:purchaseTotal(item)}));
     const allParallelRows=boards.filter(r=>!isOriginalChargeBoard(r.description));
     // Uma placa com versão identificada tem prioridade sobre anúncios genéricos.
     const parallelRows=allParallelRows.some(r=>!r.version.unconfirmed)
-      ?allParallelRows.filter(r=>!r.version.unconfirmed):allParallelRows;
+      ?allParallelRows.filter(r=>!r.version.unconfirmed||chargeBoardMark(r.description,brand,model)):allParallelRows;
     if(!parallelRows.length)options.push({
       tier:'Paralela',label:'Com subplaca paralela',price:null,available:false,frame:false,shared:false,
       pending:true,kind:'subplaca-paralela',code:'paralela-sob-consulta',description:'Paralela sob consulta',
@@ -1970,28 +1978,25 @@ async function chargeCatalog(env,brand,entered,origin) {
         ...(!Number.isFinite(estimate)?{referenceRange:chargeReferenceRange(row.cost,tier,hint||explicitChargePort(row.description))}:{}),
         cost:row.cost,code:row.code,description:row.description,kind:'subplaca-original',source:'Maxcell',branches:row.branches,imageUrl:row.imageUrl,...(mark?{marking:mark}:{})});
     }
-    const partners=[...await fallbackPromise,...await zakkaPromise];
     for(const item of partners) {
-      if(!partAllowed(item,'charge'))continue;
-      const port=hint||explicitChargePort(item.description),direct=item.kind==='conector';
-      const estimate=direct?chargePrice(item.cost,tier,port):chargeBoardPrice(item.cost,tier,port);
-      const mark=direct?null:chargeBoardMark(item.description,brand,model);
-      const label=direct?connectorLabel(true):'Com subplaca original informada';
+      if(item.kind!=='subplaca-original')continue;
+      const port=hint||explicitChargePort(item.description);
+      const estimate=chargeBoardPrice(item.cost,tier,port);
+      const mark=chargeBoardMark(item.description,brand,model)||item.hardware;
+      const label=item.pulled?'Subplaca original de retirada':'Com subplaca original informada';
       options.push({...item,label:label+(mark?' · marcação '+mark:''),price:item.versionUnconfirmed?null:estimate,
         ...(item.versionUnconfirmed&&Number.isFinite(estimate)?{referencePrice:estimate}:{}),
-        pending:item.versionUnconfirmed||!Number.isFinite(estimate),...(mark?{marking:mark}:{})});
+        ...(!Number.isFinite(estimate)?{referenceRange:chargeReferenceRange(item.cost,tier,port)}:{}),
+        pending:item.versionUnconfirmed||!Number.isFinite(estimate),...(mark?{marking:mark,shared:true}:{})});
     }
     if(!options.some(o=>o.kind==='subplaca-original'))options.push({
       tier:'Original informada',label:'Com subplaca original',price:null,available:false,frame:false,shared:true,pending:true,
       code:'original-sob-consulta',description:'Original sob consulta',kind:'subplaca-original'});
-    if(!options[0].source&&options.some(o=>o.kind==='conector'&&quoteReady(o)))options.shift();
     const marketSummary=admin?serviceMarketSummary(await up):{};
-    marketSummary.mercadoLivre=options.some(quoteReady)?{state:'not-needed'}:
+    marketSummary.mercadoLivre=options.some(o=>o.kind!=='conector'&&quoteReady(o))?{state:'not-needed'}:
       await marketComparison(env,'charge',brand,model,deviceCodes,context.rows);
-    if(!valid.length&&!market.offer&&!partners.length&&!Number.isFinite(startingPrice))
-      return json({state:'supplier-unavailable',options:[],...marketSummary});
     const portType=hint===' USB C'?'usb-c':hint===' MICRO USB'?'micro-usb':null;
-    return json({state:'ok',model,options,portType,...marketSummary,
+    return json({state:'ok',model,options,portType,connectorListings,...marketSummary,
       marketStatus:market.state,checkedAt:new Date().toISOString()});
   }catch{return json({state:'internal-unavailable',options:[]});}
 }
@@ -2114,7 +2119,14 @@ function confirmedX3Battery(product,url,brand,model) {
 // Preço de varejo por unidade, antes do frete. Confirmar a procedência com a loja.
 export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
   if(!item||item.type!=='simple'||!item.is_in_stock||!item.is_purchasable||item.has_options)return null;
-  const title=String(item.name||''), d=norm(title), p=item.prices||{};
+  const title=String(item.name||''), p=item.prices||{};
+  // Fichas conferidas manualmente para a cópia anterior à sincronização de descrições.
+  const known={8203:'A156',6727:'ORIGINAL RETIRADA'};
+  const info=kind==='charge'?norm(item.chargeInfo??item.description??known[item.id]??''):'';
+  const hardware=brand==='samsung'&&info&&info.match(/\b(?:SM )?([AGMSF]\d{3})[A-Z0-9]*\b/)?.[1];
+  if(hardware&&codes.length&&!codes.map(hardwareStem).includes(hardware))return null;
+  const pulled=/\bRETIRAD[AO]\b/.test(info);
+  const d=norm(title+(hardware?' '+hardware:''));
   const minor=Number(p.currency_minor_unit), raw=String(p.price||'');
   if(p.currency_code!=='BRL'||!/^\d+$/.test(raw)||!Number.isInteger(minor)||minor<0||minor>3)return null;
   const cost=Number(raw)/10**minor;
@@ -2153,7 +2165,12 @@ export function zakkaProduct(item,kind,brand,model,codes=[],rows=[]) {
   try{const image=new URL(item.images?.[0]?.src);
     if(image.origin==='https://zakkacell.com'&&image.pathname.startsWith('/wp-content/uploads/'))imageUrl=image.href;
   }catch{}
-  return {...part,cost,available:true,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
+  // Na Zakka, “conector de carga” identifica a subplaca completa. Primeiro
+  // valide o título original e a versão do aparelho, depois normalize a peça.
+  const classified=kind==='charge'&&part.kind==='conector'
+    ?{key:'subplaca-original',tier:'Original informada',kind:'subplaca-original',fromConnectorTitle:true}:part;
+  return {...classified,cost,available:true,code:'zakka:'+String(item.id||''),description:title,source:'Zakka Cell',
+    ...(hardware?{hardware}:{}),...(pulled?{pulled:true}:{}),
     sourceUrl:url.origin+url.pathname,...(Array.isArray(item.variantLabels)?{supplierVariants:item.variantLabels.slice(0,20)}:{}),
     versionUnconfirmed:!!match.unconfirmed,shared:!!match.shared,
     frame:kind==='screen'&&hasScreenFrame(d),...(imageUrl?{imageUrl}:{})};
@@ -2250,6 +2267,7 @@ async function x3Fallback(kind,brand,model,codes,rows,keepScreenTechnologies=fal
       // Reservar vagas para ambas as descrições na conferência das fichas.
       // O orçamento continua agrupado por qualidade e custo após a confirmação.
       const fields=[item.match.key,originalNational(item.card.title)];
+      if(kind==='charge')fields.push(chargeBoardMark(item.card.title,brand,model)||'');
       if(keepScreenTechnologies)fields.push(advertisedScreen(item.card.title)?.family||'unknown',
         screenFrameStatus({description:item.card.title}),screenColors({description:item.card.title}).join(','));
       const key=fields.join('|');
