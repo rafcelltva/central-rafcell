@@ -26,6 +26,7 @@
       <label>Marca<input name="brand" maxlength="60" placeholder="Ex.: Samsung, Apple, Motorola" required></label>
       <label>Modelo<input name="model" maxlength="100" placeholder="Ex.: Galaxy A15" required></label>
       <label>O que aconteceu com o aparelho?<textarea name="issue" maxlength="700" placeholder="Descreva o defeito e quando começou" required></textarea></label>
+      <a class="regional-about regional-quote-details" hidden>Ver detalhes do serviço</a>
       <button class="regional-quote-submit" type="submit">Preparar mensagem</button>
     </form>
     <section class="regional-quote-result" hidden>
@@ -42,6 +43,14 @@
   const fixedCity = document.body.dataset.city || '';
   for (const [value, label] of Object.entries(services)) service.add(new Option(label, value));
   if (fixedCity) city.value = fixedCity;
+  const details = dialog.querySelector('.regional-quote-details');
+  function updateDetails() {
+    const slug = service.value;
+    details.hidden = !slug || slug === 'diagnostico';
+    if (details.hidden) details.removeAttribute('href');
+    else details.href = '/servicos/' + slug + '/';
+  }
+  service.addEventListener('change', updateDetails);
   function open(slug = '') {
     const previous = document.querySelector('.regional-dialog[open]');
     if (previous) previous.close();
@@ -49,23 +58,32 @@
     service.value = Object.hasOwn(services, slug) ? slug : '';
     if (fixedCity) city.value = fixedCity;
     form.hidden = false;
+    updateDetails();
     result.hidden = true;
     result.querySelector('a').removeAttribute('href');
     result.querySelector('.regional-quote-preview').textContent = '';
     if (!dialog.open) dialog.showModal();
-    service.focus();
+    (slug ? form.elements.name : service).focus();
   }
+  document.addEventListener('click', event => {
+    const card = event.target.closest('a[data-service]');
+    if (!card || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !Object.hasOwn(services, card.dataset.service)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(card.dataset.service);
+  }, true);
   document.addEventListener('click', event => {
     const trigger = event.target.closest('[data-quote-start], [data-quote-service]');
     if (!trigger) return;
     event.preventDefault();
-    open(trigger.dataset.quoteService || '');
+    open(trigger.dataset.quoteService || trigger.dataset.initialService || '');
   });
   dialog.querySelector('.regional-quote-close').addEventListener('click', () => dialog.close());
   dialog.querySelector('.regional-quote-edit').addEventListener('click', () => {
     result.hidden = true;
     form.hidden = false;
-    service.focus();
+    form.elements.name.focus();
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -89,7 +107,7 @@
       'Marca: ' + value('brand'),
       'Modelo: ' + value('model'),
       'Defeito: ' + value('issue')
-    ].join('\\n');
+    ].join('\n');
     result.querySelector('.regional-quote-preview').textContent = message;
     result.querySelector('a').href = 'https://wa.me/5516993202332?text=' + encodeURIComponent(message);
     form.hidden = true;
