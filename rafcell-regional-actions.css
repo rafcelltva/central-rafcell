@@ -1,0 +1,26 @@
+/* Ações de atendimento nas páginas regionais */
+.regional-action-icon{width:23px;height:23px;flex:none;display:inline-block;vertical-align:middle}
+.hero-buttons .regional-action-icon,.regional-route-actions .regional-action-icon,.regional-contact-actions .regional-action-icon{width:23px;height:23px}
+.hero-buttons .regional-quote{background:#79d8ff;border-color:#a4e5ff;color:#082235}
+.hero-buttons .regional-whatsapp,.regional-contact-actions .regional-whatsapp{background:#12453e;border-color:#47a887;color:#edfff5}
+.hero-buttons .regional-pickup{background:#10263a;border-color:#3b6580;color:#eff8ff}
+.hero-buttons .regional-quote,.hero-buttons .regional-whatsapp,.hero-buttons .regional-pickup{min-width:0;white-space:normal;padding:10px 13px;min-height:48px}
+.regional-route-actions,.regional-contact-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.regional-route-actions .button,.regional-contact-actions .button{background:#10263a;border-color:#3b6580;color:#eff8ff;min-width:0;padding:9px 13px;white-space:normal}
+.regional-route-actions .button:hover,.regional-contact-actions .button:hover{border-color:#79d8ff}
+.regional-quote-dialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #479bc7;border-radius:18px;background:#102438;color:#f0f8ff;padding:20px;box-shadow:0 14px 45px #0009;font:16px/1.45 system-ui,sans-serif}
+.regional-quote-dialog::backdrop{background:#020812ba}
+.regional-quote-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.regional-quote-head h2{font-size:24px;margin:0;color:#eff8ff}
+.regional-quote-close{background:#17334b;color:#fff;border:1px solid #40718e;border-radius:10px;min-width:44px;min-height:44px;font-size:22px;cursor:pointer}
+.regional-quote-form{display:grid;gap:12px;margin-top:14px}
+.regional-quote-form label{display:grid;gap:5px;font-weight:650;font-size:15px;color:#eaf6ff}
+.regional-quote-form :is(input,select,textarea){box-sizing:border-box;width:100%;min-height:44px;border:1px solid #40718e;border-radius:9px;background:#0a1926;color:#f0f8ff;padding:10px;font:16px/1.35 system-ui,sans-serif}
+.regional-quote-form textarea{min-height:78px;resize:vertical}
+.regional-quote-dialog :focus-visible{outline:2px solid #a2e6ff;outline-offset:2px}
+.regional-quote-dialog .regional-quote-submit{min-height:46px;border:1px solid #a4e5ff;border-radius:10px;background:#79d8ff;color:#082235;font-weight:750;font-size:16px;cursor:pointer}
+.regional-quote-dialog [hidden],.regional-dialog [hidden]{display:none!important}
+.regional-quote-preview{white-space:pre-wrap;overflow-wrap:anywhere;color:#d7e9f6;background:#0a1926;border-radius:10px;padding:12px}
+.regional-quote-note{font-size:14px;color:#bed2e1;margin:8px 0}
+@media(max-width:640px){.hero-buttons{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hero-buttons .regional-quote{grid-column:1/-1}.regional-route-actions .button,.regional-contact-actions .button{flex:1 1 145px}.regional-quote-dialog{padding:16px}}
+.regional-action-icon svg{display:block;width:100%;height:100%}.regional-dialog .regional-quote-trigger{font:750 15px/1.25 system-ui,sans-serif;min-height:48px}
